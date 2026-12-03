@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import type { Input } from '../core/input';
 import { PixelUI } from '../ui/pixel/ui';
 import type { FontName } from '../ui/pixel/font';
-import { KIT, keycapBody, KEYCAP_H, btnSkin } from '../ui/pixel/skins';
+import { KIT, keycapBody, KEYCAP_H } from '../ui/pixel/skins';
 import { mouseTex } from '../ui/pixel/art';
 import { audio } from '../audio/audio';
 import { SeaBubbles, seaArt, seaDraw, rawCanvas, letterboxBar, readable, bubbleSprite, type SeaStyle, type Tier } from '../ui/seaText';
@@ -54,13 +54,13 @@ export interface Line {
 }
 
 /** inline colours, light enough to read as floating text on the dark outline */
-const COLORS: Record<string, string> = { red: '#e48a74', gold: '#d4b273', blue: '#b3c6e2', green: '#b8d3b5', pink: '#e2b0c4', grey: '#b0aca4', white: '#f6f0e2' };
-const INK = '#f3ecdc';
+const COLORS: Record<string, string> = { red: '#ff8a76', gold: '#ffd45e', blue: '#8cc8ff', green: '#90e68a', pink: '#ff9ccc', grey: '#b8b2ba', white: '#ffffff' };
+const INK = '#fbf5e8';
 const FONT: FontName = 'body';
 const TIER: Tier = 'body';
 /** the floating line's leading (UI px): a touch more air than a panel's, for the outline */
-const LH = 17;
-const EDGE = '#0b111c';
+const LH = 15;
+const EDGE = '#06121a';
 /** how long a finished line takes to lift away, and a bark to fade */
 const LEAVE = 0.22;
 const BARK_FADE = 0.35;
@@ -259,7 +259,7 @@ export class Dialogue {
     a.out = 0;
     this.leaving.push(a);
     // a few bubbles from the words, popping a moment later
-    const n = this.ui.deco ? Math.min(5, 1 + Math.floor(a.shown / 14)) : 0;
+    const n = Math.min(5, 1 + Math.floor(a.shown / 14));
     for (let i = 0; i < n; i++) {
       const li = Math.floor(Math.random() * a.lines.length);
       this.fx.add(a.px - a.lw[li] / 2 + Math.random() * a.lw[li], a.py + li * LH + 2 + Math.random() * 4, { r: 1.2 + Math.random() * 1.3, life: 0.15 + Math.random() * 0.35, vy: -16 - Math.random() * 10 });
@@ -378,19 +378,6 @@ export class Dialogue {
     const taken: [number, number, number, number][] = [];
     for (const a of [...(this.cur ? [this.cur] : []), ...this.barks]) if (a.out < 0) this.place(a, dt, taken);
     const bar = this.bar();
-    // the conversation line sits on a forged slab (ceramic in a pewter bezel), drifting with the words
-    const c0 = this.cur;
-    if (c0 && c0.placed && !c0.bark) {
-      const q = c0.out >= 0 ? 1 - Math.min(1, c0.out / LEAVE) : Math.min(1, (c0.t - c0.wait) / 0.2 + 0.4);
-      if (q > 0.02) {
-        const ox = Math.sin(this.t * 0.55 + c0.seed) * 1.6, oy = Math.sin(this.t * 0.9 + c0.seed * 1.3) * 1.3;
-        const nameH = c0.sp.name ? 14 : 0;
-        const left = c0.anchored ? c0.px - c0.w / 2 : c0.px - c0.w / 2;
-        const bx = Math.round(left + ox - 10), by = Math.round(c0.py + oy - nameH - 8), bw = Math.round(c0.w + 20), bh = Math.round(c0.h + nameH + 14);
-        ui.fill(bx + 3, by + 5, bw, bh, '#000000', 0.16 * q); ui.fill(bx + 1, by + 2, bw, bh, '#000000', 0.22 * q);
-        ui.frame('wood', bx, by, bw, bh, 0.96 * q);
-      }
-    }
     // every line's soft outline first, then the letters, so no outline ever cuts into a neighbour's glyphs
     rawCanvas(ui, (ctx, hd) => {
       for (const a of all) this.tail(a, ctx, hd);
@@ -474,7 +461,7 @@ export class Dialogue {
       const nst = this.nameStyle(a.sp.color);
       const art = seaArt(a.sp.name, nst, 'small', hd);
       const left = a.anchored ? Math.round((cx - a.w / 2) * hd) : Math.round(cx * hd - art.adv / 2);
-      const X = left, Y = Math.round((top - 13) * hd);
+      const X = left, Y = Math.round((top - 11) * hd);
       seaDraw(ctx, art, X, Y, pass, alpha * Math.max(0, Math.min(1, (a.t - a.wait) / 0.2)));
       if (pass === 'fill') {
         // a short rule in their colour after the name (and before it on a centred caption)
@@ -509,9 +496,9 @@ export class Dialogue {
       }
     });
     if (pass !== 'fill' || a.out >= 0) return;
-    // (v8b: the words are calm: no bubbles off the letters unless the kit's decorations are on)
+    // bubbles: a speck now and then from a fresh letter while typing, a slow trickle off the words once they sit
     a.bubT -= this.dtLast();
-    if (ui.deco && a.bubT <= 0 && shown > 0) {
+    if (a.bubT <= 0 && shown > 0) {
       const typing = a.shown < a.chs.length;
       a.bubT = typing ? 0.28 + Math.random() * 0.3 : 0.7 + Math.random() * 1.1;
       const i = typing ? Math.max(0, shown - 1) : Math.floor(Math.random() * shown);
@@ -540,16 +527,14 @@ export class Dialogue {
     const len = Math.hypot(dx, dy);
     if (len < 8) return;
     const fade = Math.max(0, Math.min(1, (a.t - a.wait) / 0.3)) * (a.bark && a.doneT > a.life ? Math.max(0, 1 - (a.doneT - a.life) / BARK_FADE) : 1);
-    // (v8b: three small flat dots, shrinking toward the speaker, each with an ink rim)
-    [[4, 2], [11, 2], [17, 1]].forEach(([d, r], i) => {
+    [[4, 1.6], [12, 1.2], [19, 0.9]].forEach(([d, r], i) => {
       if (d > len - 3) return;
       const k = d / len;
-      const x = sx + dx * k + Math.sin(t * 2.6 + i * 1.9 + a.seed) * 0.5, y = sy + dy * k;
-      const D = Math.max(1, Math.round(r * hd)), X = Math.round(x * hd - D / 2), Y = Math.round(y * hd - D / 2), e = Math.max(1, Math.round(hd / 2));
-      ctx.globalAlpha = fade * 0.8; ctx.fillStyle = EDGE; ctx.fillRect(X - e, Y - e, D + 2 * e, D + 2 * e);
-      ctx.globalAlpha = fade; ctx.fillStyle = INK; ctx.fillRect(X, Y, D, D);
+      const x = sx + dx * k + Math.sin(t * 2.6 + i * 1.9 + a.seed) * 0.8, y = sy + dy * k + Math.sin(t * 2.1 + i * 1.3) * 0.6;
+      const D = Math.max(3, Math.round(r * 2 * hd));
+      ctx.globalAlpha = fade;
+      ctx.drawImage(bubbleSprite(D), Math.round(x * hd - D / 2), Math.round(y * hd - D / 2));
     });
-    void bubbleSprite;
   }
 
   private lastDt = 1 / 60;
@@ -582,14 +567,14 @@ export class Dialogue {
     const ui = this.ui;
     const w = ui.keycapW(label);
     ui.img(keycapBody(w, KEYCAP_H, dark, down), x, y, { w, h: KEYCAP_H, alpha });
-    ui.text(label, x + Math.round(w / 2), y + Math.round((KEYCAP_H - 1 - ui.cap('small')) / 2) + (down ? 1 : 0), { font: 'small', color: dark ? KIT.text : KIT.textInk, shadow: null, align: 'center', alpha });
+    ui.text(label, x + w / 2, y + (down ? 3 : 1) + Math.round((8 - ui.cap('small')) / 2), { font: 'small', color: dark ? KIT.text : KIT.ink, shadow: null, align: 'center', alpha });
     return w;
   }
 
   private choices(a: Active) {
     const ui = this.ui;
     const cs = a.line.choices!;
-    const rowH = 20;
+    const rowH = 17;
     const hd = Math.max(1, ui.hd);
     let w = 0;
     for (const c of cs) w = Math.max(w, ui.measure(c.text, FONT) + ui.keycapW('1') + 12);
@@ -611,13 +596,7 @@ export class Dialogue {
       if (hov) { this.hoverChoice = i; ui.cursor = 'point'; }
       rows.push({ i, yy, hov, appear });
     });
-    // each choice on a forged tile (sea-glass and tipped toward you under the pointer)
-    for (const r of rows) {
-      const tw = w + 12, th = rowH - 1;
-      ui.fill(x - 4 + 2, r.yy - 2 + 3, tw, th, '#000000', 0.22 * r.appear);
-      ui.img(btnSkin(r.hov ? 'green' : 'dark', r.hov ? (ui.down ? 'down' : 'hover') : 'normal', tw, th, ui.hd), x - 4, r.yy - 2, { w: tw, h: th, alpha: r.appear });
-    }
-    const st = inkStyle(INK), hot: SeaStyle = { top: '#fffaf0', bottom: '#efe1bd', edge: EDGE };
+    const st = inkStyle(INK), hot: SeaStyle = { top: '#fff4c8', bottom: '#ffcf5a', edge: EDGE };
     rawCanvas(ui, (ctx) => {
       for (const pass of ['edge', 'fill'] as const) for (const r of rows) {
         const tx = x + ui.keycapW('1') + 5 + (r.hov ? 2 : 0);
@@ -627,7 +606,8 @@ export class Dialogue {
     });
     for (const r of rows) {
       this.keycap(String(r.i + 1), x + (r.hov ? 1 : 0), r.yy, !r.hov, r.hov && ui.down, r.appear);
+      // a small bubble marks the hovered answer
+      if (r.hov && Math.random() < 0.06) this.fx.add(x - 4, r.yy + 6, { r: 1 + Math.random() * 0.6, life: 0.5 });
     }
-    void 0;
   }
 }

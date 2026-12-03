@@ -31,7 +31,7 @@ import { CamRig } from './camera';
 import { StashPanel, WorkshopPanel, panelRect, stashRect, WORK_SIZE } from './panels';
 import { WardrobePanel, wardRect } from './wardrobe';
 import { AchievementsPanel, ACH_W, ACH_H } from './achPanel';
-import { SettingsPanel, SETTINGS_W, SETTINGS_H, PausePanel } from '../title/pages';
+import { SettingsPanel, SETTINGS_W, SETTINGS_H } from '../title/pages';
 import { defaultHero, type HideoutHero, type HeroFactory } from './hero';
 import { HubPlayer } from './player';
 import { Tag, type TagLine } from './tag';
@@ -41,7 +41,8 @@ import { pearls } from './mail';
 import { FLOAT, drawFloat } from './tag';
 import { Dialogue } from '../story/dialogue';
 import { CodexBook, codexCount } from '../ui/codex';
-import { C } from '../ui/pixel/skins';
+import { brassPlate } from './itemCard';
+import { bubbles } from './seaFx';
 import { IN, outlineOf, setGhostHot, setGhostState, pulseGhosts } from './pieces';
 import { PIECE, PIECES, isBuilt, canAfford, costLines, costOf, buildPiece, nextGoal, ensureHome } from './rebuild';
 import { BuildScene } from './buildscene';
@@ -325,7 +326,7 @@ export class HideoutScreen implements Screen {
     if (p === 'trophy') { this.ach.open(); audio.play('shimmer1', { vol: 0.3 }); }
     if (p === 'settings') this.settings.open();
     if (p === 'codex') { this.codexBook.open(); audio.play('page1', { vol: 0.45, dry: true }); }
-    if (p === 'pause') { audio.play('k_open1', { vol: 0.35, dry: true }); this.pausePanel.open('back'); }
+    if (p === 'pause') audio.play('k_open1', { vol: 0.35, dry: true });
     if (p === 'mail') { this.mail.open(); audio.play('creak1', { vol: 0.35 }); audio.play('page1', { vol: 0.3, dry: true, delay: 0.15 }); }
   }
   private closePanel() {
@@ -344,7 +345,7 @@ export class HideoutScreen implements Screen {
       case 'wardrobe': return wardRect(ui);
       case 'trophy': return { x: Math.round((ui.w - ACH_W) / 2), y: Math.max(4, Math.round((ui.h - ACH_H) / 2)), w: ACH_W, h: ACH_H };
       case 'settings': return { x: Math.round((ui.w - SETTINGS_W) / 2), y: Math.round((ui.h - SETTINGS_H) / 2), w: SETTINGS_W, h: SETTINGS_H };
-      case 'pause': return { x: 0, y: 0, w: ui.w, h: ui.h };
+      case 'pause': return { x: Math.round((ui.w - 176) / 2), y: Math.round((ui.h - 126) / 2) + 6, w: 176, h: 126 };
       case 'codex': return { x: 0, y: 0, w: ui.w, h: ui.h };
       case 'mail': return mailRect(ui);
     }
@@ -365,7 +366,7 @@ export class HideoutScreen implements Screen {
       case 'trophy': close = this.ach.draw(ui, r.x, r.y, dt); break;
       case 'mail': close = this.mail.draw(ui, dt); break;
       case 'settings': close = this.settings.draw(ui, r.x, r.y, dt); break;
-      case 'pause': close = this.pauseCard(dt); break;
+      case 'pause': close = this.pauseCard(r); break;
       // the codex closes itself (Esc, its button, a click outside the book)
       case 'codex': if (!this.codexBook.draw(ui, dt)) { this.panel = null; this.mode = 'free'; this.modeT = 0; } return;
     }
@@ -375,16 +376,20 @@ export class HideoutScreen implements Screen {
     if (live && this.modeT > 0.1 && input.keyHit('Escape')) close = true;
     if (close && this.panel === p) this.closePanel();
   }
-  private pausePanel = new PausePanel();
-  /** the home's pause screen (the shared PausePanel): CONTINUE / SETTINGS / MAIN MENU */
-  private pauseCard(dt: number): boolean {
-    const id = this.pausePanel.draw(this.ui, dt, {
-      title: 'HOME', sub: 'YOUR HOUSE ON THE SEABED',
-      items: [{ id: 'back', label: 'CONTINUE' }, { id: 'set', label: 'SETTINGS' }, { id: 'title', label: 'MAIN MENU' }],
-    });
-    if (id === 'set') { this.panel = 'settings'; this.settings.open(); this.modeT = 0; return false; }
-    if (id === 'title') { this.panel = null; this.mode = 'free'; this.opts.onMenu?.(); return false; }
-    return id === 'back' || id === 'close';
+  private pauseCard(r: { x: number; y: number; w: number; h: number }): boolean {
+    const ui = this.ui;
+    ui.fill(0, 0, ui.w, ui.h, '#000000', 0.35);
+    ui.panel('wood', r.x, r.y, r.w, r.h, undefined, { id: 'home:pause' });
+    brassPlate(ui, 'HOME', r.x + r.w / 2, r.y - 9, { font: 'title' });
+    let close = ui.closeButton('pz:x', r.x + r.w - 16, r.y - 5, { size: 20, key: null });
+    let yy = r.y + 22;
+    const bw = r.w - 28, bh = 22;
+    if (ui.button('pz:back', 'CONTINUE', r.x + 14, yy, bw, bh, { style: 'green', font: 'body' })) close = true;
+    yy += bh + 8;
+    if (ui.button('pz:set', 'SETTINGS', r.x + 14, yy, bw, bh, { style: 'wood', font: 'body' })) { this.panel = 'settings'; this.settings.open(); this.modeT = 0; return false; }
+    yy += bh + 8;
+    if (ui.button('pz:title', 'SIGNPOST', r.x + 14, yy, bw, bh, { style: 'dark', font: 'body' })) { this.panel = null; this.mode = 'free'; this.opts.onMenu?.(); return false; }
+    return close;
   }
   private wardPreview(id: string | null) {
     const rig = (this.hero as unknown as { rig?: CosmeticRig }).rig;
@@ -701,7 +706,7 @@ export class HideoutScreen implements Screen {
     // first visit: a hint about the controls, painted on the bottom of the screen briefly
     if (this.hintT < 14 && META.runs === 0) {
       const a = Math.min(1, (14 - this.hintT) / 2);
-      ui.text(input.touchMode ? 'tap the floor to walk  ·  tap things to use them' : 'click the floor to walk  ·  click things to use them', ui.w / 2, ui.h - 18, { font: 'small', color: C.bone, shadow: C.ink, align: 'center', alpha: a });
+      ui.text(input.touchMode ? 'tap the floor to walk  ·  tap things to use them' : 'click the floor to walk  ·  click things to use them', ui.w / 2, ui.h - 18, { font: 'small', color: '#f0e4cc', shadow: '#000', align: 'center', alpha: a });
     }
   }
   /** walking out of the doorway onto the porch starts the packing scene */
@@ -795,20 +800,20 @@ export class HideoutScreen implements Screen {
     const bob = Math.round(Math.sin(this.t * 3) * 2);
     const y = Math.max(14, ay - 12 + bob);
     this.chevron(ax, y, ready ? FLOAT.good : FLOAT.brassL);
-    if (ready) ui.text('READY', ax, y - 12, { font: 'small', color: FLOAT.good, shadow: FLOAT.ink, align: 'center', alpha: 0.8 + 0.2 * Math.sin(this.t * 3) });
+    if (ready) ui.text('READY', ax, y - 12, { font: 'small', color: FLOAT.good, outline: FLOAT.ink, align: 'center', alpha: 0.75 + 0.25 * Math.sin(this.t * 5) });
     this.markRect = [ax - 14, y - 14, 28, 22];
   }
-  /** a flat down-pointing chevron (a 1 px ink rim) centred on x, tip at y + 5 */
+  /** a chunky down-pointing chevron (ink rim, a lit left face, a shaded right face) centred on x, tip at y + 7 */
   private chevron(x: number, y: number, col: string) {
     const ui = this.ui;
-    for (let i = 0; i < 5; i++) {
-      const w = 9 - i * 2;
-      ui.fill(x - 5 + i, y + i - 1, w + 2, 1, FLOAT.ink);
-      if (w > 0) ui.fill(x - 4 + i, y + i, w, 1, col);
+    for (let i = 0; i < 7; i++) {
+      const w = 13 - i * 2;
+      ui.fill(x - 7 + i, y + i - 1, w + 2, 1, FLOAT.ink);
+      if (w > 0) { ui.fill(x - 6 + i, y + i, Math.ceil(w / 2), 1, col); ui.fill(x - 6 + i + Math.ceil(w / 2), y + i, Math.floor(w / 2), 1, '#000000', 0.25); ui.fill(x - 6 + i + Math.ceil(w / 2), y + i, Math.floor(w / 2), 1, col, 0.7); }
     }
-    ui.fill(x, y + 4, 1, 1, FLOAT.ink);
+    ui.fill(x - 1, y + 6, 3, 1, FLOAT.ink);
   }
-  /** a small badge over the mailbox counting the parcels in it (navy, gold border, a gentle bob) */
+  /** v7: a wax-seal badge over the mailbox counting the parcels in it (bobbing; a bubble now and then) */
   private mailMarker() {
     const ui = this.ui, n = mailCount();
     if (!n || this.hoverThing?.id === 'mailbox' || this.fadeIn > 0.3) return;
@@ -816,13 +821,20 @@ export class HideoutScreen implements Screen {
     if (v.z > 1) return;
     const ax = Math.round((v.x * 0.5 + 0.5) * ui.w), ay = Math.round((-v.y * 0.5 + 0.5) * ui.h);
     const bob = Math.round(Math.sin(this.t * 2.6 + 1) * 2), pulse = Math.max(0, Math.sin(this.t * 4)) ** 8;
-    const txt = String(Math.min(99, n)), tw = Math.ceil(ui.measure(txt, 'small'));
-    const r = Math.max(6, Math.ceil(tw / 2) + 3), cx = ax, cy = ay - 10 + bob;
-    // the badge: a navy square with a gold border (it brightens on a slow pulse), the count in bone, a tick below
-    ui.fill(cx - r, cy - r, 2 * r + 1, 2 * r + 1, C.navy);
-    ui.rect(cx - r, cy - r, 2 * r + 1, 2 * r + 1, pulse > 0.1 ? C.gold2 : C.gold);
-    ui.text(txt, cx + 1, cy - Math.round(ui.cap('small') / 2), { font: 'small', color: C.bone2, shadow: null, align: 'center' });
-    ui.fill(cx - 1, cy + r + 1, 3, 1, C.gold); ui.fill(cx, cy + r + 2, 1, 1, C.gold);
+    const txt = String(Math.min(99, n)), tw = ui.measure(txt, 'small');
+    const r = 6 + (tw > 6 ? 1 : 0), cx = ax, cy = ay - 10 + bob;
+    // the seal: an ink rim, a brass ring, the red wax with a lit top-left, the count in cream
+    for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) {
+      const d = Math.hypot(x, y);
+      if (d > r + 1) continue;
+      const c = d > r ? FLOAT.ink : d > r - 1.2 ? (x + y < 0 ? '#f2c66d' : '#a86a24') : x + y < -r * 0.6 ? '#e8644a' : x + y > r * 0.7 ? '#8e2420' : '#c03a2a';
+      ui.fill(cx + x, cy + y, 1, 1, c);
+    }
+    if (pulse > 0.1) ui.rect(cx - r - 2, cy - r - 2, 2 * r + 5, 2 * r + 5, '#f2c66d');
+    ui.text(txt, cx + 1, cy - Math.round(ui.cap('small') / 2), { font: 'small', color: '#fff4e0', shadow: '#5c1418', align: 'center' });
+    // a little tail pointing down at the box
+    ui.fill(cx - 1, cy + r + 1, 3, 1, FLOAT.ink); ui.fill(cx, cy + r + 2, 1, 1, FLOAT.ink);
+    bubbles(ui, cx - 4, cy - r, 8, this.t, 21, 2, 14);
     ui.tagRects.push([cx - r - 3, cy - r - 3, 2 * r + 7, 2 * r + 8]);
   }
 
@@ -856,8 +868,8 @@ export class HideoutScreen implements Screen {
     const r = drawFloat(ui, lines, 220, x + dx, y, Math.min(1, t / 0.15), -1);
     ui.mark(id, r.x, r.y, r.w, r.h);
     const hov = !!act && ui.hover(r.x, r.y, r.w, r.h);
-    if (glow) ui.rect(r.x, r.y, r.w, r.h, glow);
-    if (hov) { ui.block(r.x, r.y, r.w, r.h); ui.cursor = 'point'; ui.rect(r.x, r.y, r.w, r.h, FLOAT.brassL); if (ui.pressed) { audio.play('k_select1', { vol: 0.3, dry: true }); act!(); } }
+    if (glow) { ui.rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, glow); ui.fill(r.x - 1, r.y - 1, r.w + 2, r.h + 2, glow, 0.05 + 0.05 * Math.sin(this.t * 4)); }
+    if (hov) { ui.block(r.x, r.y, r.w, r.h); ui.cursor = 'point'; ui.rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, FLOAT.brassL); if (ui.pressed) { audio.play('k_select1', { vol: 0.3, dry: true }); act!(); } }
     else if (ui.hover(r.x, r.y, r.w, r.h)) ui.block(r.x, r.y, r.w, r.h);
     return r.h;
   }

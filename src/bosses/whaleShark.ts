@@ -34,8 +34,7 @@ import { setArena } from '../combat/arena';
 import { clamp, damp } from '../core/math';
 import { POST } from '../gfx/post';
 import { rigOf, type Look, type LampHandle } from '../gfx/lighting';
-import { onScreenUI } from '../ui/seaText';
-import { C as KC } from '../ui/pixel/skins';
+import { onScreenUI, seaText, SEA } from '../ui/seaText';
 import { audio, type LoopHandle } from '../audio/audio';
 import { itemModel } from '../backpack/models';
 import { Stomach, buildBottle } from './whaleStomach';
@@ -829,20 +828,12 @@ export class WhaleShark extends BossBase {
     this.beat -= dt;
     if (this.beat <= 0) { this.beat = 1.15; w.sfx('heartbeat', p.x, 0.55, 0.55); POST.uPulse.value = Math.max(POST.uPulse.value, 0.35); }
     s.update(dt);
-    // ---- the SURVIVE timer and the valve count: a small flat HUD panel, top centre (the kit's look)
+    // ---- the SURVIVE timer and the valve count: 2D words floating over the stomach, no box
     const secs = Math.max(0, Math.ceil(left));
     onScreenUI((ui) => {
       const pulse = left < 5 && Math.floor(left * 4) % 2 === 0;
-      const w = 188, h = 60, x = Math.round(ui.w / 2 - w / 2), y = 10;
-      ui.fill(x + 3, y + 5, w, h, '#000000', 0.14); ui.fill(x + 1, y + 2, w, h, '#000000', 0.22);
-      ui.frame('wood', x, y, w, h);
-      if (pulse) ui.rect(x + 1, y + 1, w - 2, h - 2, KC.red);
-      ui.text('SURVIVE', x + 12, y + 11, { font: 'small', color: pulse ? KC.red2 : KC.gold, shadow: null });
-      ui.text(`${secs}`, x + w - 12, y + 8, { font: 'big', color: pulse ? KC.red2 : KC.bone2, shadow: KC.ink, align: 'right' });
-      ui.fill(x + 12, y + 35, w - 24, 1, '#06090e', 0.7); ui.fill(x + 12, y + 36, w - 24, 1, '#3e4b62', 0.8);
-      ui.text('OR TEAR THE VALVE', x + 12, y + 41, { font: 'small', color: KC.dim, shadow: null });
-      const n = this.valveNeed, ps = 6;
-      for (let i = 0; i < n; i++) { const px = x + w - 12 - (n - i) * (ps + 3) + 3; ui.frame(i < this.valveHits ? 'brass' : 'slot', px, y + 41, ps, ps); }
+      seaText(ui, `SURVIVE  ${secs}`, ui.w / 2, 22, pulse ? { top: '#ffffff', bottom: '#ff8a7a', edge: '#3a0408' } : SEA.title, 'big', { align: 'center' });
+      seaText(ui, `TEAR THE VALVE  ${Math.min(this.valveHits, this.valveNeed)} / ${this.valveNeed}`, ui.w / 2, 48, { top: '#e8fff8', bottom: '#7affd8', edge: '#04281e' }, 'body', { align: 'center' });
     });
     this.title = `SURVIVE ${secs}`;
     if (left <= 0) this.beginCough(w, 'time');

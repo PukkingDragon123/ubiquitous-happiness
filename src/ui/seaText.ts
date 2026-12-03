@@ -29,9 +29,9 @@ export interface SeaStyle {
 
 /** a few ready styles (world text styles live in src/ui/text3d.ts T3D, which are SeaStyles too) */
 export const SEA = {
-  speech: { top: '#f3ecdc', bottom: '#e2d8c2', edge: '#0b111c' },
-  title: { top: '#f1e3bd', bottom: '#d4b273', edge: '#14100a' },
-  hint: { top: '#e6ebf2', bottom: '#b9c4d4', edge: '#0b111c' },
+  speech: { top: '#fbf6ea', bottom: '#e6dcc4', edge: '#081620' },
+  title: { top: '#fff7d6', bottom: '#ffc25a', edge: '#3a1606' },
+  hint: { top: '#f0fdff', bottom: '#a6ecff', edge: '#06283a' },
 } satisfies Record<string, SeaStyle>;
 
 /**
