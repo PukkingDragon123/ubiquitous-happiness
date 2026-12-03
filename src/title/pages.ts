@@ -1,12 +1,10 @@
 // The small pages shared by the title and the game (v7 polish):
 //   SettingsPanel  SOUND (volume, music), PICTURE (motion blur, low quality), CONTROLS (the keys), RESET SAVE; a kit
-//                  card: a lacquered driftwood panel with its name plank, carved section heads with rope rules,
-//                  rows that light up under the pointer, values that count, and a little hermit crab that potters
-//                  along the bottom and blows a bubble whenever you change something.
-//   CreditsPanel   a slow scroll (gold heads, cream names) that fades in and out at the edges of the window, with the
-//                  hermit crab waving its claw goodbye at the end.
-//   PausePanel     an in-game pause screen in the title's style: the scene dimmed, a jelly-letter title (PAUSED / HOME)
-//                  and the choices as big floating words (no boxes) with the pearl cursor; the caller gives the items.
+//                  card (v8e luxury): a lacquered frame with its gold name plaque, gold section heads with fine gold
+//                  rules, rows that warm under the pointer, values that count.
+//   CreditsPanel   a slow scroll (gold heads, ivory names) that fades in and out at the edges of the window.
+//   PausePanel     an in-game pause screen in the title's style: the scene dimmed, a gold title over a filigree
+//                  divider, the choices as big words framed by gold diamonds; the caller gives the items.
 // draw() returns true (Settings / Credits) when the page wants to close; they fill exactly SETTINGS_W x SETTINGS_H /
 // CREDITS_W x CREDITS_H UI px from (x, y).
 //
@@ -18,72 +16,38 @@ import { KIT } from '../ui/pixel/skins';
 import { META, saveMeta, resetMeta } from '../meta/meta';
 import { audio } from '../audio/audio';
 import { clamp01 } from '../core/math';
-import { hermitCrab } from './seaSprites';
 import { TitleMenu, type MenuItem } from './menu2d';
-import { JellyWord, SEAGLASS } from './logo';
+import { luxDivider, LUX_TEXT } from '../ui/pixel/lux';
 
 export const SETTINGS_W = 268, SETTINGS_H = 222;
 export const CREDITS_W = 260, CREDITS_H = 214;
-const LABEL = KIT.brass[3], W = KIT.text, D = KIT.textDim;
-const ROPE = ['#3e2b12', '#8c6e38', '#d6b874'];
+const LABEL = '#e8c468', W = KIT.text, D = KIT.textDim;
 const BLUR = ['OFF', 'LOW', 'MID', 'HIGH', 'MAX'];
 
-/** a carved section head: a little icon, the word in brass, a twisted rope rule running on to the right edge */
+/** a section head: a little icon, the word in gold small caps, a fine gold double rule running on to the right edge */
 function sectionHead(ui: PixelUI, label: string, icon: string, x: number, y: number, w: number) {
   const iw = ui.icon(icon, x, y - 2);
-  const tw = ui.text(label, x + iw + 4, y, { font: 'small', color: LABEL, outline: KIT.ink });
+  const tw = ui.text(label, x + iw + 4, y, { font: 'small', color: LABEL, shadow: '#0a0402' });
   const rx = Math.round(x + iw + 4 + tw + 6), ry = y + Math.round(ui.cap('small') / 2) - 1;
-  for (let u = 0; rx + u < x + w; u++) {
-    const k = u % 4;
-    ui.fill(rx + u, ry + (k < 2 ? 0 : 1), 1, 1, ROPE[k === 0 || k === 2 ? 2 : 1]);
-    ui.fill(rx + u, ry + (k < 2 ? 1 : 0), 1, 1, ROPE[0]);
-  }
-  ui.fill(rx, ry + 2, x + w - rx, 1, '#000000', 0.25);
+  ui.fill(rx, ry, x + w - rx, 1, '#d8b058', 0.85);
+  ui.fill(rx, ry + 2, x + w - rx - 12, 1, '#a07a34', 0.6);
+  ui.fill(rx, ry + 1, x + w - rx, 1, '#000000', 0.3);
 }
 
-/** a row that lights up under the pointer: a soft band of caustic light and a kelp tick at its left */
+/** a row that warms under the pointer: a soft band of lamplight and a fine gold tick at its left */
 function rowGlow(ui: PixelUI, id: string, x: number, y: number, w: number, h: number): number {
   const over = ui.hover(x, y, w, h);
   const k = ui.ease('rowglow:' + id, over ? 1 : 0, 16);
   if (k > 0.02) {
-    ui.fill(x, y, w, h, '#8fe6e0', 0.07 * k);
-    ui.fill(x, y + 2, 2, h - 4, KIT.kelp[3], k);
-    ui.fill(x + 2, y + 2, 1, h - 4, KIT.kelp[1], k);
+    ui.fill(x, y, w, h, '#ffe0a0', 0.06 * k);
+    ui.fill(x, y + 3, 1, h - 6, '#f0c860', k);
   }
   return k;
-}
-
-/** a hermit crab pottering about in a strip (x0..x1) at y; it waves and blows a bubble when nudged */
-class Potterer {
-  private x = -1; private dir = 1; private puff = -1; private t = 0; private wait = 0;
-  nudge() { this.puff = 0; }
-  draw(ui: PixelUI, x0: number, x1: number, y: number, dt: number) {
-    this.t += dt;
-    const walking = this.wait <= 0 && this.puff < 0;
-    const spr = hermitCrab(this.puff >= 0 && this.puff < 0.6 ? 2 : walking ? ((Math.floor(this.t * 7) % 2) as 0 | 1) : 0);
-    y += 5; // (it is shorter than the old fellow: sit it on the same line)
-    if (this.x < 0) this.x = x0;
-    if (this.wait > 0) this.wait -= dt;
-    else if (this.puff < 0) {
-      this.x += this.dir * dt * 9;
-      if (this.x > x1 - spr.width) { this.x = x1 - spr.width; this.dir = -1; this.wait = 1.2; }
-      if (this.x < x0) { this.x = x0; this.dir = 1; this.wait = 1.6; }
-    }
-    if (this.puff >= 0) {
-      this.puff += dt;
-      if (this.puff > 0.25 && this.puff - dt <= 0.25) { const mx = this.dir > 0 ? this.x + spr.width - 4 : this.x + 4; ui.bubble(mx, y + 4, { r: 2, vy: -16, life: 1.2 }); ui.bubble(mx + this.dir * 2, y + 1, { r: 1, vy: -20, delay: 0.1 }); }
-      if (this.puff > 0.6) this.puff = -1;
-    }
-    // a scuttle: a hop of a pixel on every other step
-    const bob = walking && Math.floor(this.t * 7) % 2 ? -1 : 0;
-    ui.img(spr, Math.round(this.x), y + bob, { flipX: this.dir < 0, w: spr.width, h: spr.height });
-  }
 }
 
 export class SettingsPanel {
   private arm = 0;
   private confirm = false;
-  private crab = new Potterer();
   open() { this.arm = 0; this.confirm = false; }
   draw(ui: PixelUI, x: number, y: number, dt: number): boolean {
     const w = SETTINGS_W, h = SETTINGS_H;
@@ -145,12 +109,11 @@ export class SettingsPanel {
     const gap = Math.max(0, Math.floor((iw - 6 - cw[0] - cw[1] - cw[2]) / 2));
     const cols = [ix + 6, ix + 6 + cw[0] + gap, ix + 6 + cw[0] + cw[1] + gap * 2];
     keys.forEach(([k, l], i) => ui.hint(k, l, cols[i % 3], yy + Math.floor(i / 3) * 16));
-    // ---- the buttons, and the hermit crab pottering between them
-    if (changed) this.crab.nudge();
+    // ---- the buttons
+    void changed;
     const by = y + h - 33;
     if (ui.button('set:reset', 'RESET SAVE', x + 13, by, 98, 22, { style: 'red' })) { this.confirm = true; this.arm = 0; }
     if (ui.button('set:back', 'BACK', x + w - 95, by, 82, 22, { style: 'green', key: 'Escape', keyLabel: 'ESC' })) close = true;
-    if (ui.deco) this.crab.draw(ui, x + 116, x + w - 100, by + 2, dt);
     return close;
   }
 }
@@ -185,21 +148,15 @@ export class CreditsPanel {
         if (l && yy > wy0 - 30 && yy < wy1 + 4) {
           // fade in from the bottom edge, out at the top
           const a = clamp01((yy - wy0) / 14) * clamp01((wy1 - (yy + lh)) / 14);
-          if (f === 'big') ui.text(l, cx, yy, { font: 'big', color: '#ffd6bc', color2: '#e9767c', outline: '#2a0b24', align: 'center', alpha: a });
+          if (f === 'big') ui.text(l, cx, yy, { ...LUX_TEXT.heading, align: 'center', alpha: a });
           else ui.text(l, cx, yy, { font: f === 'head' ? 'title' : f === 'small' ? 'small' : 'body', color: c || W, align: 'center', outline: f === 'head' ? KIT.ink : undefined, shadow: f === 'head' ? undefined : '#06141a', alpha: a });
-          // the hermit crab under the last line, waving its claw goodbye
-          if (l === 'thanks for playing') {
-            const spr = hermitCrab(Math.floor(this.t * 3) % 2 ? 2 : 0);
-            const fa = clamp01((yy + 22 - wy0) / 14) * clamp01((wy1 - (yy + 40)) / 14);
-            if (fa > 0) ui.img(spr, Math.round(cx - spr.width / 2 + Math.sin(this.t * 2) * 3), yy + 20 + Math.round(Math.sin(this.t * 3) * 1), { alpha: fa, w: spr.width, h: spr.height });
-          }
         }
         yy += lh;
       }
     }
     ui.unclip();
-    // a rope rule over the button
-    for (let u = x + 14; u < x + w - 14; u++) { const k = (u - x) % 4; ui.fill(u, wy1 + 4 + (k < 2 ? 0 : 1), 1, 1, ROPE[k === 0 || k === 2 ? 2 : 1]); ui.fill(u, wy1 + 4 + (k < 2 ? 1 : 0), 1, 1, ROPE[0]); }
+    // a gold filigree divider over the button
+    ui.img(luxDivider(w - 40, ui.hd), x + 20, wy1 + 1);
     return ui.button('cred:back', 'BACK', x + (w - 90) / 2, y + h - 32, 90, 22, { style: 'green', key: 'Escape', keyLabel: 'ESC' }) || close;
   }
 }
@@ -213,7 +170,6 @@ export interface PauseItem { id: string; label: string; desc?: string; danger?: 
 export class PausePanel {
   private menu = new TitleMenu<string>();
   private t = 0;
-  private titles = new Map<string, JellyWord>();
   open(first?: string) { this.t = 0; this.menu.reset(); if (first) this.menu.select(first); }
   draw(ui: PixelUI, dt: number, o: { title?: string; sub?: string; items: PauseItem[]; escClose?: boolean; keys?: Record<string, string>; note?: string }): string | null {
     this.t += dt;
@@ -223,23 +179,20 @@ export class PausePanel {
     for (let i = 0; i < 6; i++) { ui.fill(0, i * 6, ui.w, 6, '#02080e', 0.07 * (6 - i) * a); ui.fill(0, ui.h - (i + 1) * 6, ui.w, 6, '#02080e', 0.07 * (6 - i) * a); }
     ui.block(0, 0, ui.w, ui.h);
     const title = o.title ?? 'PAUSED';
-    let jw = this.titles.get(title);
-    if (!jw) { jw = new JellyWord(title, 30, SEAGLASS); this.titles.set(title, jw); }
-    const [tw, th] = jw.size();
+    const tw = Math.ceil(ui.measure(title, 'big')), th = Math.round(ui.cap('big')) + 14;
     const n = o.items.length;
     const blockH = th + (o.sub ? 16 : 6) + 12 + n * 30 + (o.note ? 14 : 0);
     let y = Math.round((ui.h - blockH) / 2);
-    // v8c: the card sits on a chunky driftwood slab seated on the scene (two-step drop shadow), kelp up its sides
+    // the card: a lacquered frame seated on the scene
     const subW = o.sub ? ui.measure(o.sub, 'body') : 0, itW = Math.max(0, ...o.items.map((q) => ui.measure(q.label, 'big')));
     const PW = Math.min(ui.w - 16, Math.round(Math.max(tw + 80, subW + 44, itW + 90, 250))), PH = blockH + 34, PX = Math.round((ui.w - PW) / 2), PY = y - 18;
-    ui.fill(PX + 5, PY + 7, PW, PH, '#000000', 0.22 * a); ui.fill(PX + 2, PY + 3, PW, PH, '#000000', 0.3 * a);
     ui.panel('wood', PX, PY, PW, PH, undefined, { id: 'pause:slab' });
-    jw.draw(ui, Math.round((ui.w - tw) / 2), y, this.t, this.t * 1.4);
+    ui.text(title, ui.w / 2, y + 2, { ...LUX_TEXT.heading, align: 'center', alpha: a });
+    const dw = Math.min(PW - 40, Math.max(tw + 60, 150));
+    ui.img(luxDivider(dw, ui.hd), Math.round((ui.w - dw) / 2), y + th - 9, { alpha: a });
     y += th + 4;
-    if (o.sub) { ui.text(o.sub, ui.w / 2, y, { font: 'body', color: KIT.brass[3], outline: KIT.ink, align: 'center', alpha: clamp01(this.t * 4 - 0.6) }); y += 16; }
+    if (o.sub) { ui.text(o.sub, ui.w / 2, y, { font: 'body', color: '#e8c468', shadow: '#000000', align: 'center', alpha: clamp01(this.t * 4 - 0.6) }); y += 16; }
     y += 12;
-    // bubbles drifting up behind the words
-    if (ui.deco && (this.t * 3) % 1 < dt * 3) ui.bubble(ui.w / 2 - 120 + ((this.t * 97) % 240), ui.h - 8, { r: 1 + (Math.floor(this.t * 3) % 2), vy: -22, life: 3 });
     const items: MenuItem<string>[] = o.items.map((it) => ({ id: it.id, label: it.label, desc: it.desc ?? '', danger: it.danger }));
     const r = this.menu.draw(ui, Math.round(ui.w / 2), y, { items, t: this.t, appear: this.t * 1.6, live: this.t > 0.15, align: 'center', idPrefix: 'pause:' });
     if (o.note) ui.text(o.note, ui.w / 2, y + n * 30 + 4, { font: 'small', color: KIT.textDim, align: 'center', shadow: '#000000', alpha: a });

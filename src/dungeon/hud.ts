@@ -13,6 +13,7 @@
 //   const hud = new DungeonHud();  overlays: [..., hud.ui.layer];  hud.resize(w, h, pr)
 //   const act = hud.draw(dt, state, input)   -> 'resume' | 'bag' | 'quit' | 'mail:send' | 'mail:close' | 'mail:mats' | 'mail:<uid>' | null
 //   hud.l.title(...) / hud.l.areaCard(...) / hud.l.pickup(id) / hud.l.flash('pack')
+import { luxGem } from '../ui/pixel/lux';
 import { PixelUI, keyName } from '../ui/pixel/ui';
 import { Hud, type HudData } from '../ui/hud3';
 import * as THREE from 'three';
@@ -167,13 +168,8 @@ export class DungeonHud {
     // under the stand (the seabed's foreground is quiet), a pointer up to it; kept clear of the HUD's top row
     const x = Math.round(Math.max(6, Math.min(ui.w - w - 6, at.x - w / 2)));
     const y = Math.round(Math.max(96, Math.min(ui.h - h - 8, at.y + 16))) + Math.round((1 - pop) * 8);
-    // v8d: seated on the scene and inked round like every other panel, with its own critters (a crab up the side,
-    // barnacles on the rail; a snail along the top only when the card sits clear of the HUD)
     ui.seat(x, y, w, h, a);
     ui.frame('wood', x, y, w, h, a);
-    ui.ink('shopcard', x, y, w, h, a, { toys: y >= 130 ? ['crab', 'barnacles', 'snail'] : ['crab', 'barnacles'] });
-    // the kit's living decorations; only the caustic light when the card sits high (its bubbles would rise into the HUD)
-    if (y >= 130) ui.panelFx('wood', x, y, w, h, 'shopcard', a); else ui.caustic(x + 7, y + 7, w - 14, h - 14, 0.11 * a);
     const px = Math.round(Math.max(x + 12, Math.min(x + w - 13, at.x)));
     for (let i = 0; i < 6; i++) ui.fill(px - i, y - 1 - i + 1, i * 2 + 1, 1, i === 5 ? PAL.ink2 : '#2a6b6f', a);
     const ix = x + 11, iy = y + 11;
@@ -222,9 +218,6 @@ export class DungeonHud {
     planes.draw(solid(PAL.ink2), 0, 0, { w: ui.w, h: ui.h, alpha: 0.6 * a });
     ui.block(0, 0, ui.w, ui.h);
     planes.draw(skin('wood', W, H, ui.hd), x, y, { w: W, h: H, alpha: a, shadow: 3 });
-    // v8d: the hand-inked rim round it and the UI toys living on it, like every other panel
-    ui.ink('postoffice', x, y, W, H, a, { toys: ['crab', 'snail', 'barnacles', 'star', 'fish', 'kelp', 'bubbles'] });
-    planes.drawTiled(caustics(), x + 4, y + 4, W - 8, H - 8, { tile: 128, ox: this.t * 0.012, oy: this.t * 0.008, alpha: 0.06 * a });
     // the header: the title on a brass plaque over the top edge, one line of what this is, the close X
     const title = 'POST OFFICE';
     const tw = ui.measure(title, 'title');
@@ -238,15 +231,16 @@ export class DungeonHud {
     ui.text('PARCELS', gx, rowY + 3, { font: 'small', color: PAL.cream, alpha: a });
     const cap0 = Math.max(m.capacity, m.used, 1);
     const sx0 = gx + ui.measure('PARCELS', 'small') + 8;
-    const pc = GLYPH.parcel(), po = GLYPH.parcelOff(), sc = 2;
+    // (v8e) one gold diamond per parcel: lit when taken, a dim empty setting when still free
+    const step = 12;
     for (let i = 0; i < cap0; i++) {
       const on = i < m.used, over = i >= m.capacity;
       const bump = on && i === m.used - 1 ? Math.max(0, 1 - this.lastPick * 5) : 0;
-      ui.img(on ? pc : po, sx0 + i * (pc.width * sc + 3), rowY - Math.round(bump * 3), { w: pc.width * sc, h: pc.height * sc, alpha: a * (over ? 0.5 + 0.5 * Math.sin(this.t * 10) : 1) });
+      ui.img(luxGem(8, ui.hd, on), sx0 + i * step, rowY + 1 - Math.round(bump * 3), { alpha: a * (over ? 0.5 + 0.5 * Math.sin(this.t * 10) : on ? 1 : 0.55) });
     }
     this.lastPick += 1 / 60;
     const left = m.capacity - m.used;
-    const lx = sx0 + cap0 * (pc.width * sc + 3) + 4;
+    const lx = sx0 + cap0 * step + 6;
     ui.text(m.used > m.capacity ? 'TOO MANY!' : left > 0 ? `${left} LEFT` : 'BAG FULL', lx, rowY + 3, { font: 'small', color: m.used > m.capacity ? PAL.coral2 : left > 0 ? PAL.dim : PAL.brass2, alpha: a });
     // the pack: every item as a 3D model in a slot
     const gy = rowY + 22;
@@ -330,9 +324,6 @@ export class DungeonHud {
     const hasMats = m.items.some((i) => ITEMS[i.id]?.kind === 'material');
     if (ui.button('mail:mats', 'ALL MATERIALS', gx + bw + 6, by, 140, 24, { style: 'brass', key: 'KeyA', disabled: !hasMats })) out = 'mail:mats';
     if (ui.button('mail:close', 'DONE', x + W - pad - 96, by, 96, 24, { style: 'wood', key: 'Escape' })) out = 'mail:close';
-    // kelp hanging over the panel's corners, swaying
-    ui.kelp(x + W - 5, y + 30, 1, 17, 0.5); ui.ropeEnd(x + 6, y + H - 3, 6, 1.3);
-    if (Math.floor(this.t * 0.8) !== Math.floor((this.t - 1 / 60) * 0.8)) ui.bubble(x + 20 + ((Math.floor(this.t * 0.8) * 61) % Math.max(1, W - 40)), y + 4, { r: 1 + (Math.floor(this.t) % 2), vy: -14 });
     // clicking outside the panel closes it (no way to get stuck in it)
     if (ui.pressed && !ui.hover(x - 4, y - 14, W + 8, H + 18)) out = out ?? 'mail:close';
     return out;

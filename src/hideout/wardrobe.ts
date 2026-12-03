@@ -37,10 +37,8 @@ export class WardrobePanel {
     // bobbing up into place like something surfacing
     y += wobble(this.t);
     ui.block(x, y - 10, W, H + 10);
-    ui.fill(x + 4, y + 5, W, H, '#000000', 0.4);
     ui.seat(x, y, W, H);
     ui.img(panelArt('wardrobe', W, H), x, y);
-    ui.ink('home:wardrobe', x, y, W, H);
     brassPlate(ui, 'WARDROBE', x + W / 2, y - 9, { font: 'title' });
     let close = ui.closeButton('ward:x', x + W - 16, y - 6, { size: 20, key: null });
     const [il, it] = PANEL_IN.wardrobe;
@@ -90,7 +88,6 @@ export class WardrobePanel {
     let hx = ix + 2;
     hx += ui.hint('LMB', 'wear', hx, by + 4, { color: K.cream2 });
     ui.hint('RMB', 'spin him', hx, by + 4, { color: K.cream2 });
-    if (this.hover && this.hover !== this.lastHover) this.fx.burst(ui.mx, ui.my - 4, 4);
     this.lastHover = this.hover;
     panelLife(ui, this.fx, { x, y, w: W, h: H }, { x: ix, y: y + it, w: iw, h: H - it - PANEL_IN.wardrobe[3] }, 5, dt);
     // the tally on a little brass plate on the bottom rail, beside BACK (clear of the close X)

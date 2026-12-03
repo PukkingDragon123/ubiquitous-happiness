@@ -1,7 +1,7 @@
 // Main menu (v1, ?menu=): an underwater diorama. The blobfish adventurer hovers in the god rays holding his toothpick
 // sword aloft, a worm on a hook dangles from a line above ("bite to dive in" — click it and the blobfish lunges, chomps
 // and the run begins), and a barnacled wooden signpost on the seabed holds swinging planks for the other options.
-// v7: no 3D text. Every word is 2D on a PixelUI over the scene: the BLOBFISH logo (src/title/logo.ts) at the top, each
+// v7: no 3D text. Every word is 2D on a PixelUI over the scene (v8e: no logo), each
 // plank's word projected onto it (warming to gold and wobbling under the pointer), the game-over / victory heading and
 // its stats, the credits roll, and the little floating pops ('BITE TO DIVE IN', 'CHOMP!').
 import * as THREE from 'three';
@@ -16,7 +16,6 @@ import { BlobModel, buildSword, outlineAt, SB_N } from '../player/blobModel';
 import { SoftBody } from '../player/softbody';
 import { PixelUI } from './pixel/ui';
 import type { TextOpts } from './pixel/font';
-import { Logo } from '../title/logo';
 import { buildBait } from '../fishing/bait';
 import { Px, ramp, pxNoise } from '../gfx/px';
 import { hash2 } from '../core/math';
@@ -43,7 +42,6 @@ export class MenuScreen implements Screen {
   private light = new Lighting();
   private fx = new Particles();
   private pops: Pop[] = [];
-  private logo = new Logo();
   private ocean: Ocean;
   private blob = new BlobModel();
   private sb = new SoftBody(outlineAt, SB_N);
@@ -231,11 +229,6 @@ export class MenuScreen implements Screen {
     const ui = this.ui, t = this.t;
     ui.begin(this.game.input, dt);
     const intro = clamp01(this.camT / 1.2);
-    // the logo, top centre, dropping in letter by letter
-    if (this.mode === 'menu') {
-      const lw = this.logo.w || 280;
-      this.logo.draw(ui, Math.round((ui.w - lw) / 2), 14, { t, appear: this.camT });
-    }
     // the planks' words, projected onto the planks
     for (const p of this.planks) {
       const label = this.mode !== 'menu' && p === this.planks[0] ? 'MENU' : typeof p.label === 'function' ? p.label() : p.label;

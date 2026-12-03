@@ -1,8 +1,8 @@
 // TitleScreen ('title'), v7: a letterboxed side-on travelling shot through the layered ocean (travel.ts): the
 // blobfish swims left to right and comes to rest beside an old underwater signpost (sign.ts, no words on it). Every
 // word is 2D, drawn on the UI over the scene (no 3D text):
-//   - the BLOBFISH / REEL REBELLION logo (logo.ts) drops in letter by letter early in the swim,
-//   - the menu (menu2d.ts) floats in under it on arrival:
+//   - v8e: no logo. The menu (menu2d.ts) stands on its own over the scene, centred down the left, fading in on
+//     arrival over a soft shade:
 //       CONTINUE  (only with a save)  -> opts.onResume()   the blobfish swims back home (left)
 //       NEW GAME                      -> opts.onNew()      it swims on (right); over a save it asks first (START OVER?)
 //       SETTINGS / CREDITS            -> a kit page over the scene (pages.ts)
@@ -31,7 +31,6 @@ import { damp, clamp01 } from '../core/math';
 import { TravelSet, floorAt } from './travel';
 import type { BoardId } from './sign';
 import { SettingsPanel, SETTINGS_W, SETTINGS_H, CreditsPanel, CREDITS_W, CREDITS_H } from './pages';
-import { Logo } from './logo';
 import { TitleMenu, type ItemId, type MenuItem } from './menu2d';
 
 export interface TitleOpts {
@@ -90,9 +89,8 @@ export class TitleScreen implements Screen {
   private page: 'settings' | 'credits' | null = null;
   private settings = new SettingsPanel();
   private credits = new CreditsPanel();
-  private logo = new Logo();
   private menu = new TitleMenu();
-  /** seconds since the logo / the menu started showing (-1: not yet) */
+  /** seconds since the shade behind the menu started showing (-1: not yet) */
   private logoT = -1;
   private menuT = -1;
   /** NEW GAME over a save: START OVER? is up for this long */
@@ -115,7 +113,7 @@ export class TitleScreen implements Screen {
   /** the menu takes input from this time on (screen clock) */
   private liveAt = 0;
   /** layout (UI px), set every frame */
-  private menuX = 0; private menuY = 0; private logoX = 0; private logoY = 0;
+  private menuX = 0; private menuY = 0;
 
   constructor(private game: Game, private opts: TitleOpts) {
     this.scene.add(this.set.group);
@@ -187,7 +185,7 @@ export class TitleScreen implements Screen {
   }
   /** v6 name: 'new' -> NEW GAME, 'resume' -> CONTINUE, 'gear' -> SETTINGS (null when that item isn't shown) */
   boardPoint(id: BoardId | ItemId): [number, number] | null { return this.itemPoint((BOARD_ITEM as Record<string, ItemId>)[id] ?? (id as ItemId)); }
-  /** jump to the arrival: the hero at rest, the camera on the wide shot, the logo and the menu live at once */
+  /** jump to the arrival: the hero at rest, the camera on the wide shot, the shade and the menu live at once */
   skip() {
     if (this.leaving) return;
     this.hx = this.rest.x; this.hy = this.rest.y;
@@ -245,7 +243,7 @@ export class TitleScreen implements Screen {
         this.hy = damp(this.hy, this.rest.y + Math.sin(this.hx * 0.22) * 0.5 * clamp01(togo / 8), 2, dt);
         if (togo < 0.04) { this.hx = this.rest.x; this.phase = 'idle'; this.phaseT = 0; h.play('idle'); audio.play('bubble2', { vol: 0.25 }); }
       }
-      // the logo drops in a little way into the swim
+      // the shade deepens a little way into the swim
       if (this.logoT < 0 && this.phaseT > 1.4) this.logoT = 0;
     } else if (!this.leaving) {
       this.hx = damp(this.hx, this.rest.x, 2, dt);
@@ -276,21 +274,11 @@ export class TitleScreen implements Screen {
     h.update(dt, { t: this.t, move: this.phase === 'travel' || this.leaving ? Math.min(1, Math.abs(this.vx) / 3) : 0 });
     if (this.phase === 'travel' && Math.random() < dt * 3) this.set.bubbles.emit(this.hx - 0.5, this.hy + 0.2, 0, { vy: 0.4, life: 2.5, size: 0.04 + Math.random() * 0.04 });
 
-    // ---- the 2D layer: logo, menu, caption bar, pages
+    // ---- the 2D layer: the menu (v8e: no logo; the words stand on their own over the scene), caption bar, pages
     const bar = this.barH();
-    this.logo.prepare(ui);
-    this.logoX = 24; this.logoY = bar + 6;
-    this.menuX = this.logoX + 46; this.menuY = this.logoY + this.logo.h + 6;
+    const nItems = this.menuItems().length;
+    this.menuX = Math.max(44, Math.round(ui.w * 0.09)); this.menuY = Math.round((ui.h - nItems * 30) / 2) - 6;
     this.drawShade();
-    if (this.logoT >= 0) {
-      this.logo.draw(ui, this.logoX, this.logoY, { t: this.t, appear: this.logoT });
-      // a click on the logo pokes it
-      const r = this.logo.rect(this.logoX, this.logoY);
-      if (this.phase === 'idle' && !this.page && !this.leaving && ui.hover(...r)) { ui.cursor = 'point'; if (ui.pressed) { this.logo.poke(); audio.play('squish1', { vol: 0.3, rate: 1.2 }); audio.play('bubbles_a', { vol: 0.2 }); } }
-      // v8c: critters live on the logo (a hermit crab up the H, a snail along the letters, barnacles on the board,
-      // a fish peeking from behind it, bubbles to pop)
-      if (this.phase === 'idle' && !this.page && this.logoT > 1.2) ui.perch('title:logo', r[0], r[1], r[2], r[3], ['crab', 'snail', 'star', 'barnacles', 'fish', 'bubbles']);
-    }
     let chosen: ItemId | null = null;
     const items = this.menuItems();
     if (this.phase === 'idle' && this.menuT >= 0 && !this.page) {
@@ -302,7 +290,7 @@ export class TitleScreen implements Screen {
         let act = r.activate;
         // the boards on the sign answer the mouse too (when it isn't over a word)
         this.boardOver = null;
-        if (!r.over && ui.inside && !ui.hover(...this.logo.rect(this.logoX, this.logoY))) {
+        if (!r.over && ui.inside) {
           this.ray.setFromCamera(new THREE.Vector2(input.mouse.nx, input.mouse.ny), this.camera);
           const b = this.set.sign.pick(this.ray);
           const it = b ? BOARD_ITEM[b] : null;
@@ -361,16 +349,14 @@ export class TitleScreen implements Screen {
     return Math.round(this.ui.h * LB_IDLE * Math.max(0, 1 - a / 2.39) * 0.5);
   }
 
-  /** a soft cinematic shade down the left of the frame, so the logo and the words read over the bright meadow */
+  /** a soft cinematic shade down the left of the frame, so the words read over the bright meadow */
   private drawShade() {
     const ui = this.ui, k = this.logoT >= 0 ? clamp01(this.logoT / 0.8) : 0;
     if (k <= 0) return;
-    const W = Math.round(ui.w * 0.48);
-    // stepped columns (8 px bands), darkest at the left edge
-    for (let x = 0; x < W; x += 8) {
-      const f = 1 - x / W;
-      ui.fill(x, 0, 8, ui.h, '#03121c', 0.34 * f * f * k);
-    }
+    const c = ui.ctx, W = Math.round(ui.w * 0.5);
+    const g = c.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, `rgba(4,10,16,${0.5 * k})`); g.addColorStop(0.45, `rgba(4,10,16,${0.3 * k})`); g.addColorStop(1, 'rgba(4,10,16,0)');
+    c.fillStyle = g; c.fillRect(0, 0, W, ui.h);
   }
 
   /** the caption bar: what the chosen item does on the left, the key hints on the right */
@@ -467,7 +453,7 @@ export class TitleScreen implements Screen {
   // ---------------------------------------------------------------- camera
   /**
    * tracking alongside the swim, settling into a wide shot as it slows: the hero a little left of centre, the sign on
-   * the right, open water on the left for the logo and the words
+   * the right, open water on the left for the words
    */
   private placeCamera(dt: number, snap = false) {
     const s = this.set.signAt;

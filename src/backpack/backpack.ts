@@ -31,8 +31,9 @@ import { audio } from '../audio/audio';
 import { easeOutBack } from '../core/math';
 import { K, modelWindow, itemHead, itemBody, buildLines, setRow, footprint } from '../hideout/itemCard';
 import { statRows, pocketMeter } from '../ui/obj/statRows';
-import { bubbles, kelp, caustics, SeaFx } from '../hideout/seaFx';
-import { Px, R, SPR, stamp, algae, coralline, grass, planks, wraps, lerpC } from '../ui/pixel/decor';
+import { SeaFx } from '../hideout/seaFx';
+import { luxCached, luxCanvas, luxFrame } from '../ui/pixel/lux';
+import { uiDensity, uiSize } from '../ui/pixel/hd';
 
 export interface BackpackEnter { run: Run; onClose?: () => void }
 
@@ -67,180 +68,30 @@ type Fill = (px: number, py: number, w: number, h: number, col: string) => void;
 /** a domed brass rivet (3 x 3) */
 function rivet(f: Fill, x: number, y: number) { f(x - 1, y - 1, 4, 4, BR.out); f(x, y, 3, 3, BR.b); f(x, y, 2, 1, BR.l); f(x, y, 1, 1, BR.w); f(x + 2, y + 2, 1, 1, BR.d); }
 
-/** the satchel for an nw x nh grid of c px cells; the grid's top-left is at (EXT + SIDE, TOP) */
+/** the bag for an nw x nh grid of c px cells (v8e "luxury"): a lacquered case with a gold double rule and cast
+ *  corners round a teal velvet lining, the pockets marked by fine gold hairlines; the grid's top-left is at
+ *  (EXT + SIDE, TOP) */
 function packArt(nw: number, nh: number, c: number): HTMLCanvasElement {
-  return cached(`pack|${nw}x${nh}|${c}`, () => {
-    const gw = nw * c, gh = nh * c, bw = gw + SIDE * 2, H = TOP + gh + BOT;
-    const W = bw + EXT * 2;
-    const [cv, x] = canvas(W, H + 1);
-    const f: Fill = (px, py, w, h, col) => { x.fillStyle = col; x.fillRect(px, py, w, h); };
-    const bx0 = EXT, by0 = 7, bx1 = EXT + bw - 1, by1 = H - 1;
-    const inBody = (px: number, py: number, k = 0) => inRound(px, py, bx0 + k, by0 + k, bx1 - k, by1 - k, Math.max(1, 7 - k));
-    // ---- the body: ink outline, a burnished rim (bright where light rakes the top-left, dark bottom-right), leather
-    for (let py = by0; py <= by1; py++) for (let px = bx0; px <= bx1; px++) {
-      if (!inBody(px, py)) continue;
-      const u = (px - bx0) / bw, v = (py - by0) / (by1 - by0);
-      let col = LE.b;
-      if (!inBody(px, py, 1)) col = LE.out;
-      else if (!inBody(px, py, 2)) col = u + v < 0.55 ? LE.l3 : u + v < 1.1 ? LE.l2 : LE.d2;
-      else if (!inBody(px, py, 3)) col = u + v < 0.8 ? LE.l1 : u > 0.92 || v > 0.92 ? LE.d1 : LE.b;
-      else if (py > by1 - 5) col = LE.d1;
-      f(px, py, 1, 1, col);
-    }
-    // pebble grain: a pore and its lit lip on a staggered lattice (only where leather shows: the lining covers the rest)
-    for (let j = 0, py = by0 + 5; py < by1 - 3; j++, py += 6) for (let px = bx0 + 4 + (j % 2) * 4; px < bx1 - 3; px += 8) {
-      if (!inBody(px, py, 4) || !inBody(px + 2, py + 1, 4)) continue;
-      f(px, py, 2, 1, LE.d1); f(px + 1, py + 1, 1, 1, LE.l1);
-    }
-    // scuffs: a few burnished arcs where the bag rubs (bottom corners, sides)
-    for (const [sx, sy, len] of [[bx0 + 6, by1 - 4, 5], [bx1 - 12, by1 - 4, 6], [bx0 + 3, by0 + Math.round((by1 - by0) * 0.7), 4]] as [number, number, number][]) {
-      for (let i = 0; i < len; i++) f(sx + i, sy + (i === 0 || i === len - 1 ? 1 : 0), 1, 1, LE.l2);
-    }
-    // the stitched seam 3 px in: thread dashes with a dark hole after each
-    const seam = (px: number, py: number, i: number) => { const k = i % 4; if (k < 2) f(px, py, 1, 1, LE.st); else if (k === 2) f(px, py, 1, 1, LE.stD); };
-    { const sx0 = bx0 + 3, sx1 = bx1 - 3, sy1 = by1 - 3; let i = 0;
-      for (let px = sx0 + 4; px <= sx1 - 4; px++) seam(px, sy1, i++);
-      i = 0; for (let py = by0 + 14; py <= sy1 - 4; py++) { seam(sx0, py, i); seam(sx1, py, i); i++; } }
-    // ---- the lining: an inset oilcloth panel of stitched pockets (a fine twill, worn corners, bar-tacked crossings)
+  const d = uiDensity();
+  return luxCached(`bpPack|${nw}x${nh}|${c}|${d}`, () => {
+    const gw = nw * c, gh = nh * c, W = gw + (SIDE + EXT) * 2, H = TOP + gh + BOT + 1;
+    const [cv, x] = luxCanvas(W, H, d);
+    x.drawImage(luxFrame(W, H, d, { inset: 'velvet', tone: 'teal', pad: [EXT + SIDE, TOP, EXT + SIDE, BOT + 1], cartouche: false }), 0, 0, W, H);
     const gx0 = EXT + SIDE, gy0 = TOP;
-    f(gx0 - 3, gy0 - 3, gw + 6, gh + 6, LE.out);
-    f(gx0 - 2, gy0 - 2, gw + 4, gh + 4, LN.out);
-    f(gx0 - 1, gy0 - 1, gw + 2, gh + 2, LN.frame);
-    f(gx0 - 2, gy0 + gh + 3, gw + 4, 1, LE.l1); // the leather lip catching light under the lining
-    for (let cy = 0; cy < nh; cy++) for (let cx = 0; cx < nw; cx++) {
-      const X = gx0 + cx * c, Y = gy0 + cy * c;
-      f(X, Y, c, c, LN.base);
-      // the oilcloth's long fibres: a couple of wavering strands per pocket, broken unevenly (placed, never noise)
-      for (let k = 0, yy = 5 + ((cx * 3 + cy) % 4); yy < c - 3; k++, yy += 6 + ((cx + k) % 3)) {
-        const x0 = 3 + ((cx * 7 + cy * 5 + k * 3) % 6), L = Math.min(c - 4 - x0, 6 + ((cx * 5 + cy * 3 + k * 7) % 11));
-        for (let i = 0; i < L; i++) f(X + x0 + i, Y + yy + (((x0 + i + k * 5) >> 2) % 3 === 0 ? 1 : 0), 1, 1, (cx + cy + k) % 4 === 0 ? LN.wear : LN.twill);
-      }
-      f(X, Y, c, 2, LN.sh); f(X, Y, 2, c, LN.sh);
-      f(X + 2, Y + c - 2, c - 2, 1, LN.lit); f(X + c - 2, Y + 2, 1, c - 3, LN.lit);
-      // worn corners: the oilcloth rubbed pale where pockets crease
-      for (const [qx, qy, dx, dy] of [[X + 2, Y + 2, 1, 1], [X + c - 3, Y + 2, -1, 1], [X + 2, Y + c - 3, 1, -1], [X + c - 3, Y + c - 3, -1, -1]]) {
-        f(qx, qy, 1, 1, LN.wear); f(qx + dx, qy, 1, 1, LN.wear); f(qx, qy + dy, 1, 1, LN.wear);
-      }
-    }
-    // the stitched seams between pockets: light dashes on a dark channel
-    for (let i = 1; i < nw; i++) { const X = gx0 + i * c; f(X - 1, gy0, 2, gh, LN.seamD); for (let yy = 2; yy < gh - 1; yy += 4) f(X - 1 + ((yy >> 2) & 1), gy0 + yy, 1, 2, LN.seam); }
-    for (let j = 1; j < nh; j++) { const Y = gy0 + j * c; f(gx0, Y - 1, gw, 2, LN.seamD); for (let xx = 2; xx < gw - 1; xx += 4) f(gx0 + xx, Y - 1 + ((xx >> 2) & 1), 2, 1, LN.seam); }
-    // bar-tacks where seams cross: a little thread cross
-    for (let i = 1; i < nw; i++) for (let j = 1; j < nh; j++) {
-      const X = gx0 + i * c - 1, Y = gy0 + j * c - 1;
-      f(X - 1, Y - 1, 4, 4, LN.seamD); f(X - 1, Y, 4, 2, LN.tack); f(X, Y - 1, 2, 4, LN.tack); f(X, Y, 2, 2, LN.seam);
-    }
-    // ---- the flap thrown back over the top: tooled border groove, stitched top edge, a sewn canvas patch
-    const fx0 = EXT + 2, fx1 = EXT + bw - 3, fy1 = 12;
-    const inFlap = (px: number, py: number, k = 0) => inRound(px, py, fx0 + k, k, fx1 - k, fy1 + 10 - k, Math.max(1, 8 - k));
-    for (let py = 0; py <= fy1 + 1; py++) for (let px = fx0; px <= fx1; px++) {
-      if (!inFlap(px, py)) continue;
-      let col = py > fy1 - 1 ? LE.out : LE.d1;
-      if (!inFlap(px, py, 1)) col = LE.out;
-      else if (py === 1) col = LE.l2;
-      else if (py === 2) col = LE.l1;
-      else if (py === fy1 - 2 && px > fx0 + 3 && px < fx1 - 3) col = LE.d3; // the tooled groove
-      else if (py === fy1 - 1 && px > fx0 + 3 && px < fx1 - 3) col = LE.b;
-      f(px, py, 1, 1, col);
-    }
-    for (let j = 0, py = 5; py < fy1 - 3; j++, py += 4) for (let px = fx0 + 6 + (j % 2) * 4; px < fx1 - 5; px += 8) { f(px, py, 2, 1, LE.d2); f(px + 1, py + 1, 1, 1, LE.b); }
-    for (let px = fx0 + 7, i = 0; px <= fx1 - 7; px++, i++) seam(px, 4, i);
-    f(fx0 + 2, fy1 + 1, fx1 - fx0 - 3, 1, LE.d2); // the flap's shadow on the body
-    // a canvas patch sewn on the flap's left end, its corners cross-stitched
-    { const px = fx0 + 6, py = 5, pw = 14, ph = 6;
-      f(px - 1, py - 1, pw + 2, ph + 2, LE.out); f(px, py, pw, ph, '#5e7466'); f(px, py, pw, 1, '#7e9484'); f(px, py + ph - 1, pw, 1, '#4a5c50');
-      for (let k = 2; k < pw - 2; k += 3) f(px + k, py + 2, 2, 1, '#4a5c50');
-      for (const [qx, qy] of [[px, py], [px + pw - 2, py], [px, py + ph - 2], [px + pw - 2, py + ph - 2]]) { f(qx, qy, 1, 1, LE.st); f(qx + 1, qy + 1, 1, 1, LE.st); }
-    }
-    // rivets where the flap is fixed to the body
-    rivet(f, fx0 + 2, fy1 - 2); rivet(f, fx1 - 4, fy1 - 2);
-    // ---- two rope ties hang from the flap over the top border, knotted, their ends frayed (a sea-bag's lashing)
-    const RP = ['#2a1e0e', '#8a6a3a', '#c8a464', '#ecd29a'];
-    for (const sx of [EXT + Math.round(bw * 0.16), EXT + Math.round(bw * 0.84)]) {
-      for (let yy = 4; yy < TOP - 6; yy++) {
-        const k = yy % 4;
-        f(sx - 2, yy, 1, 1, RP[0]); f(sx - 1, yy, 1, 1, k === 0 ? RP[3] : k === 1 ? RP[2] : k === 2 ? RP[1] : RP[0]);
-        f(sx, yy, 1, 1, k === 1 ? RP[3] : k === 2 ? RP[2] : k === 3 ? RP[1] : RP[0]); f(sx + 1, yy, 1, 1, RP[0]);
-      }
-      // the knot, and two frayed ends
-      const ky = TOP - 9;
-      f(sx - 4, ky, 8, 6, RP[0]); f(sx - 3, ky + 1, 6, 4, RP[2]); f(sx - 3, ky + 1, 3, 1, RP[3]); f(sx + 1, ky + 3, 2, 2, RP[1]);
-      for (const [dx, len] of [[-3, 5], [1, 4]] as [number, number][]) for (let i = 0; i < len; i++) { f(sx + dx + (i > 2 ? -1 : 0), ky + 6 + i, 1, 1, RP[2]); f(sx + dx + 1, ky + 6 + i, 1, 1, i % 2 ? RP[1] : RP[3]); }
-    }
-    // ---- brass D-rings on leather tabs at the sides, brass corner caps (riveted) at the bottom
-    for (const [rx, dir] of [[EXT - 4, -1], [EXT + bw, 1]] as [number, number][]) {
-      const ry = Math.round(H * 0.4);
-      f(rx + (dir < 0 ? 3 : -3), ry + 2, 4, 6, LE.d2);
-      f(rx, ry, 4, 10, BR.out); f(rx + (dir < 0 ? 1 : 0), ry + 1, 3, 8, BR.b); f(rx + (dir < 0 ? 2 : 0), ry + 3, 1, 4, BR.out); f(rx + 1, ry + 1, 1, 2, BR.l);
-    }
-    // a salt tide-line dried along the bottom, barnacles grown on both bottom corners
-    for (let px = bx0 + 8; px < bx1 - 8; px++) { const yy = by1 - 5 + Math.round(Math.sin(px * 0.21) * 1.2); if ((px * 5) % 11 < 8) f(px, yy, 1, 1, '#c8b49a'); }
-    // ---- the sea has been at it: algae films along the bottom, barnacles and a limpet crusted on, a sea star clinging
-    const px = new Px(W, H + 1);
-    const img = x.getImageData(0, 0, W, H + 1);
-    px.D.set(img.data);
-    const onBag = (X: number, Y: number) => inBody(X, Y, 1) && !(X >= gx0 - 3 && X < gx0 + gw + 3 && Y >= gy0 - 3 && Y < gy0 + gh + 4);
-    algae(px, bx0 + bw * 0.3, by1 - 3, 12, 2.6, 1.7, { inside: onBag });
-    algae(px, bx0 + bw * 0.62, by1 - 3, 8, 2.4, 4.1, { inside: onBag, brown: true });
-    algae(px, bx1 - 3, by0 + (by1 - by0) * 0.72, 2.4, 9, 2.6, { inside: onBag });
-    for (const [sp, sx, sy] of [[SPR.barnacleL, bx0 + 2, by1 - 6], [SPR.barnacleM, bx0 + 6, by1 - 4], [SPR.barnacleS, bx0 + 1, by1 - 9], [SPR.barnacleL, bx1 - 8, by1 - 6], [SPR.barnacleS, bx1 - 11, by1 - 4], [SPR.barnacleM, bx1 - 4, by1 - 10]] as const) stamp(px, sp, sx, sy, { onlyOn: true });
-    stamp(px, SPR.limpet, fx0 + 24, 6, { onlyOn: true });
-    stamp(px, SPR.star, bx1 - 2, Math.round(H * 0.6), { onlyOn: true });
-    coralline(px, bx0 + 2, by0 + (by1 - by0) * 0.55, 2, 4, 5, { inside: onBag });
-    return px.done();
+    // the pockets: fine gold hairlines, a tiny gold dot where they cross
+    x.strokeStyle = 'rgba(214,170,90,0.26)'; x.lineWidth = Math.max(1 / d, 0.4);
+    for (let i = 1; i < nw; i++) { x.beginPath(); x.moveTo(gx0 + i * c, gy0 + 1); x.lineTo(gx0 + i * c, gy0 + gh - 1); x.stroke(); }
+    for (let j = 1; j < nh; j++) { x.beginPath(); x.moveTo(gx0 + 1, gy0 + j * c); x.lineTo(gx0 + gw - 1, gy0 + j * c); x.stroke(); }
+    x.fillStyle = 'rgba(240,208,138,0.7)';
+    for (let i = 1; i < nw; i++) for (let j = 1; j < nh; j++) { x.beginPath(); x.arc(gx0 + i * c, gy0 + j * c, 0.7, 0, Math.PI * 2); x.fill(); }
+    return cv;
   });
 }
 
-/** the seabed tray: a driftwood frame (planks, rope wraps at the corners, a barnacle crust) round rippled sand with a
- *  few shore finds lying on it (a sea star, a scallop, a limpet, sea glass, a pebble, sea-grass tufts, a snail) */
+/** the seabed tray (what is left behind): a lacquered tray with a gold rule round a dark leather bed */
 function trayArt(w: number, h: number): HTMLCanvasElement {
-  return cached(`tray|${w}|${h}`, () => {
-    const px = new Px(w, h);
-    const DW = R.wood.map((c) => lerpC(c, R.salt[Math.min(6, 2)], 0.25));
-    const F = 7;
-    planks(px, 1, 1, w - 2, F - 2, true, DW, 21, { lit: 1, flakes: true });
-    planks(px, 1, h - F + 1, w - 2, F - 2, true, DW, 24, { lit: -1 });
-    planks(px, 1, F - 1, h - 2 * F + 2, F - 2, false, DW, 27);
-    planks(px, w - F + 1, F - 1, h - 2 * F + 2, F - 2, false, DW, 29, { lit: -1 });
-    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
-      const dx = Math.min(x, w - 1 - x), dy = Math.min(y, h - 1 - y);
-      if ((dx === 0 && dy < 2) || (dy === 0 && dx < 2)) { px.set(x, y, R.ink, 0); continue; }
-      if (dx === 0 || dy === 0 || (dx === 1 && dy === 1)) px.set(x, y, R.ink);
-    }
-    for (let x = 2; x < w - 2; x++) { px.set(x, 1, DW[8]); px.set(x, h - 2, DW[1]); }
-    for (let y = 2; y < h - 2; y++) { px.set(1, y, DW[7]); px.set(w - 2, y, DW[2]); }
-    // the sand: wet and dark under the frame's edge, ripple crests (a lit line over a shadow line), shore finds
-    const ix = F, iy = F, iw = w - F * 2, ih = h - F * 2;
-    const SA = R.sand;
-    for (let y = iy - 1; y < iy + ih + 1; y++) for (let x = ix - 1; x < ix + iw + 1; x++) {
-      if (y === iy - 1 || x === ix - 1 || y === iy + ih || x === ix + iw) { px.set(x, y, R.ink); continue; }
-      const u = x - ix, v = y - iy;
-      const wv = Math.round(Math.sin((u + 17) * 0.11) * 1.6 + Math.sin(u * 0.29 + v * 0.05) * 0.5);
-      const p = (v + wv + 90) % 9;
-      let c = p === 0 ? SA[3] : p === 1 ? SA[5] : p === 2 ? SA[4] : SA[4];
-      if (p >= 5) c = lerpC(SA[4], SA[3], 0.45);
-      if (v < 2 || u < 2) c = v < 1 || u < 1 ? SA[1] : SA[2];
-      px.set(x, y, c);
-    }
-    const ok = (X: number, Y: number) => X >= ix && Y >= iy && X < ix + iw && Y < iy + ih;
-    stamp(px, SPR.star, ix + Math.round(iw * 0.55), iy + ih - 9, { onlyOn: true });
-    stamp(px, SPR.scallop, ix + 4, iy + ih - 8, { onlyOn: true });
-    stamp(px, SPR.limpet, ix + Math.round(iw * 0.82), iy + ih - 6, { onlyOn: true });
-    stamp(px, SPR.glass, ix + Math.round(iw * 0.36), iy + ih - 6, { onlyOn: true });
-    const pb = (bx: number, by: number) => { for (const [dx, dy, c] of [[1, 0, 3], [2, 0, 4], [3, 0, 3], [0, 1, 2], [1, 1, 4], [2, 1, 3], [3, 1, 2], [4, 1, 1], [1, 2, 2], [2, 2, 1], [3, 2, 1]] as const) px.set(bx + dx, by + dy, R.barn[c]); px.shade(bx + 5, by + 2, 0.7); px.shade(bx + 4, by + 3, 0.7); };
-    pb(ix + iw - 12, iy + ih - 5);
-    grass(px, ix + Math.round(iw * 0.18), iy + ih - 1, 3, 9, 6, { inside: ok });
-    grass(px, ix + Math.round(iw * 0.7), iy + ih - 1, 4, 13, 8, { inside: ok });
-    stamp(px, SPR.snail, ix + Math.round(iw * 0.74), iy + ih - 7, { onlyOn: true });
-    // the frame's sea crust: rope wraps at the corners, barnacles, a coralline patch, algae along the bottom
-    wraps(px, F + 2, 1, F - 2, true, 2); wraps(px, w - F - 8, 1, F - 2, true, 2);
-    wraps(px, F + 2, h - F + 1, F - 2, true, 2); wraps(px, w - F - 8, h - F + 1, F - 2, true, 2);
-    const onFrame = (X: number, Y: number) => X >= 1 && Y >= 1 && X < w - 1 && Y < h - 1 && !ok(X, Y);
-    algae(px, w * 0.4, h - 4, 10, 2.4, 3.3, { inside: onFrame });
-    coralline(px, w - 4, h * 0.45, 2, 4, 2, { inside: onFrame });
-    for (const [sp, sx, sy] of [[SPR.barnacleL, Math.round(w * 0.3), 1], [SPR.barnacleS, Math.round(w * 0.3) + 5, 3], [SPR.barnacleM, 1, Math.round(h * 0.5)]] as const) stamp(px, sp, sx, sy, { onlyOn: true });
-    return px.done();
-  });
+  const d = uiDensity();
+  return luxCached(`bpTray|${w}|${h}|${d}`, () => luxFrame(w, h, d, { inset: 'velvet', tone: 'leather', pad: [7, 7, 7, 7], cartouche: false }));
 }
 
 // ------------------------------------------------------------------ the screen
@@ -497,16 +348,15 @@ export class BackpackScreen implements Screen {
     const ui = this.ui, fg = this.fg, L = this.L, run = this.run!;
     const art = packArt(GRID_W, GRID_H, C);
     const x = L.packX, y = L.packY + slide;
-    // a soft drop shadow (two flat steps), then the satchel
-    ui.fill(x + EXT + 4, y + 11, art.width - EXT * 2, art.height - 8, '#000000', 0.28);
-    ui.fill(x + EXT + 2, y + 9, art.width - EXT * 2, art.height - 8, '#000000', 0.22);
+    // a soft drop shadow, then the case
+    const [aw, ah] = uiSize(art);
+    ui.seat(x, y, aw, ah);
     ui.img(art, x, y);
     // the name plate on the flap, the capacity counter riveted into its right end
     const used = packCells(run.items).used, full = used >= GRID_CELLS;
     const cap = `${fg.count('bp:used', used)}/${GRID_CELLS}`;
     const tw = fg.measure('BACKPACK', 'title'), cw = fg.measure(cap, 'body') + 10, ph = fg.cap('title') + 9;
-    const pw = tw + 20 + cw + 4, px = Math.round(x + art.width / 2 - pw / 2), py = y - 4;
-    fg.fill(px + 1, py + 2, pw, ph, '#000000', 0.45);
+    const pw = tw + 20 + cw + 4, px = Math.round(x + aw / 2 - pw / 2), py = y - 4;
     fg.frame('brass', px, py, pw, ph);
     fg.text('BACKPACK', px + 9, py + Math.round((ph - fg.cap('title')) / 2), { font: 'title', color: '#3a2008', shadow: '#f8dc90' });
     const cx0 = px + pw - cw - 3;
@@ -527,7 +377,7 @@ export class BackpackScreen implements Screen {
   private drawTray(slide: number) {
     const ui = this.ui, fg = this.fg, L = this.L, run = this.run!;
     const y = L.trayY + slide;
-    ui.fill(L.trayX + 3, y + 4, L.trayW, L.trayH, '#000000', 0.3);
+    ui.seat(L.trayX, y, L.trayW, L.trayH);
     ui.img(trayArt(L.trayW, L.trayH), L.trayX, y);
     // the label row: ON THE SEABED, and what that means
     const loose = run.items.filter((i) => i.gx < 0 && ITEMS[i.id]).length;
@@ -539,12 +389,12 @@ export class BackpackScreen implements Screen {
     // faint corner ticks mark the slots
     for (let by = 0; by < L.bRows; by++) for (let bx = 0; bx < L.bCols; bx++) {
       const X = L.boardX + bx * T, Y = L.boardY + by * T + slide;
-      ui.fill(X + 1, Y + 1, 3, 1, '#a9844f'); ui.fill(X + 1, Y + 1, 1, 3, '#a9844f');
+      ui.fill(X + 1, Y + 1, 3, 1, '#a9844f', 0.5); ui.fill(X + 1, Y + 1, 1, 3, '#a9844f', 0.5);
     }
     if (!loose && !(this.held && this.plan.kind === 'board')) {
       const cy = y + L.trayH / 2;
-      fg.text('Nothing down here', L.trayX + L.trayW / 2, cy - fg.lh('body') + 1, { font: 'body', color: '#6a4a26', shadow: null, align: 'center' });
-      fg.text('drag things out of the bag to leave them', L.trayX + L.trayW / 2, cy + 3, { font: 'small', color: '#5e4222', shadow: null, align: 'center' });
+      fg.text('Nothing down here', L.trayX + L.trayW / 2, cy - fg.lh('body') + 1, { font: 'body', color: '#e8dcc0', shadow: '#0a0402', align: 'center' });
+      fg.text('drag things out of the bag to leave them', L.trayX + L.trayW / 2, cy + 3, { font: 'small', color: '#c8b48a', shadow: '#0a0402', align: 'center' });
     }
   }
 
@@ -744,14 +594,6 @@ export class BackpackScreen implements Screen {
   /** the sea's constant little life: caustics on the lining and the sand, bubbles off the bag, kelp on the frames */
   private drawLife(dt: number, slide: number, cs: number) {
     const ui = this.ui, fg = this.fg, L = this.L, t = this.t;
-    caustics(ui, L.gridX, L.gridY + slide, GRID_W * C, GRID_H * C, t, 0.05);
-    caustics(ui, L.trayX + 7, L.trayY + 7 + slide, L.trayW - 14, L.trayH - 14, t + 3, 0.1, '#fff6d8');
-    bubbles(fg, L.packX + 30, L.packY + slide + 2, GRID_W * C - 40, t, 2, 5, 26);
-    bubbles(fg, L.colX + cs + 30, L.colY - 2, L.colW - 70, t, 6, 3, 18);
-    kelp(fg, L.colX + cs + 3, L.colY + 2, 34, t, 4, 1); kelp(fg, L.colX + cs + 6, L.colY + 3, 20, t, 7, -1);
-    kelp(fg, L.colX + cs + L.colW - 5, L.setsY + 2, 20, t, 9, -1);
-    kelp(fg, L.trayX + L.trayW - 10, L.trayY + slide + 1, 18, t, 2, -1);
-    if (this.game.input && fg.pressed && !this.held) this.fx.burst(fg.mx, fg.my, 5);
     this.fx.draw(fg, dt);
   }
 

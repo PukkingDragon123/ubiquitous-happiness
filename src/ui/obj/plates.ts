@@ -11,7 +11,8 @@
 //   bar(ui, x, y, w, h, v, ...)  a clean banded fill bar (base / light top row / shadow bottom row, a chip, a flash)
 import type { PixelUI } from '../pixel/ui';
 import { glyphs, FONTS, capH, type FontName } from '../pixel/font';
-import { boardHD, brassBarHD, discHD, wellHD, drumHD } from './platesHd';
+import { drumHD } from './platesHd';
+import { luxBoard, luxPlaque, luxWell, luxDisc, luxRibbon, luxPaper, mix, LUX, type VelvetTone } from '../pixel/lux';
 import { uiDensity } from '../pixel/hd';
 import { ramp } from './pixtex';
 
@@ -19,7 +20,7 @@ export const PAL = {
   // v8c: bolder (deeper teal lacquer, hotter brass, juicier kelp and coral)
   ink: '#0b1222', ink2: '#060a14',
   teal0: '#061e26', teal: '#0a3038', teal1: '#105058', teal2: '#1c7474',
-  brass0: '#5a2a06', brass1: '#a05010', brass: '#e4961c', brass2: '#fcc436', glint: '#fff6c8',
+  brass0: '#4a2c0a', brass1: '#8a5a1c', brass: '#c99a44', brass2: '#f0d48a', glint: '#fff8de',
   cream: '#fbefcc', cream1: '#e4cc98', cream2: '#c4a070', paper: '#fffaf0',
   kelp: '#3eaa28', kelp1: '#1e7018', kelp2: '#9ae860',
   coral: '#f04a3a', coral1: '#a8202a', coral2: '#ff9a7a',
@@ -136,8 +137,32 @@ export interface PlateOpts {
   algae?: boolean;
 }
 const plateCache = new Map<string, HTMLCanvasElement>();
+/** v8e: a velvet tone for a well's face colour (callers pass the old flat face tones) */
+function wellTone(face?: string): VelvetTone {
+  if (!face) return 'teal';
+  const f = face.toLowerCase();
+  if (f === '#2a1a0c') return 'leather';
+  if (f === PAL.ink || f === PAL.ink2) return 'navy';
+  return 'teal';
+}
+/** a lacquer face tone from an old face colour: kept dark and rich (light text sits on it) */
+const lacqFace = (face?: string) => face ? mix(face, LUX.lacq[1], 0.6) : undefined;
+/** v8e "luxury": every UI plate is painted with the kit's luxury materials (src/ui/pixel/lux.ts) at the UI density */
 const HD_PLATE: Partial<Record<PlateKind, (w: number, h: number, d: number, o: PlateOpts & { wood?: string }) => HTMLCanvasElement>> = {
-  lacquer: boardHD, board: boardHD, iron: boardHD, brass: brassBarHD, disc: discHD, well: wellHD, drum: drumHD,
+  lacquer: (w, h, d, o) => luxBoard(w, h, d, { face: lacqFace(o.face), corners: o.corners }),
+  board: (w, h, d, o) => luxBoard(w, h, d, { face: lacqFace(o.face), corners: o.corners }),
+  iron: (w, h, d, o) => luxBoard(w, h, d, { face: lacqFace(o.face), corners: o.corners }),
+  sign: (w, h, d, o) => luxBoard(w, h, d, { face: lacqFace(o.face), corners: true }),
+  glass: (w, h, d, o) => luxWell(w, h, d, 'velvet', wellTone(o.face)),
+  alcove: (w, h, d) => luxWell(w, h, d, 'velvet', 'teal'),
+  brass: (w, h, d) => luxPlaque(w, h, d, h < 13),
+  well: (w, h, d, o) => luxWell(w, h, d, 'velvet', wellTone(o.face)),
+  cream: (w, h, d) => luxWell(w, h, d, 'parch'),
+  logbook: (w, h, d) => luxPaper(w, h, d),
+  disc: (w, h, d, o) => luxDisc(w, h, d, { face: o.face ? mix(o.face, '#000000', 0.25) : undefined }),
+  ribbon: (w, h, d, o) => luxRibbon(w, h, d, o.rim ? mix(o.rim, '#140806', 0.45) : undefined),
+  nameplate: (w, h, d) => luxRibbon(w, h, d, '#5e161c'),
+  drum: drumHD,
 };
 /** a painted plate canvas of exactly w x h UI px (cached) */
 export function plate(w: number, h: number, kind: PlateKind = 'lacquer', o: PlateOpts = {}, dens = uiDensity()): HTMLCanvasElement {
@@ -147,7 +172,7 @@ export function plate(w: number, h: number, kind: PlateKind = 'lacquer', o: Plat
   if (hit) return hit;
   // v8d: the material plates are painted at the UI density with real materials (platesHd.ts)
   const d = dens, hdP = HD_PLATE[kind];
-  if (d >= 2 && hdP) {
+  if (hdP && !(d < 2 && o.algae)) {
     const k2 = key + '|d' + d, h2 = plateCache.get(k2);
     if (h2) return h2;
     const cv = hdP(w, h, d, kind === 'iron' ? { ...o, face: o.face ?? '#9a3a30', wood: '#6a4a32' } : o);

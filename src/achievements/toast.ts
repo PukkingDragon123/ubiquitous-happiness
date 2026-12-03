@@ -182,7 +182,6 @@ export class Toasts {
     const ctx = ui.ctx;
     ui.fill(x + 3, y + 3, W, H, '#000000', 0.3);
     ui.frame(lane.compact ? 'dark' : 'wood', x, y, W, H);
-    ui.panelFx(lane.compact ? 'dark' : 'wood', x, y, W, H, 'toast');
     // a shine sweep across the inset
     const ins = lane.compact ? 4 : 7;
     const sx = x + ((t * 240) % (W + 90)) - 45;

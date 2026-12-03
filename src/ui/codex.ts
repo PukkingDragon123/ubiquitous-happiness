@@ -9,12 +9,12 @@
 //
 // The book closes with Esc, its close button, or a click outside it. Progress is saved in localStorage
 // ('blobfish.codex.v1'), separate from the meta save so any screen can record sightings.
+import { luxCached, luxFrame } from './pixel/lux';
 import * as THREE from 'three';
 import type { PixelUI } from './pixel/ui';
 import { photo } from './obj/studio';
 import { SPECS } from '../fish/species';
 import { buildFish } from '../fish';
-import { kelp, bubbles } from '../hideout/seaFx';
 
 export type CodexKind = 'fish' | 'giant';
 export interface CodexEntry {
@@ -138,15 +138,10 @@ export class CodexBook {
     // close: Esc, the button, a click outside the book
     if (ui.input?.keyHit('Escape') || (ui.pressed && !ui.hover(x - 8, y - 16, W + 20, H + 24))) { this.close(); return false; }
     ui.block(0, 0, ui.w, ui.h);
-    // leather cover (burnished rim, stitched edge, brass corner caps), two parchment pages, the spine
-    ui.fill(x - 8, y - 8, W + 16, H + 16, '#1a0a06'); ui.fill(x - 7, y - 7, W + 14, H + 14, '#5a3018');
-    ui.fill(x - 7, y - 7, W + 14, 1, '#a8703c'); ui.fill(x - 7, y - 7, 1, H + 14, '#8a5a30'); ui.fill(x - 7, y + H + 6, W + 14, 1, '#3a1c0c'); ui.fill(x + W + 6, y - 7, 1, H + 14, '#3a1c0c');
-    for (let i = 0; i < W + 6; i += 4) { ui.fill(x - 3 + i, y - 5, 2, 1, '#e6c28a'); ui.fill(x - 3 + i, y + H + 4, 2, 1, '#e6c28a'); }
-    for (let i = 0; i < H + 6; i += 4) { ui.fill(x - 5, y - 3 + i, 1, 2, '#e6c28a'); ui.fill(x + W + 4, y - 3 + i, 1, 2, '#e6c28a'); }
-    for (const [cx, cy, dx, dy] of [[x - 7, y - 7, 1, 1], [x + W + 6, y - 7, -1, 1], [x - 7, y + H + 6, 1, -1], [x + W + 6, y + H + 6, -1, -1]]) {
-      for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) if (i < 3 || j < 3) ui.fill(cx + dx * i, cy + dy * j, 1, 1, i === 0 || j === 0 ? '#2e1404' : i + j < 5 ? '#f2c66d' : '#c8913a');
-      ui.fill(cx + dx * 1, cy + dy * 1, 1, 1, '#fff1c2');
-    }
+    // the book: a lacquered cover with a gold rule and cast corners, a leather lining, two parchment pages, the spine
+    ui.seat(x - 8, y - 8, W + 16, H + 16);
+    const D = Math.max(1, Math.min(6, Math.round(ui.hd)));
+    ui.img(luxCached(`codexCover|${W}|${H}|${D}`, () => luxFrame(W + 16, H + 16, D, { inset: 'velvet', tone: 'leather', pad: [8, 8, 8, 8] })), x - 8, y - 8);
     const half = Math.floor(W / 2);
     ui.frame('paper', x, y, half - 2, H); ui.frame('paper', x + half + 2, y, W - half - 2, H);
     ui.fill(x + half - 2, y, 4, H, '#3a1c0a'); ui.fill(x + half - 1, y, 1, H, '#7a4a20');
@@ -161,9 +156,6 @@ export class CodexBook {
       if (ui.button('codex:tab:' + k, `${label} ${c.known}/${c.total}`, tx, y + 26, 92, 16, { style: this.tab === k ? 'gold' : 'wood', font: 'small', on: this.tab === k })) { this.tab = k; this.scroll = 0; this.sel = ''; }
       tx += 96;
     }
-    // the sea's life on the old book: kelp caught on its cover, bubbles drifting up off it
-    kelp(ui, x + 22, y - 6, 24, this.t, 3, 1); kelp(ui, x + W - 40, y - 6, 16, this.t, 8, -1);
-    bubbles(ui, x + 30, y - 8, W - 60, this.t, 13, 4, 26);
     if (ui.closeButton('codex:close', x + W - 12, y - 14, { size: 20, key: null })) { this.close(); return false; }
     // the entry grid (left page)
     const list = codexEntries(this.tab);

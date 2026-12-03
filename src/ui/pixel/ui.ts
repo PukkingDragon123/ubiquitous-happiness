@@ -16,10 +16,9 @@
 //
 // Widgets return their result directly (button -> clicked, slider -> new value, tabs -> index, list -> clicked
 // row). Anything drawn with panel()/block() swallows the mouse: check `ui.overUI` before world interaction.
-import { drawBlade, drawBladder, drawRope, bubbleHD } from '../critters';
+import { luxGem } from './lux';
 import { uiSize, setUiDensity } from './hd';
 import * as THREE from 'three';
-import { UiToys, type ToyKind } from '../toys';
 import type { Input } from '../../core/input';
 import { audio } from '../../audio/audio';
 import { itemIcon, getItem, ITEMS, RARITY_COLOR } from '../../game/items';
@@ -30,8 +29,6 @@ import { easeOutBack } from '../../core/math';
 import { iconAt } from '../../backpack/icons';
 
 /** frond and rope ramps for the live decorations (dark -> light) */
-const KELP = ['#0c200e', '#183a14', '#28561c', '#3c7426', '#559234', '#78b04a', '#a8d06c'];
-const ROPE = ['#1e1309', '#3e2b12', '#644a22', '#8c6e38', '#b49250', '#d6b874', '#efdba4'];
 
 export type TipLine = string | { text: string; color?: string; font?: FontName; icon?: HTMLCanvasElement; gap?: number; /** a keycap drawn before the text (hint rows) */ key?: string };
 
@@ -317,8 +314,6 @@ export class PixelUI {
     if (!this.fixed) { later.push(...PixelUI.overlay); PixelUI.overlay = []; }
     for (const d of later) d(this);
     this.drawFx();
-    // the UI toys (src/ui/toys.ts): after every widget ran, so they only ever take a press nobody else claimed
-    if (this.toys.step(this, this.dt, !this.claimed, PixelUI.touch)) { this.claimed = true; this.overNext = true; }
     for (const t of this.tips) t();
     if (this.drawCursor && this.inside && this.cursorVisible && !PixelUI.touch) {
       const c = cursorTex(this.cursor);
@@ -439,16 +434,10 @@ export class PixelUI {
     for (const m of [this.animSeen, this.eased, this.bars] as Map<string, { last: number }>[]) for (const [k, v] of m) if (v.last < old) m.delete(k);
   }
 
-  // ---------------------------------------------------------------- ocean motion (v5): all small overlays over cached skins
-  /** set false (or &uideco=0) to switch off the living decorations (bubbles, kelp, rope, caustics, hover splashes) */
+  // ---------------------------------------------------------------- motion (v8e: calm; no critters, kelp or rope)
+  /** set false (or &uideco=0) to switch off the small UI particles (bubbles, hover sparkle) */
   deco = new URLSearchParams(location.search).get('uideco') !== '0';
-  /** critters living on the UI that you can poke (src/ui/toys.ts): panels perch them; level 0..1 */
-  toys = new UiToys();
-  /** a surface the UI toys may live on this frame (UI px); `toys` picks which (default: by size) */
-  perch(key: string, x: number, y: number, w: number, h: number, toys?: ToyKind[]) { this.toys.perch(key, x, y, w, h, toys); }
   private fx: { x: number; y: number; vx: number; vy: number; t: number; life: number; r: number; kind: 'bubble' | 'drop'; ph: number; delay: number }[] = [];
-  private emit = new Map<string, number>();
-  private pats = new Map<string, CanvasPattern | null>();
   /** release a bubble at (x, y) UI px: it wobbles up and fades (o.r 1..3 UI px, o.vy UI px/s, o.delay s) */
   bubble(x: number, y: number, o: { r?: number; vy?: number; life?: number; delay?: number } = {}) {
     if (!this.deco || this.fx.length > 90) return;
@@ -465,7 +454,7 @@ export class PixelUI {
       if (p.delay > 0) { p.delay -= dt; continue; }
       p.t += dt;
       if (p.kind === 'drop') { p.vy += 140 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
-      else { p.y += p.vy * dt; p.x += Math.sin(p.t * 7 + p.ph) * 6 * dt; }
+      else { p.y += p.vy * 0.45 * dt; }
     }
     this.fx = this.fx.filter((p) => p.t < p.life);
   }
@@ -473,91 +462,11 @@ export class PixelUI {
     for (const p of this.fx) {
       if (p.delay > 0) continue;
       const a = Math.min(1, (p.life - p.t) / 0.25) * Math.min(1, p.t / 0.08);
-      if (p.kind === 'drop') { this.ctx.globalAlpha = a; this.ctx.fillStyle = '#bff0ff'; this.ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); this.ctx.globalAlpha = 1; continue; }
-      const b = bubbleHD(p.r, this.hd), S = uiSize(b)[0];
-      this.ctx.globalAlpha = a; this.ctx.drawImage(b, Math.round(p.x - p.r - 0.5), Math.round(p.y - p.r - 0.5), S, S); this.ctx.globalAlpha = 1;
-    }
-  }
-  /**
-   * a slow caustic-light shimmer over a rect (two layers of the caustic web sliding past each other). Cheap: two
-   * pattern fills. Draw it over a skin's inset, under the content.
-   */
-  caustic(x: number, y: number, w: number, h: number, alpha = 0.1) {
-    if (!this.deco || w < 4 || h < 4) return;
-    // the 1x tile in UI space (so its lines are chunky UI pixels), slid by whole UI pixels (pixel-snapped motion)
-    let pat = this.pats.get('1');
-    if (pat === undefined) { pat = this.ctx.createPattern(causticTile(), 'repeat'); this.pats.set('1', pat); }
-    if (!pat) return;
-    const c = this.ctx;
-    const X = Math.round(x), Y = Math.round(y + this.liftY), Wd = Math.round(w), Hd = Math.round(h);
-    c.save();
-    c.beginPath(); c.rect(X, Y, Wd, Hd); c.clip();
-    c.imageSmoothingEnabled = false;
-    c.fillStyle = pat;
-    for (const [sx, sy, k] of [[6, 3.5, 1], [-4.5, 5, 0.7]] as const) {
-      pat.setTransform(new DOMMatrix([1, 0, 0, 1, Math.round(this.t * sx + (k < 1 ? 41 : 0)), Math.round(this.t * sy + (k < 1 ? 17 : 0))]));
-      c.globalAlpha = alpha * k * this.fadeK;
-      c.fillRect(X, Y, Wd, Hd);
-    }
-    c.restore();
-  }
-  /**
-   * a kelp frond draped over an edge at (x, y), hanging down and swaying (side -1 hangs out to the left, +1 right): a
-   * ruffled ribbon one UI px per row (ink rim, a lit left margin, a paler midrib, a shaded right margin), a cast
-   * shadow, a gas bladder at its stipe, all on whole UI pixels so the motion steps chunkily
-   */
-  kelp(x: number, y: number, side: -1 | 1, len = 12, phase = 0) {
-    // v8d: a translucent blade at texel precision (critters.ts drawBlade), its stipe over the edge, a gas bladder
-    const pts: [number, number][] = [[x, y], [x + side * 1.5, y + 0.5], [x + side * 3, y + 1.5]];
-    const L = len * 2;
-    for (let i = 2; i <= L; i += 2) {
-      const k = i / L;
-      const sway = Math.sin(this.t * 1.6 + phase - i * 0.2) * Math.pow(k, 1.4) * 3.2 + Math.sin(this.t * 0.7 + phase * 1.3) * k * 1.2;
-      pts.push([x + side * 3 + side * Math.sin(k * 2.4) * 2 + sway, y + 2 + i]);
-    }
-    const c = this.ctx;
-    c.save(); c.translate(0, this.liftY);
-    drawBlade(c, this.hd, pts, 3.6, { alpha: this.fadeK, seed: phase });
-    drawBladder(c, this.hd, x + side * 2.2, y + 3.2, 1.3, this.fadeK);
-    c.restore();
-  }
-  /** a loose rope end hanging from (x, y), swaying, its strands twisting, frayed at the tip */
-  ropeEnd(x: number, y: number, len = 6, phase = 0) {
-    const pts: [number, number][] = [];
-    for (let i = 0; i <= len * 2; i += 1.5) pts.push([x + 0.5 + Math.sin(this.t * 1.3 + phase - i * 0.18) * (i / (len * 2)) * 1.6, y + i]);
-    const c = this.ctx;
-    c.save(); c.translate(0, this.liftY);
-    drawRope(c, this.hd, pts, 2.4, { alpha: this.fadeK, fray: 2.6 });
-    c.restore();
-  }
-  /**
-   * the living decorations of a panel (called by panel(); call it yourself after ui.frame() for a hand-drawn panel):
-   * the caustic shimmer over the inset, and on big plank frames a swaying kelp strand draped over a side, a rope end
-   * dangling from a bottom lashing, and a bubble now and then rising off the top edge. `key` keeps them steady.
-   */
-  panelFx(kind: SkinKind, x: number, y: number, w: number, h: number, key = `${kind}|${w}x${h}`, alpha = 1) {
-    if (!this.deco) return;
-    const plank = kind === 'wood' || kind === 'stone' || kind === 'cream';
-    if (plank || kind === 'dark' || kind === 'inset') {
-      const p = PAD[kind];
-      const ins = plank ? 7 : kind === 'dark' ? 4 : 1;
-      this.caustic(x + ins, y + ins, w - 2 * ins, h - 2 * ins, (kind === 'cream' ? 0.1 : 0.11) * alpha);
-      void p;
-    }
-    const h0 = hashStr(key);
-    if (plank && w >= 110 && h >= 70) {
-      // the kelp hangs off whichever side has more room; it starts below the corner (clear of a close key)
-      const side: -1 | 1 = x > this.w - (x + w) ? -1 : 1;
-      this.kelp(side > 0 ? x + w - 4 : x + 4, y + 18 + (h0 % 9), side, 15 + (h0 % 6), h0 % 7);
-      this.ropeEnd(side > 0 ? x + 4 : x + w - 6, y + h - 3, 5 + (h0 % 3), h0 % 5);
-    }
-    if ((plank || kind === 'dark') && w >= 90 && h >= 50) {
-      const next = this.emit.get(key) ?? this.t + 0.6 + (h0 % 10) / 10;
-      if (this.t >= next) {
-        const n = Math.floor(this.t * 3.1 + h0);
-        this.bubble(x + 10 + (n * 53 % Math.max(1, w - 20)), y + 3, { r: 1 + (n % 3 === 0 ? 1 : 0), vy: -12 - (n % 4) * 3 });
-        this.emit.set(key, this.t + 1.3 + ((n * 7) % 10) / 6);
-      } else this.emit.set(key, next);
+      // v8e: calm gold glints (no bubbles): a drop is a fleck of gold, a "bubble" a small twinkling diamond
+      if (p.kind === 'drop') { this.ctx.globalAlpha = a; this.ctx.fillStyle = '#f0d08a'; this.ctx.fillRect(p.x, p.y, 1, 1); this.ctx.globalAlpha = 1; continue; }
+      const tw = 0.75 + 0.25 * Math.sin(p.t * 9 + p.ph), S = (2 + p.r) * tw;
+      const b = luxGem(4, this.hd);
+      this.ctx.globalAlpha = a * 0.9; this.ctx.drawImage(b, p.x - S / 2, p.y - S / 2, S, S); this.ctx.globalAlpha = 1;
     }
   }
 
@@ -657,44 +566,23 @@ export class PixelUI {
     let key = o.id ?? `${kind}|${title ?? ''}`;
     const n = this.panelN.get(key) ?? 0; this.panelN.set(key, n + 1);
     if (!o.id) key += '#' + n;
-    const D = 0.2;
+    // v8e: a calm entrance: the panel fades in while it settles 6 px upward (ease-out, no wobble, no bubbles)
     const pt = this.pop && o.pop !== false ? this.anim('panel:' + key) : 9;
-    let fx = x, fy = y, fa = o.alpha ?? 1, amp = 0;
-    const fw = w, fh = h;
-    if (pt < 0.45) {
-      // rise in from 8 px below with an overshoot, fading in, while a damped WATER WOBBLE runs through the frame: its
-      // rows slide sideways on a travelling wave by whole UI pixels, so the art stays chunky the whole way in
-      const k = Math.min(1, pt / D);
-      fy = y + Math.round((1 - easeOutBack(k, 2.2)) * 8);
-      amp = 2.4 * Math.exp(-pt * 7);
-      fa *= Math.min(1, pt / 0.07);
-      // a burst of bubbles off the bottom edge as it lands
-      if (pt === 0 && this.deco && o.deco !== false && w >= 60 && (kind === 'wood' || kind === 'stone' || kind === 'cream' || kind === 'dark')) for (let i = 0; i < 6; i++) this.bubble(x + 10 + ((i * 37 + w) % Math.max(1, w - 20)), y + 2, { vy: -18 - (i % 3) * 6, r: 1 + (i % 2), delay: i * 0.05, life: 0.9 });
-    }
-    // v8c: seated on the scene (a two-step drop shadow down-right) and inked round by hand (a wobbly outer line that
-    // overshoots the corners, a couple of painted highlight dabs on the lit top-left rail)
+    let fy = y, fa = o.alpha ?? 1;
+    const fx = x, fw = w, fh = h;
+    if (pt < 0.3) { const k = Math.min(1, pt / 0.26); fy = y + Math.round((1 - (1 - Math.pow(1 - k, 3))) * 6); fa *= Math.min(1, pt / 0.16); }
+    // seated on the scene: a soft drop shadow down-right
     const heavy = (kind === 'wood' || kind === 'stone' || kind === 'cream' || kind === 'dark') && w >= 80 && h >= 40;
     if (heavy) this.seat(fx, fy, fw, fh, fa);
-    if (amp < 0.5) this.frame(kind, fx, fy, fw, fh, fa);
-    else {
-      const c = this.ctx, W0 = Math.round(w), H0 = Math.round(h), cv = skin(kind, W0, H0, this.hd), k = cv.height / H0;
-      c.globalAlpha = fa;
-      for (let sy = 0; sy < H0; sy += 2) {
-        const dx = Math.round(Math.sin(sy * 0.19 - pt * 32) * amp), sh = Math.min(2, H0 - sy);
-        c.drawImage(cv, 0, Math.round(sy * k), cv.width, Math.round(sh * k), Math.round(fx) + dx, Math.round(fy) + sy, W0, sh);
-      }
-      c.globalAlpha = 1;
-    }
-    if (heavy) this.ink(key, fx, fy, fw, fh, fa, { toys: o.deco === false ? false : undefined });
-    if (this.deco && o.deco !== false) this.panelFx(kind, fx, fy, fw, fh, key, fa);
+    this.frame(kind, fx, fy, fw, fh, fa);
     if (title) {
       const lacq = kind === 'wood' || kind === 'stone' || kind === 'cream';
-      const st: TextOpts = o.titleStyle ?? (lacq ? { font: 'title', color: KIT.ink, shadow: '#e6dec8' } : kind === 'paper' || kind === 'insetCream' ? { font: 'title', color: KIT.textInk, shadow: null } : kind === 'blueprint' || kind === 'card' ? { font: 'title', color: '#ffffff', shadow: '#0a2046' } : { font: 'title', color: KIT.cream[3], outline: KIT.ink, shadow: '#000000' });
+      const st: TextOpts = o.titleStyle ?? (lacq ? { font: 'title', color: '#2a1604', shadow: '#fff1c4' } : kind === 'paper' || kind === 'insetCream' ? { font: 'title', color: KIT.textInk, shadow: null } : kind === 'blueprint' || kind === 'card' ? { font: 'title', color: '#ffffff', shadow: '#0a2046' } : { font: 'title', color: KIT.cream[3], outline: KIT.ink, shadow: '#000000' });
       const f = st.font ?? 'title';
       const tw = this.measure(title, f);
       if (lacq) {
         // a driftwood plank sign nailed over the top frame
-        const pw = Math.ceil(tw) + 22, ph = Math.round(this.cap(f)) + 9;
+        const pw = Math.ceil(tw) + 30, ph = Math.round(this.cap(f)) + 10;
         const px = fx + Math.round((fw - pw) / 2), py = fy - Math.round(ph / 2) + 3;
         this.frame('plaque', px, py, pw, ph, fa);
         this.text(title, fx + fw / 2, py + Math.round((ph - this.cap(f)) / 2) - 1, { ...st, align: 'center', alpha: (st.alpha ?? 1) * Math.min(1, fa) });
@@ -706,13 +594,12 @@ export class PixelUI {
       this.fadeK = c; this.liftY = Math.round((1 - c) * 3);
     }
   }
-  /** v8c: seat a panel on the scene: a two-step drop shadow down-right (call BEFORE drawing the frame) */
-  seat(x: number, y: number, w: number, h: number, alpha = 1) { this.fill(x + 6, y + 8, w, h, '#000000', 0.16 * alpha); this.fill(x + 3, y + 4, w, h, '#000000', 0.3 * alpha); }
-  /** v8c: the hand-inked rim and painted highlights round a frame (call AFTER drawing it); perches the UI toys on it
-   *  unless o.toys is false (or a list of which toys) */
-  ink(key: string, x: number, y: number, w: number, h: number, alpha = 1, o: { toys?: false | ToyKind[] } = {}) {
-    this.img(inkRim(Math.round(w), Math.round(h), hashStr(key)), Math.round(x) - 3, Math.round(y) - 3, { alpha });
-    if (o.toys !== false && w >= 100 && h >= 56) this.perch('panel:' + key, Math.round(x), Math.round(y), Math.round(w), Math.round(h), o.toys);
+  /** seat a panel on the scene: a soft drop shadow down-right (call BEFORE drawing the frame) */
+  seat(x: number, y: number, w: number, h: number, alpha = 1) {
+    const c = this.ctx; c.save(); c.globalAlpha = alpha * this.fadeK;
+    c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 10 * this.hd; c.shadowOffsetX = 3 * this.hd; c.shadowOffsetY = 5 * this.hd;
+    c.fillStyle = '#000000'; c.fillRect(Math.round(x) + 3, Math.round(y + this.liftY) + 3, Math.round(w) - 6, Math.round(h) - 6);
+    c.restore();
   }
   /** content rect inside a panel skin */
   inner(kind: SkinKind, x: number, y: number, w: number, h: number) { const p = PAD[kind]; return { x: x + p[0], y: y + p[1], w: w - p[0] - p[2], h: h - p[1] - p[3] }; }
@@ -748,28 +635,15 @@ export class PixelUI {
     const P = BTN[st];
     const [ft, fh] = btnFace(state, h);
     const fy = y + ft;
-    // a slow caustic shimmer: every few seconds a soft band of light drifts across the face
-    if (this.deco && state !== 'disabled' && w >= 24) {
-      const hh = hashStr(id), per = 5 + (hh % 30) / 10, ph = (this.t + (hh % 100) / 17) % per;
-      if (ph < 1.1) {
-        const bx0 = x - 10 + (w + 20) * (ph / 1.1);
-        for (let r = 1; r < fh - 1; r++) {
-          const sx = Math.round(bx0 + (fh - r) * 0.5 + Math.sin(r * 0.9 + this.t * 3) * 0.6);
-          const a0 = Math.max(x + 2, sx), b0 = Math.min(x + w - 2, sx + 5);
-          if (b0 > a0) this.fill(a0, fy + r, b0 - a0, 1, '#dffcff', 0.13);
-        }
-      }
-    }
-    // the hover glint: a bright diagonal sweeping across the face once, and a little splash of bubbles
+    // the hover glint: a soft band of light sweeping once across the lacquer
     if (state === 'hover') {
       const g = this.anim(id + ':glint');
-      if (g === 0 && this.deco) this.splash(x + w / 2 + ((hashStr(id) % 11) - 5), fy, w >= 40 ? 4 : 2);
-      if (g < 0.4) {
-        const gx = x - 8 + (w + 16) * (g / 0.4);
+      if (g < 0.5) {
+        const gx = x - 10 + (w + 20) * (g / 0.5);
         for (let r = 1; r < fh - 1; r++) {
           const sx = Math.round(gx + (fh - r) * 0.6);
-          const a = Math.max(x + 2, sx), b = Math.min(x + w - 2, sx + 3);
-          if (b > a) this.fill(a, fy + r, b - a, 1, '#ffffff', 0.35);
+          const a = Math.max(x + 2, sx), b = Math.min(x + w - 2, sx + 4);
+          if (b > a) this.fill(a, fy + r, b - a, 1, '#fff6dc', 0.16);
         }
       }
     }
@@ -832,7 +706,7 @@ export class PixelUI {
       const { over, clicked } = this.interact(id + ':' + i, cx, y, w, h);
       const dy = on ? 0 : over ? 2 : 3;
       this.img(tabSkin(on ? 'on' : over ? 'hover' : 'off', Math.round(w), h - dy), cx, y + dy, { w: Math.round(w), h: h - dy });
-      this.text(l, cx + w / 2, y + dy + Math.round((h - dy - this.cap(font)) / 2) + (on ? 0 : -1), { font, color: on ? KIT.cream[3] : over ? KIT.cream[2] : KIT.textDim, outline: on ? KIT.ink : null, shadow: on ? null : '#06141a', align: 'center' });
+      this.text(l, cx + w / 2, y + dy + Math.round((h - dy - this.cap(font)) / 2) + (on ? 0 : -1), { font, color: on ? '#ffeab0' : over ? '#e8cf98' : '#b8986a', outline: null, shadow: '#0a0402', align: 'center' });
       if (clicked && !on) { out = i; if (this.sfx) audio.play('tab1', { vol: 0.4, dry: true }); }
       cx += w + (o.gap ?? 2);
     });
@@ -845,23 +719,20 @@ export class PixelUI {
     const { over, held } = this.interact(id, x - 4, y - 3, w + 8, 16);
     const k = Math.max(0, Math.min(1, (v - min) / (max - min || 1)));
     const fillC = o.style === 'blue' || o.style === 'tv' ? KIT.sea : KIT.kelp;
-    // track: a groove cut in a driftwood rail (shadowed top row, lit lower lip), the filled part a kelp ribbon
-    const ty = y + 3;
-    this.fill(x - 1, ty - 1, w + 2, 8, '#845230');
-    this.fill(x - 1, ty - 1, w + 2, 1, '#bd8751'); this.fill(x - 1, ty + 6, w + 2, 1, '#48291f');
-    this.fill(x, ty, w, 6, KIT.ink);
-    this.fill(x + 1, ty + 1, w - 2, 4, '#0a1a25');
-    this.fill(x + 1, ty + 1, w - 2, 1, '#030a10');
-    this.fill(x + 1, ty + 4, w - 2, 1, '#204a56');
-    const fw = Math.round((w - 2) * k);
+    // track: a fine groove cut in lacquer, edged in gold; the filled part a gold (or sea-blue) inlay
+    const ty = y + 4;
+    this.fill(x - 1, ty - 1, w + 2, 6, '#120604');
+    this.fill(x, ty, w, 4, '#0a0403');
+    this.fill(x, ty, w, 1, '#000000', 0.6);
+    this.fill(x, ty + 3, w, 1, '#a27a3a', 0.55);
+    const fw = Math.round(w * k);
     if (fw > 0) {
-      this.fill(x + 1, ty + 1, fw, 4, fillC[2]); this.fill(x + 1, ty + 1, fw, 1, fillC[3]); this.fill(x + 1, ty + 4, fw, 1, fillC[1]);
-      // ruffles along the ribbon, a pale bead of light at its end
-      for (let i = 3; i < fw - 2; i += 5) { this.fill(x + 1 + i, ty + 2, 1, 1, fillC[3]); this.fill(x + 2 + i, ty + 3, 1, 1, fillC[1]); }
-      this.fill(x + fw - 1, ty + 1, 1, 2, '#ffffff', 0.5);
+      const blue = o.style === 'blue' || o.style === 'tv';
+      this.fill(x, ty + 1, fw, 2, blue ? fillC[2] : '#d8a640');
+      this.fill(x, ty + 1, fw, 1, blue ? fillC[3] : '#fbe39a');
     }
-    // brass notches under the rail
-    for (let i = 1; i < 4; i++) { const nx = x + Math.round((w - 1) * i / 4); this.fill(nx, ty + 7, 1, 2, '#a86a24'); this.fill(nx, ty + 7, 1, 1, '#f8d880'); }
+    // fine gold tick marks under the rail
+    for (let i = 0; i <= 4; i++) { const nx = x + Math.round((w - 1) * i / 4); this.fill(nx, ty + 6, 1, i % 2 ? 1 : 2, '#c89a48', 0.8); }
     const kx = x + Math.round((w - 1) * k) - 4;
     this.img(knobArt(held ? 'down' : over ? 'hover' : 'normal'), kx, y - 1, { w: 9, h: 14 });
     if (held) {
@@ -1002,22 +873,19 @@ export class PixelUI {
     this.unclip();
     if (maxScroll > 0) {
       const tx = x + w - sbW;
-      // the track: a recessed groove (shadowed left, lit right lip); the thumb: a bevelled brass bar with grip grooves
-      this.fill(tx, y, sbW, h, KIT.ink);
-      this.fill(tx + 1, y + 1, sbW - 2, h - 2, '#0a1a25');
-      this.fill(tx + 1, y + 1, 1, h - 2, '#030a10'); this.fill(tx + sbW - 2, y + 1, 1, h - 2, '#204a56');
+      // the track: a fine recessed groove; the thumb: a slim polished gold bar
+      this.fill(tx + 2, y, 3, h, '#0a0403', 0.85);
+      this.fill(tx + 4, y, 1, h, '#8a6a34', 0.35);
       const th = Math.max(14, Math.round((h * h) / contentH));
       const ty = y + Math.round(((h - th) * sc) / maxScroll);
       const sbHover = this.hover(tx - 2, y, sbW + 2, h);
       if (sbHover && this.pressed) { s.drag = this.my - ty; if (s.drag < 0 || s.drag > th) s.drag = th / 2; }
       if (s.drag >= 0) { if (!this.down) s.drag = -1; else { s.target = s.scroll = Math.max(0, Math.min(maxScroll, ((this.my - s.drag - y) / (h - th)) * maxScroll)); } }
       const lit = s.drag >= 0 || sbHover;
-      const B = lit ? ['#7a4416', '#cc9236', '#e8b850', '#f8d880', '#fff4c8'] : ['#4a240e', '#a86a24', '#cc9236', '#e8b850', '#f8d880'];
-      this.fill(tx, ty, sbW, th, KIT.ink);
-      this.fill(tx + 1, ty + 1, sbW - 2, th - 2, B[2]);
-      this.fill(tx + 1, ty + 1, sbW - 2, 1, B[4]); this.fill(tx + 1, ty + 1, 1, th - 2, B[3]);
-      this.fill(tx + sbW - 2, ty + 1, 1, th - 2, B[1]); this.fill(tx + 1, ty + th - 2, sbW - 2, 1, B[0]);
-      for (const gy of [-3, -1, 1]) { this.fill(tx + 2, ty + Math.round(th / 2) + gy, sbW - 4, 1, B[0]); this.fill(tx + 2, ty + Math.round(th / 2) + gy + 1, sbW - 4, 1, B[4]); }
+      this.fill(tx + 1, ty, 5, th, '#2a1604');
+      this.fill(tx + 2, ty + 1, 3, th - 2, lit ? '#f0c860' : '#c8963a');
+      this.fill(tx + 2, ty + 1, 1, th - 2, lit ? '#fff3c0' : '#f2d488');
+      this.fill(tx + 4, ty + 1, 1, th - 2, '#7a5014');
     }
     return clicked;
   }
@@ -1188,15 +1056,10 @@ export function drawCard(ui: PixelUI, lines: { text: string; color?: string; fon
   ui.fill(x + 2, y + 2, w, h, '#000000', 0.25 * a);
   ui.frame(kind, x, y, w, h, a);
   if (o.pin) {
-    // hung on a short rope loop: two strands rising from the card's top edge to a knot
+    // hung from a small gold ring
     const cx = x + Math.floor(w / 2);
-    for (let i = 0; i <= 5; i++) {
-      for (const sx of [-1, 1]) { const px = cx + sx * (6 - i), py = y - Math.round(i * 0.9); ui.fill(px - 1, py - 1, 3, 3, KIT.ink, a); }
-    }
-    for (let i = 0; i <= 5; i++) {
-      for (const sx of [-1, 1]) { const px = cx + sx * (6 - i), py = y - Math.round(i * 0.9); ui.fill(px, py, 1, 1, i % 2 ? '#b09254' : '#d6bc80', a); }
-    }
-    ui.fill(cx - 2, y - 8, 5, 4, KIT.ink, a); ui.fill(cx - 1, y - 7, 3, 2, '#b09254', a); ui.fill(cx - 1, y - 7, 1, 1, '#f0dca6', a);
+    ui.fill(cx - 2, y - 5, 5, 1, '#5a3a0c', a); ui.fill(cx - 3, y - 4, 1, 4, '#8a5c18', a); ui.fill(cx + 3, y - 4, 1, 4, '#5a3a0c', a);
+    ui.fill(cx - 2, y - 4, 5, 1, '#f2d488', a); ui.fill(cx - 2, y - 4, 1, 3, '#e0b458', a);
   }
   let cy = y + pad[1] + 1;
   rows.forEach((r, i) => {

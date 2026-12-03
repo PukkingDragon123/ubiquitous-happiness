@@ -15,6 +15,8 @@
 // Drawn on its own PixelUI over everything (the 640 x 360 UI grid; sizes are picked in CSS px so a thumb always fits).
 //
 //   const t = new TouchLayer(input); each frame: t.update(dt, spec, w, h, pixelRatio); overlays.push(t.layer) when t.visible
+import { luxCached, luxCanvas, goldLeaf, mix, LUX } from './pixel/lux';
+import { uiDensity } from './pixel/hd';
 import { PixelUI } from './pixel/ui';
 import { Px, hx, R, lerpC, type C } from './pixel/decor';
 import type { Input, TouchHook } from '../core/input';
@@ -59,73 +61,54 @@ const cache = new Map<string, HTMLCanvasElement>();
 const INK = hx('#0b1622');
 const GLASS = R.water, BRASS = R.brass;
 
-/** a round brass-bezelled glass key (r in UI px): the bezel lit from the top left, a dark sea-glass face with a soft
- *  sheen, sunk and lit up while pressed */
+/** a round gold-bezelled enamel key (r in UI px): a polished gold bezel with an engraved ring, a deep lacquer or
+ *  jewel-tinted enamel face lit from the top left with a glass sheen; sunk and lit up while pressed (UI density) */
 function keyArt(r: number, down: boolean, tint: string | undefined): HTMLCanvasElement {
-  const key = `key|${r}|${down ? 1 : 0}|${tint ?? ''}`;
-  const hit = cache.get(key); if (hit) return hit;
-  const S = r * 2 + 2, px = new Px(S, S), c = r + 0.5;
-  const bw = Math.max(2, Math.round(r * 0.15));
-  const tc = tint ? hx(tint) : null;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const dx = x + 0.5 - c - 0.5, dy = y + 0.5 - c - 0.5, d = Math.hypot(dx, dy);
-    if (d > r + 0.5) continue;
-    const nx = dx / (d || 1), ny = dy / (d || 1);
-    const lit = -(nx * 0.62 + ny * 0.78);
-    if (d > r - 0.6) { px.set(x, y, INK, 235); continue; }
-    if (d > r - 0.6 - bw) {
-      // the brass bezel: banded by which way it faces the light, a dark inner lip
-      const inner = d < r - 0.6 - bw + 1;
-      const t = inner ? 1 : lit > 0.55 ? 6 : lit > 0.15 ? 5 : lit > -0.3 ? 4 : lit > -0.7 ? 3 : 2;
-      px.set(x, y, BRASS[down && !inner ? Math.max(1, t - 1) : t], 255);
-      continue;
-    }
-    // the glass face: a hollow dish (dark at the top left under the bezel, lighter toward the bottom right)
-    const fr = d / (r - bw - 1);
-    let t = 2 + Math.round(clamp01(0.5 - lit * 0.45 * fr) * 3) + (down ? 2 : 0);
-    if (fr > 0.88) t = Math.max(1, t - 1);
-    let col: C = GLASS[Math.min(9, t)];
-    if (tc) col = lerpC(col, tc, down ? 0.55 : 0.32);
-    px.set(x, y, col, down ? 235 : 205);
-  }
-  // a crescent of sheen on the glass, top left
-  const sr = (r - bw - 1) * 0.72;
-  for (let a = -2.5; a < -1.35; a += 0.04) {
-    const x = Math.round(c + Math.cos(a) * sr), y = Math.round(c + Math.sin(a) * sr);
-    px.set(x, y, hx('#d0fff0'), down ? 150 : 110);
-  }
-  const cv = px.done();
-  cache.set(key, cv);
-  return cv;
+  const d = uiDensity();
+  return luxCached(`tkey|${r}|${down ? 1 : 0}|${tint ?? ''}|${d}`, () => {
+    const S = r * 2 + 2, [cv, c] = luxCanvas(S, S, d), m = S / 2;
+    if (tint === '#000000') { c.beginPath(); c.arc(m, m, r, 0, Math.PI * 2); c.fillStyle = '#000000'; c.fill(); return cv; }
+    const bw = Math.max(1.6, r * 0.13);
+    c.beginPath(); c.arc(m, m, r, 0, Math.PI * 2); c.fillStyle = '#140806'; c.fill();
+    c.beginPath(); c.arc(m, m, r - 0.5, 0, Math.PI * 2); c.fillStyle = goldLeaf(c, m - r, m - r, m + r, m + r); c.fill();
+    const rg = c.createRadialGradient(m - r * 0.3, m - r * 0.35, r * 0.2, m, m, r);
+    rg.addColorStop(0.72, 'rgba(255,248,220,0)'); rg.addColorStop(0.88, `rgba(255,248,220,${down ? 0.12 : 0.3})`); rg.addColorStop(1, 'rgba(60,30,4,0.45)');
+    c.fillStyle = rg; c.beginPath(); c.arc(m, m, r - 0.5, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(m, m, r - bw * 0.55, 0, Math.PI * 2); c.strokeStyle = 'rgba(80,46,8,0.55)'; c.lineWidth = Math.max(1 / d, 0.35); c.stroke();
+    // the enamel face
+    const fr = r - bw;
+    c.beginPath(); c.arc(m, m, fr, 0, Math.PI * 2); c.fillStyle = '#0c0504'; c.fill();
+    const base = tint ? mix(tint, '#120806', down ? 0.35 : 0.58) : (down ? LUX.lacq[5] : LUX.lacq[3]);
+    const fg = c.createRadialGradient(m - fr * 0.25, m - fr * 0.3, 0, m, m, fr);
+    fg.addColorStop(0, mix(base, '#ffffff', down ? 0.22 : 0.12)); fg.addColorStop(0.65, base); fg.addColorStop(1, mix(base, '#000000', 0.55));
+    c.globalAlpha = 0.92; c.beginPath(); c.arc(m, m, fr - 0.4, 0, Math.PI * 2); c.fillStyle = fg; c.fill(); c.globalAlpha = 1;
+    // the inner shadow under the bezel, and a glass sheen arc top left
+    const sh = c.createRadialGradient(m, m, fr * 0.7, m, m, fr);
+    sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, `rgba(0,0,0,${down ? 0.55 : 0.4})`);
+    c.beginPath(); c.arc(m, m, fr - 0.4, 0, Math.PI * 2); c.fillStyle = sh; c.fill();
+    c.beginPath(); c.arc(m, m, fr * 0.74, Math.PI * 1.08, Math.PI * 1.45); c.strokeStyle = `rgba(255,250,235,${down ? 0.1 : 0.2})`; c.lineWidth = Math.max(0.8, fr * 0.1); c.lineCap = 'round'; c.stroke();
+    return cv;
+  });
 }
 
-/** the stick's ring: a thin brass rim round a faint dish of dark water, four little chevrons pointing out */
+/** the stick's ring: a fine gold ring round a faint dark dish, four small gold chevrons pointing out (UI density) */
 function ringArt(r: number): HTMLCanvasElement {
-  const key = `ring|${r}`;
-  const hit = cache.get(key); if (hit) return hit;
-  const S = r * 2 + 2, px = new Px(S, S), c = r + 0.5;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const dx = x + 0.5 - c - 0.5, dy = y + 0.5 - c - 0.5, d = Math.hypot(dx, dy);
-    if (d > r + 0.5) continue;
-    const lit = -((dx / (d || 1)) * 0.62 + (dy / (d || 1)) * 0.78);
-    if (d > r - 0.6) px.set(x, y, INK, 200);
-    else if (d > r - 2.6) px.set(x, y, BRASS[lit > 0.3 ? 6 : lit > -0.3 ? 4 : 2], 230);
-    else if (d > r - 3.6) px.set(x, y, BRASS[1], 200);
-    else px.set(x, y, GLASS[d < r * 0.5 ? 3 : 2], 90);
-  }
-  // chevrons on the four ways
-  const ch = Math.max(3, Math.round(r * 0.1));
-  for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const bx = c + ax * (r - 8), by = c + ay * (r - 8);
-    for (let i = -ch; i <= ch; i++) {
-      const k = ch - Math.abs(i);
-      const x = Math.round(bx + ax * k + (ay ? i : 0)), y = Math.round(by + ay * k + (ax ? i : 0));
-      px.set(x, y, hx('#bfe8dc'), 200);
+  const d = uiDensity();
+  return luxCached(`tring|${r}|${d}`, () => {
+    const S = r * 2 + 2, [cv, c] = luxCanvas(S, S, d), m = S / 2;
+    c.beginPath(); c.arc(m, m, r - 1.5, 0, Math.PI * 2); c.fillStyle = 'rgba(10,5,4,0.35)'; c.fill();
+    c.beginPath(); c.arc(m, m, r - 0.6, 0, Math.PI * 2); c.strokeStyle = '#140806'; c.lineWidth = 2.2; c.stroke();
+    c.beginPath(); c.arc(m, m, r - 0.6, 0, Math.PI * 2); c.strokeStyle = goldLeaf(c, m - r, m - r, m + r, m + r); c.lineWidth = 1.3; c.stroke();
+    c.beginPath(); c.arc(m, m, r - 3.2, 0, Math.PI * 2); c.strokeStyle = 'rgba(214,170,90,0.35)'; c.lineWidth = Math.max(1 / d, 0.4); c.stroke();
+    const ch = Math.max(2.5, r * 0.08);
+    c.fillStyle = goldLeaf(c, m - r, m - r, m + r, m + r);
+    for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+      c.save(); c.translate(m, m); c.rotate(a);
+      c.beginPath(); c.moveTo(r - 6, -ch); c.lineTo(r - 6 + ch, 0); c.lineTo(r - 6, ch); c.lineTo(r - 6 + ch * 0.45, 0); c.closePath(); c.fill();
+      c.restore();
     }
-  }
-  const cv = px.done();
-  cache.set(key, cv);
-  return cv;
+    return cv;
+  });
 }
 
 /** hand-placed glyphs ('k' ink outline, 'w' cream light, 'm' / 'M' steel, 'y' / 'Y' gold, 'b' / 'B' leather,
@@ -483,8 +466,6 @@ export class TouchLayer implements TouchHook {
         const cx = Math.round(b.x + r * 0.62), cy = Math.round(b.y + r * 0.38);
         ui.text(String(b.o.count), cx, cy, { font: 'small', color: b.o.count > 0 ? '#fff4d8' : '#ff9a84', outline: '#0b1622', align: 'center', alpha: Math.min(1, a * 1.2) });
       }
-      // a ring of bubbles off a fresh press
-      if (p > 0.95) for (let i = 0; i < 3; i++) ui.bubble(b.x - r * 0.5 + i * r * 0.5, b.y - r * 0.7, { r: 1 + (i % 2), vy: -22 - i * 4, life: 0.6 });
     }
     for (const id of [...this.fade.keys()]) if (!this.laid.some((b) => b.id === id)) this.fade.delete(id);
   }

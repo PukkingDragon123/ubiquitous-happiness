@@ -34,7 +34,8 @@
 //   plaque         a salt-bleached driftwood plank sign (dark ink text); brass: an engraved brass plate
 //   blueprint / card / cardSel / tv   unchanged structural looks
 import { Px, R, hx, lerpC, hash, up, stamp, SPR, algae, coralline, kelpBlade, bladePath, holdfast, grass, nail, rivet, type C } from './decor';
-import { frameHD, ropeCardHD, cardHD, insetHD, slotHD, plaqueHD, brassHD, btnHD } from './skinsHd';
+import { luxFrame, luxCard, luxPaper, luxWell, luxPlaque, luxButton, luxTab, luxClose, luxKeycap, luxKnob, luxCheck } from './lux';
+import { uiDensity } from './hd';
 
 export type SkinKind = 'wood' | 'stone' | 'blueprint' | 'paper' | 'tv' | 'dark' | 'slot' | 'slotBlue' | 'slotTv' | 'card' | 'cardSel' | 'plaque'
   | 'cream' | 'inset' | 'insetCream' | 'brass' | 'sail';
@@ -635,21 +636,20 @@ function at(key: string, d: number, paint: () => HTMLCanvasElement) {
   return d <= 1 ? base : cached(key + '|' + d, () => up(base, d));
 }
 
-/** v8d: the kinds painted natively at the UI density (real materials, hd.ts); the rest are 1x art blown up */
-const HD_KINDS: Partial<Record<SkinKind, (w: number, h: number, d: number) => HTMLCanvasElement>> = {
-  wood: (w, h, d) => frameHD(w, h, 'water', d), stone: (w, h, d) => frameHD(w, h, 'water', d), cream: (w, h, d) => frameHD(w, h, 'paper', d),
-  dark: (w, h, d) => ropeCardHD(w, h, 'water', d), sail: (w, h, d) => ropeCardHD(w, h, 'paper', d), paper: cardHD,
-  inset: (w, h, d) => insetHD(w, h, false, d), insetCream: (w, h, d) => insetHD(w, h, true, d), slot: slotHD, plaque: plaqueHD, brass: brassHD,
+/** v8e: the LUXURY kinds (lux.ts), painted natively at the UI density with vector tools; the rest are 1x art blown up */
+const LUX_KINDS: Partial<Record<SkinKind, (w: number, h: number, d: number) => HTMLCanvasElement>> = {
+  wood: (w, h, d) => luxFrame(w, h, d, { inset: 'velvet', pad: [8, 8, 8, 8] }), stone: (w, h, d) => luxFrame(w, h, d, { inset: 'velvet', tone: 'navy', pad: [8, 8, 8, 8] }),
+  cream: (w, h, d) => luxFrame(w, h, d, { inset: 'parch', pad: [8, 8, 8, 8] }),
+  dark: (w, h, d) => luxCard(w, h, d, 'velvet'), sail: (w, h, d) => luxCard(w, h, d, 'parch', 3), paper: luxPaper,
+  inset: (w, h, d) => luxWell(w, h, d, 'velvet'), insetCream: (w, h, d) => luxWell(w, h, d, 'parch'), slot: (w, h, d) => luxWell(w, h, d, 'slot'),
+  plaque: (w, h, d) => luxPlaque(w, h, d), brass: (w, h, d) => luxPlaque(w, h, d, true),
 };
-/**
- * a panel of the given kind at exactly w x h UI px. d = the UI canvas density: at d >= 2 the material kinds are painted
- * natively at d texels per UI px (the canvas is tagged with its UI size, see hd.ts tagUi / uiSize); otherwise 1 texel
- * per UI px, blown up d x d
- */
+/** the density to paint at: the caller's, else the UI canvas's current one */
+const dens = (d: number) => clampD(d > 1 ? d : uiDensity());
 export function skin(kind: SkinKind, w: number, h: number, d = 1): HTMLCanvasElement {
   w = Math.max(4, Math.round(w)); h = Math.max(4, Math.round(h)); d = clampD(d);
-  const hd = HD_KINDS[kind];
-  if (hd && d >= 2) return cached(`hd|${kind}|${w}|${h}|${d}`, () => hd(w, h, d));
+  const lx = LUX_KINDS[kind];
+  if (lx) return cached(`lux|${kind}|${w}|${h}|${d}`, () => lx(w, h, d));
   return at(`${kind}|${w}|${h}`, d, () => {
     switch (kind) {
       case 'wood': case 'stone': return paintFrame(w, h, 'water');
@@ -805,15 +805,7 @@ function paintBtn(style: BtnStyle, state: BtnState, uw: number, uh: number) {
 
 export function btnSkin(style: BtnStyle, state: BtnState, w: number, h: number, d = 1): HTMLCanvasElement {
   w = Math.max(6, Math.round(w)); h = Math.max(8, Math.round(h)); d = clampD(d);
-  if (d >= 2 && style !== 'tv') return cached(`hd|btn|${style}|${state}|${w}|${h}|${d}`, () => {
-    const P = BTN[style], R0 = P.ramp.map(hx);
-    let Q = R0;
-    if (state === 'hover') Q = R0.map((c, i) => (i > 0 ? lerpC(c, R0[Math.min(6, i + 1)], 0.5) : c));
-    if (state === 'down') Q = R0.map((c, i) => (i < 6 ? lerpC(c, R0[Math.max(0, i - 1)], 0.45) : lerpC(c, R0[5], 0.5)));
-    const dis = state === 'disabled';
-    if (dis) Q = R0.map(grey);
-    return btnHD(w, h, d, { ramp: Q, mat: P.mat, out: hx(P.out), face: btnFace(state, h), plate: btnPlate(style, state, w, h), dis, state });
-  });
+  if (style !== 'tv') { const D = dens(d); return cached(`lux|btn|${style}|${state}|${w}|${h}|${D}`, () => luxButton(style, state, w, h, D, btnFace(state, h))); }
   return at(`btn|${style}|${state}|${w}|${h}`, d, () => paintBtn(style, state, w, h));
 }
 
@@ -825,6 +817,7 @@ const TW = ramp('#06141c', '#0b2129', '#103038', '#174248', '#1f5856', '#2c6e66'
 
 /** a chunky keycap (no label): a dished face with a 6-tone bevel, a 2 px side, an ink outline */
 export function keycapBody(w: number, h = KEYCAP_H, dark = false, down = false, d = 1): HTMLCanvasElement {
+  { const D = dens(d); return cached(`lux|kc|${w}|${h}|${dark}|${down}|${D}`, () => luxKeycap(w, h, dark, down, D)); }
   d = clampD(d);
   return at(`kcb|${w}|${h}|${dark}|${down}`, d, () => {
     const px = new Px(w, h);
@@ -856,6 +849,7 @@ export function keycapBody(w: number, h = KEYCAP_H, dark = false, down = false, 
  */
 export function closeArt(size: number, state: 'normal' | 'hover' | 'down' | 'disabled', d = 1): HTMLCanvasElement {
   const S = Math.max(11, Math.round(size));
+  { const D = dens(d); return cached(`lux|close|${S}|${state}|${D}`, () => luxClose(S, state, D)); }
   d = clampD(d);
   return at(`close|${S}|${state}`, d, () => {
     const px = new Px(S, S + 3);
@@ -917,6 +911,7 @@ export function closeArt(size: number, state: 'normal' | 'hover' | 'down' | 'dis
 
 /** a folder tab (open at the bottom): a wooden plank tab with grain and nail heads; on = a teal painted cap */
 export function tabSkin(state: 'on' | 'hover' | 'off', w: number, h: number, d = 1): HTMLCanvasElement {
+  { const D = dens(d); return cached(`lux|tab|${state}|${w}|${h}|${D}`, () => luxTab(state, w, h, D)); }
   d = clampD(d);
   return at(`tab|${state}|${w}|${h}`, d, () => {
     const px = new Px(w, h);
@@ -945,6 +940,7 @@ export function tabSkin(state: 'on' | 'hover' | 'off', w: number, h: number, d =
 
 /** the slider knob: a brass lozenge with a 7-tone bevel and three grip grooves, a cast shadow under it */
 export function knobArt(state: 'normal' | 'hover' | 'down', d = 1): HTMLCanvasElement {
+  { const D = dens(d); return cached(`lux|knob|${state}|${D}`, () => luxKnob(state, D)); }
   d = clampD(d);
   return at(`knob|${state}`, d, () => {
     const px = new Px(9, 14);
@@ -968,6 +964,7 @@ export function knobArt(state: 'normal' | 'hover' | 'down', d = 1): HTMLCanvasEl
 
 /** a checkbox: a recessed seaweed-paper box with a bold bevelled kelp tick */
 export function checkArt(on: boolean, hover: boolean, down: boolean, S = 13, d = 1): HTMLCanvasElement {
+  { const D = dens(d); return cached(`lux|chk|${on}|${hover}|${down}|${S}|${D}`, () => luxCheck(on, hover, down, S, D)); }
   d = clampD(d);
   return at(`chk|${on}|${hover}|${down}|${S}`, d, () => {
     const px = new Px(S, S);

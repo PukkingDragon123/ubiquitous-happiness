@@ -16,7 +16,8 @@ import { audio } from '../audio/audio';
 import { easeInOut } from '../core/math';
 import { K, KIND_LABEL, itemPhoto } from './itemCard';
 import { wellArt, rowArt, pearlArt, emptyMailArt } from './panelArt';
-import { bubbles, SeaFx } from './seaFx';
+import { SeaFx } from './seaFx';
+import { uiSize } from '../ui/pixel/hd';
 import { pop, panelLife, panelRect, frame, detail } from './panels';
 import { mailValue, receiveMail, disposeMail, pearls, isMaterial, mailTotal } from './mail';
 
@@ -147,7 +148,7 @@ export class MailPanel {
     this.bump = Math.max(0, this.bump - dt * 4);
     ui.img(wellArt(w, h), x, y);
     const pa = pearlArt(9), b = this.bump > 0 ? 1 : 0;
-    const px = x + 6, py = y + Math.round((h - pa.height) / 2) - b;
+    const px = x + 6, py = y + Math.round((h - uiSize(pa)[1]) / 2) - b;
     ui.img(pa, px, py);
     this.purseAt = [px + 4, py + 4];
     const shown = Math.round(Math.min(this.purse, pearls() + 999));
@@ -158,10 +159,10 @@ export class MailPanel {
   /** "+N (pearl)" price tag; align right: ends at x */
   private price(ui: PixelUI, v: number, x: number, y: number, align: 'left' | 'right' = 'left', dim = false, font: 'body' | 'small' = 'body') {
     const t = `+${v}`, tw = ui.measure(t, font), pa = pearlArt(font === 'small' ? 6 : 7);
-    const x0 = align === 'right' ? x - tw - pa.width - 2 : x;
+    const x0 = align === 'right' ? x - tw - uiSize(pa)[0] - 2 : x;
     ui.text(t, x0, y, { font, color: dim ? K.brass1 : K.brass2, shadow: K.ink2 });
-    ui.img(pa, x0 + tw + 2, y + Math.round((ui.cap(font) - pa.height) / 2) + 1);
-    return tw + pa.width + 2;
+    ui.img(pa, x0 + tw + 2, y + Math.round((ui.cap(font) - uiSize(pa)[1]) / 2) + 1);
+    return tw + uiSize(pa)[0] + 2;
   }
 
   /** the rows (my own list: eased rows close the gap a parcel leaves); returns the hovered parcel */
@@ -242,10 +243,9 @@ export class MailPanel {
   private empty(ui: PixelUI, x: number, y: number, w: number, h: number) {
     ui.img(wellArt(w, h), x, y);
     const art = emptyMailArt();
-    const ax = x + Math.round((w - art.width) / 2), ay = y + 10;
+    const ax = x + Math.round((w - uiSize(art)[0]) / 2), ay = y + 10;
     ui.img(art, ax, ay);
-    bubbles(ui, ax + 30, ay + 10, 40, ui.t, 5, 3, 24);
-    let yy = ay + art.height + 6;
+    let yy = ay + uiSize(art)[1] + 6;
     ui.text('NO MAIL TODAY', x + w / 2, yy, { font: 'title', color: K.brass2, outline: K.ink2, align: 'center' });
     yy += ui.lh('title') + 2;
     const lines = ['On a dive, Marge waits at her post office buoy: mail loot home and it lands here, safe even if you sink.', 'Beat the last boss and everything you carry comes home here too.'];

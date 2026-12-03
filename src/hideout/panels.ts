@@ -13,7 +13,8 @@ import { K, itemHead, itemBody, photoWindow, itemPhoto, brassPlate } from './ite
 import { panelArt, wellArt, rowArt, cellArt, emptyChestArt, trayArt, PANEL_IN, type PanelKind } from './panelArt';
 import { mailCount } from '../meta/meta';
 import { PIECES, costOf, isBuilt } from './rebuild';
-import { bubbles, kelp, caustics, wobble, SeaFx } from './seaFx';
+import { wobble, SeaFx } from './seaFx';
+import { uiSize } from '../ui/pixel/hd';
 
 /** a centred panel rect at most w x h (leaves room for the name plate above it) */
 export function panelRect(ui: PixelUI, w: number, h: number) {
@@ -25,31 +26,21 @@ export const STASH_SIZE: [number, number] = [580, 292];
 export function stashRect(ui: PixelUI) { return panelRect(ui, STASH_SIZE[0], STASH_SIZE[1]); }
 export const WORK_SIZE: [number, number] = [600, 310];
 
-/** the panel rect bobbing into place like something surfacing (a damped water wobble) */
+/** the panel rect easing up into place (a short, calm rise) */
 export function pop(ui: PixelUI, id: string, r: { x: number; y: number; w: number; h: number }) {
   return { ...r, y: r.y + wobble(ui.anim('pop:' + id)) };
 }
-/**
- * the sea's life on a panel, drawn over it each frame with a few fills: a kelp blade draped over a top corner,
- * bubbles rising off the top edge, a faint caustic shimmer over the inside, and a splash of bubbles wherever you
- * press inside it. Call after drawing the panel's content.
- */
+/** a panel's accents (v8e: calm): only the small gold glints that other code bursts. Call after drawing its content. */
 export function panelLife(ui: PixelUI, fx: SeaFx, r: { x: number; y: number; w: number; h: number }, inner: { x: number; y: number; w: number; h: number }, seed: number, dt: number) {
-  caustics(ui, inner.x, inner.y, inner.w, inner.h, ui.t + seed, 0.045);
-  bubbles(ui, r.x + 20, r.y - 1, r.w - 40, ui.t, seed, 4, 30);
-  kelp(ui, r.x + 14 + (seed % 3) * 6, r.y + 3, 22 + (seed % 4) * 3, ui.t, seed, 1);
-  kelp(ui, r.x + r.w - 22, r.y + 3, 16, ui.t, seed + 5, -1);
-  if (ui.pressed && ui.hover(r.x, r.y, r.w, r.h)) fx.burst(ui.mx, ui.my, 6);
+  void r; void inner; void seed;
   fx.draw(ui, dt);
 }
 
 /** the frame, the name plate and the close X; returns the inner content rect and whether the X was clicked */
 export function frame(ui: PixelUI, kind: PanelKind, title: string, r: { x: number; y: number; w: number; h: number }, id: string) {
   ui.block(r.x, r.y - 10, r.w, r.h + 10);
-  ui.fill(r.x + 4, r.y + 5, r.w, r.h, '#000000', 0.4);
   ui.seat(r.x, r.y, r.w, r.h);
   ui.img(panelArt(kind, r.w, r.h), r.x, r.y);
-  ui.ink('home:' + kind, r.x, r.y, r.w, r.h);
   brassPlate(ui, title, r.x + r.w / 2, r.y - 9, { font: 'title' });
   const close = ui.closeButton(id, r.x + r.w - 16, r.y - 6, { size: 20, key: null });
   const p = PANEL_IN[kind];
@@ -86,10 +77,9 @@ export function detail(ui: PixelUI, id: string, level: number, x: number, y: num
  */
 function emptyChest(ui: PixelUI, x: number, y: number, w: number, h: number, tab: string) {
   const art = emptyChestArt();
-  const ax = x + Math.round((w - art.width) / 2), ay = y + 6;
+  const ax = x + Math.round((w - uiSize(art)[0]) / 2), ay = y + 6;
   ui.img(art, ax, ay);
-  bubbles(ui, ax + 50, ay + 36, 32, ui.t, 9, 3, 30);
-  let yy = ay + art.height + 4;
+  let yy = ay + uiSize(art)[1] + 4;
   const head = tab ? `NO ${tab} YET` : 'EMPTY... FOR NOW';
   ui.text(head, x + w / 2, yy, { font: 'title', color: K.brass2, outline: K.ink2, align: 'center' });
   yy += ui.lh('title') + 2;
@@ -200,7 +190,6 @@ export class StashPanel {
     ui.text(hint, inner.x + inner.w - 4, fy, { font: 'small', color: n ? K.brass2 : K.dim, shadow: K.ink2, align: 'right' });
     // a little burst of bubbles off each piece you point at
     const hk = hov ? (hov as { key: string }).key : '';
-    if (hk !== this.lastHov && hk) this.fx.burst(ui.mx, ui.my - 4, 4);
     this.lastHov = hk;
     panelLife(ui, this.fx, r, inner, 3, dt);
     return close;

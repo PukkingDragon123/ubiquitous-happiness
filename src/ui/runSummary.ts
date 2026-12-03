@@ -1,19 +1,16 @@
-// The RUN SUMMARY (v6): the end of every journey as a SCENE, then an ornate carved board with what it came to.
+// The RUN SUMMARY (v6 scene, v8e "luxury" board): the end of every journey as a SCENE, then an elegant board.
 //
 //   LOST AT SEA   the death moment: deep water in hue-shifted bands, light shafts that fade away as the blobfish SINKS
-//                 into the dark, tumbling slowly, eyes shut, a stream of bubbles leaving it and its straw hat drifting
-//                 off upward; marine snow falls. It comes to rest on the seabed, and a SUNKEN NAMEBOARD heaves up out of
-//                 the silt beside it: waterlogged grey planks, a cracked corner broken away, a rusted iron strap,
-//                 heavy algae, barnacle clusters, coral crust and a starfish. The title is CARVED into it letter by
-//                 letter (wood chips fly), the stats are inlaid in pale bone in carved recesses and count up.
-//   SURFACED      celebratory: sunlit shallows, strong dancing shafts and a glittering surface line; the blobfish
-//                 rises cheering, a varnished teak nameboard with gold-leaf inlay drops in on two ropes, sparkles
-//   SENT HOME     celebratory, postal: twilight teal, parcels float up past on bubbles, a sea-green painted board
-//                 with an airmail stripe border and postmark stamps drops in on ropes
-//   (BACK HOME    the quit variant: the SENT HOME board in plain wood)
+//                 into the dark, eyes shut, its straw hat drifting off; marine snow falls. The board rises out of the
+//                 silt beside it: polished lacquer, a gold double rule, cast gold corners, a midnight velvet lining,
+//                 the title in silvered leaf.
+//   SURFACED      celebratory: sunlit shallows and dancing shafts; the blobfish rises, the board (teal velvet, the
+//                 title in gold leaf) drops in on two slim gold cords, gold flecks fly
+//   SENT HOME     celebratory, postal: twilight teal; the board in bottle-green velvet
+//   (BACK HOME    the quit variant: a leather-lined board)
 //
-// Every variant: the loot that made it home sinks into a window of dark water set into the board (real 3D models
-// bobbing over wet sand; an empty clam shell and one friendly line when nothing came home), then a big CONTINUE.
+// Every variant: the stats count up in velvet wells, the loot that made it home sits on a lacquered shelf in a velvet
+// window (real 3D models; an empty clam shell and one friendly line when nothing came home), then a big CONTINUE.
 //
 //   const card = new RunSummaryCard({ result: 'lost', depth: 182, distance: 940, time: 412, floors: 3,
 //                                     kills: { fish: 31, giants: 2 }, loot: ['amethyst'], pearls: 37, record: true });
@@ -28,7 +25,9 @@ import { audio } from '../audio/audio';
 import { UiStage, PlanePool } from './obj/stage';
 import { itemModel } from '../backpack/models';
 import { pixelize, ramp } from './obj/pixtex';
-import { PAL, plate, bigText, bigMeasure, GLYPH, solid, caustics, kelp, Px, hash, barnacle, shell, nail, ropeV, ropeH, algaeEdge, ALGAE } from './obj/plates';
+import { PAL, plate, bigText, bigMeasure, GLYPH, solid, caustics, Px, hash } from './obj/plates';
+import { luxFrame, luxWell, luxCached, luxGem, LUX, type VelvetTone } from './pixel/lux';
+import { uiDensity } from './pixel/hd';
 import { clamProp } from './obj/clam';
 import { hudArt } from './hudArt';
 import { BlobModel } from '../player/blobModel';
@@ -64,22 +63,22 @@ interface Look {
 const LOOKS: Record<Variant, Look> = {
   lost: {
     word: 'LOST AT SEA', line: 'Your pack sank with you. What you mailed home is safe.',
-    wood: '#7a6e5c', title: '#e8dcc0', titleCut: '#1a120a', value: '#efe4c8', label: '#b8ac90',
+    wood: '#7a6e5c', title: '#f0ebe0', titleCut: '#a8a294', value: '#efe8d8', label: '#c4bba4',
     sea: ['#1d4a5a', '#183e50', '#143446', '#102a3c', '#0c2232', '#091a28', '#06131e', '#040d16'], shaft: '#9fe0ff', bed: '#3a3a3a', bedDark: '#1a1a20',
   },
   surfaced: {
     word: 'SURFACED', line: 'You swam all the way back up. Everything came home.',
-    wood: '#a8642a', title: '#f2c66d', titleCut: '#3a1a06', value: '#ffe8a8', label: '#f0d0a0',
+    wood: '#a8642a', title: '#fff3c8', titleCut: '#d8a245', value: '#fff0c8', label: '#e0bc6a',
     sea: ['#8ae0f0', '#5ac8e0', '#3ab0d0', '#2a98c0', '#2284b0', '#1a70a0', '#165e8e', '#124e7c'], shaft: '#ffffff', bed: '#e8d0a0', bedDark: '#b89a68',
   },
   mail: {
     word: 'SENT HOME', line: 'The manatee carried it all home.',
-    wood: '#8a6a48', title: '#f3e7c9', titleCut: '#1a2a1a', value: '#f8f0d8', label: '#d8c8a0',
+    wood: '#8a6a48', title: '#fff3c8', titleCut: '#d8a245', value: '#f8f0d8', label: '#e0bc6a',
     sea: ['#3a9aa0', '#2e8890', '#26787e', '#1f686e', '#1a5a60', '#164c52', '#123e44', '#0e3238'], shaft: '#d8fff0', bed: '#c8aa7a', bedDark: '#8a6a48',
   },
   quit: {
     word: 'BACK HOME', line: 'You headed home early.',
-    wood: '#8a6a48', title: '#f3e7c9', titleCut: '#2a1608', value: '#f8f0d8', label: '#d8c8a0',
+    wood: '#8a6a48', title: '#fff3c8', titleCut: '#d8a245', value: '#f8f0d8', label: '#e0bc6a',
     sea: ['#3a8aa8', '#2e7898', '#266888', '#1f5a78', '#1a4e6a', '#16425c', '#12384e', '#0e2e42'], shaft: '#d8f4ff', bed: '#c8aa7a', bedDark: '#8a6a48',
   },
 };
@@ -150,17 +149,10 @@ export class RunSummaryCard {
       planes.draw(solid(lost ? '#a8c0c8' : '#ffffff'), Math.round(xx), Math.round(yy), { w: 1 + (i % 3 === 0 ? 1 : 0), h: 1, alpha: (lost ? 0.5 : 0.7) * fadeIn });
     }
 
-    // sent home: parcels drifting up past on little bubble floats, toward the manatee's route home
-    if (this.v === 'mail') for (let i = 0; i < 5; i++) {
-      const ph = (t * 0.06 + i * 0.21) % 1, px = (i * 0.23 + 0.06) * ui.w + Math.sin(t * 0.8 + i) * 8, py = ui.h + 10 - ph * (ui.h + 30);
-      const g = GLYPH.parcel(), b2 = GLYPH.bubble();
-      planes.draw(b2, Math.round(px + 4), Math.round(py - 8), { w: b2.width * 2, h: b2.height * 2, alpha: 0.8 * fadeIn });
-      planes.draw(g, Math.round(px), Math.round(py), { w: g.width * 2, h: g.height * 2, alpha: fadeIn });
-    }
     // ------------------------------------------------ the board's place
     const W = Math.min(ui.w - 110, 500), H = Math.min(ui.h - 28, 300);
     const bx0 = Math.round((ui.w - W) / 2 + 26), byRest = Math.round((ui.h - H) / 2) + 2;
-    // lost: it heaves up out of the silt; the others drop in on ropes and swing to rest
+    // lost: it heaves up out of the silt; the others drop in on gold cords and swing to rest
     const appear = lost ? 1.5 : 0.7;
     const k = Math.max(0, Math.min(1, (t - appear) / (lost ? 0.85 : 0.4)));
     const settle = lost ? 1 - (1 - k) ** 3 + Math.sin(Math.min(1, k) * Math.PI) * 0.04 : 1 - (1 - k) ** 2;
@@ -184,8 +176,6 @@ export class RunSummaryCard {
     if (ba > 0) {
       if (!lost) for (const rx of [bx + 44, bx + W - 50]) ropeDown(ui, rx, by + 3);
       planes.draw(nameboard(W, H, this.v), bx, by, { shadow: 5 });
-      if (ba >= 1) ui.perch('summary:board', bx, by, W, H, ['crab', 'snail', 'star', 'barnacles', 'kelp', 'bubbles']);
-      planes.drawTiled(caustics(), bx + 6, by + 6, W - 12, H - 12, { tile: 72, ox: t * 0.02, oy: t * 0.012, alpha: lost ? 0.1 : 0.2 });
     }
     // the silt the board heaves up (a death): sand puffs rolling out along its foot
     for (const p of this.puffs) {
@@ -207,7 +197,7 @@ export class RunSummaryCard {
       const lt = t - T0 - 0.1 - i * 0.06;
       const w2 = bigMeasure(ui, ch === ' ' ? 'I' : ch, { cap, outline: null, shadow: null });
       if (lt > 0 && ch !== ' ') {
-        if (i + 1 > this.carvedN) { this.carvedN = i + 1; this.chipBurst(lx + w2 / 2, tyy + cap / 2, L.wood); if (i % 2 === 0) audio.play('k_tick1', { vol: 0.16, dry: true, rate: 0.6 + i * 0.03 }); }
+        if (i + 1 > this.carvedN) { this.carvedN = i + 1; this.chipBurst(lx + w2 / 2, tyy + cap / 2, '#e8c468'); if (i % 2 === 0) audio.play('k_tick1', { vol: 0.16, dry: true, rate: 0.6 + i * 0.03 }); }
         const pop = Math.max(0, 1 - lt * 8);
         carve(ui, ch, lx, tyy - pop * 3, cap, L, Math.min(1, lt * 10));
       }
@@ -222,7 +212,7 @@ export class RunSummaryCard {
     this.chips = this.chips.filter((c) => c.t < (lost ? 0.6 : 1.4));
     // sea-glass gems / gold studs either side of the title once it is cut
     const titleEnd = T0 + 0.1 + letters.length * 0.06, titleDone = t - titleEnd;
-    if (titleDone > 0) for (const gx of [bx + W / 2 - tw / 2 - 20, bx + W / 2 + tw / 2 + 8]) seaGlass(ui, gx, tyy + cap / 2 - 5, lost ? '#7ab8c8' : this.v === 'surfaced' ? '#f2c66d' : '#a6e07a');
+    if (titleDone > 0) for (const gx of [bx + W / 2 - tw / 2 - 18, lx + 10]) ui.img(luxGem(7, ui.hd, !lost), gx - 4, tyy + cap / 2 - 5, { alpha: Math.min(1, titleDone * 4) });
     // the cause / the line under it, carved small
     const la = Math.min(1, Math.max(0, (titleDone - 0.05) * 4));
     carvedLine(ui, s.cause ?? L.line, bx + W / 2, by + 52, la, L);
@@ -272,19 +262,15 @@ export class RunSummaryCard {
     const sa = Math.min(1, Math.max(0, (t - T2) * 4));
     planes.draw(plate(rx0 - lx0 + 8, wh + 8, 'brass'), lx0 - 4, wy - 4, { alpha: sa });
     planes.draw(plate(rx0 - lx0, wh, 'well', { face: '#123a44' }), lx0, wy, { alpha: sa });
-    planes.draw(solid('#c8aa7a'), lx0 + 2, wy + wh - 9, { w: rx0 - lx0 - 4, h: 7, alpha: sa });
-    planes.draw(solid('#e2c898'), lx0 + 2, wy + wh - 9, { w: rx0 - lx0 - 4, h: 1, alpha: sa });
-    planes.draw(solid('#a88a5a'), lx0 + 2, wy + wh - 4, { w: rx0 - lx0 - 4, h: 1, alpha: sa });
-    planes.drawTiled(caustics(), lx0 + 2, wy + 2, rx0 - lx0 - 4, wh - 4, { tile: 150, ox: -t * 0.018, oy: t * 0.012, alpha: 0.08 * sa });
+    // a lacquered display shelf with a gold edge along the window's floor
+    planes.draw(solid(LUX.lacq[3]), lx0 + 2, wy + wh - 9, { w: rx0 - lx0 - 4, h: 7, alpha: sa });
+    planes.draw(solid('#d8b060'), lx0 + 2, wy + wh - 9, { w: rx0 - lx0 - 4, h: 1, alpha: sa });
+    planes.draw(solid(LUX.lacq[1]), lx0 + 2, wy + wh - 4, { w: rx0 - lx0 - 4, h: 1, alpha: sa });
     const loot = this.loot;
     const lbl = loot.length ? `MADE IT HOME - ${loot.length} THING${loot.length > 1 ? 'S' : ''}` : 'MADE IT HOME';
     const pw = ui.measure(lbl, 'small') + 28;
     planes.draw(plate(pw, 18, 'brass'), lx0 + 10, wy - 13, { alpha: sa });
     ui.text(lbl, lx0 + 24, wy - 13 + Math.round((18 - ui.cap('small')) / 2), { font: 'small', color: '#2a1608', shadow: null, alpha: sa });
-    for (let i = 0; i < 6; i++) {
-      const ph = (t * 0.18 + i * 0.173) % 1, bx2 = lx0 + 16 + ((i * 97) % Math.max(1, rx0 - lx0 - 32));
-      ui.img(i % 2 ? GLYPH.bubbleS() : GLYPH.bubble(), Math.round(bx2 + Math.sin(t * 2 + i) * 2), Math.round(wy + wh - 10 - ph * (wh - 14)), { alpha: 0.6 * sa });
-    }
     const floorY = wy + wh - 8;
     if (loot.length) {
       const slot = 56, per = Math.max(1, Math.floor((rx0 - lx0 - 10) / slot));
@@ -319,12 +305,6 @@ export class RunSummaryCard {
       ui.text('Nothing made it home this time.', lx0 + 74, floorY - 32, { font: 'body', color: PAL.cream, alpha: sa });
       ui.text('Mail loot with the manatee: it stays safe even if you sink.', lx0 + 74, floorY - 32 + ui.lh('body'), { font: 'small', color: PAL.dim, alpha: sa });
     }
-    // kelp draped over the board's top corners, swaying (drawn last: it hangs in front)
-    kelp(ui, bx + 8, by - 2, lost ? 70 : 52, t, 0, 1);
-    kelp(ui, bx + 15, by - 1, lost ? 44 : 30, t, 1.7, 1);
-    kelp(ui, bx + W - 12, by - 2, lost ? 56 : 40, t, 3.1, 1);
-    if (lost) kelp(ui, bx + W - 19, by - 1, 30, t, 4.4, 1);
-
     // ------------------------------------------------ CONTINUE
     const T3 = T2 + 0.35;
     const ready = t > T3 + 0.1;
@@ -332,7 +312,6 @@ export class RunSummaryCard {
     const bba = Math.min(1, Math.max(0, (t - T3) * 5));
     let go = false;
     if (bba > 0) {
-      if (ready && Math.sin(t * 4) > 0.6) ui.fill(bxx - 2, byy - 2, bw + 4, bh + 4, PAL.brass2, 0.3);
       go = ui.button('runsum:continue', 'CONTINUE', bxx, byy, bw, bh, { style: 'green', key: 'Enter', disabled: !ready, font: 'title' });
     }
     // impatient? a press during the reveal jumps straight to the finished card (the next press continues)
@@ -482,25 +461,20 @@ function silt(ui: PixelUI, x: number, y: number, r: number, a: number) {
   const R = Math.max(2, Math.round(r));
   for (let dy = -R; dy <= R; dy++) { const wd = Math.round(Math.sqrt(R * R - dy * dy)); ui.fill(Math.round(x - wd), Math.round(y + dy), wd * 2, 1, dy < -R / 3 ? '#d8c8a0' : '#b8a47a', a * (dy < 0 ? 0.6 : 0.8)); }
 }
-/** a hanging rope from the top of the screen down to y */
+/** a slim gold cord from the top of the screen down to y */
 function ropeDown(ui: PixelUI, rx: number, y: number) {
-  for (let yy = -2; yy < y; yy++) {
-    const ph = ((yy % 4) + 4) % 4;
-    ui.fill(rx, yy, 1, 1, '#2a1a0c'); ui.fill(rx + 5, yy, 1, 1, '#2a1a0c');
-    ui.fill(rx + 1, yy, 4, 1, ph === 0 ? '#6a4a24' : ph === 1 ? '#f0d49a' : ph === 2 ? '#d8b878' : '#b08a52');
-  }
+  ui.fill(rx + 1, -2, 2, y + 2, '#1e0e04', 0.85); ui.fill(rx + 1, -2, 1, y + 2, '#d8b060');
+  ui.fill(rx, y - 2, 4, 3, '#1e0e04'); ui.fill(rx + 1, y - 2, 2, 2, '#f0d48a');
 }
 
-/** a carved letter: the cut (a dark recess, its upper-left wall in shadow), the inlay / paint in it, a lit lower lip */
+/** a title letter in gold leaf (ivory-silver for a loss) */
 function carve(ui: PixelUI, ch: string, x: number, y: number, cap: number, L: Look, a: number) {
-  bigText(ui, ch, x + 1, y + 1, { cap, color: ramp(L.wood)[5], outline: ramp(L.wood)[4], shadow: null, alpha: a });
-  bigText(ui, ch, x - 1, y - 1, { cap, color: L.titleCut, outline: L.titleCut, shadow: null, alpha: a });
-  bigText(ui, ch, x, y, { cap, color: L.title, color2: ramp(L.title)[2], outline: L.titleCut, shadow: null, alpha: a });
+  bigText(ui, ch, x, y, { cap, color: L.title, color2: L.titleCut, outline: '#140804', shadow: '#000000', align: 'left', alpha: a });
 }
-/** a carved line of small text: a dark cut with a lit lower lip, centred */
+/** a line of small text under the title, centred */
 function carvedLine(ui: PixelUI, str: string, x: number, y: number, alpha: number, L: Look) {
-  ui.text(str, x + 1, y + 1, { font: 'body', color: ramp(L.wood)[5], shadow: null, align: 'center', alpha });
-  ui.text(str, x, y, { font: 'body', color: L.titleCut, shadow: null, align: 'center', alpha });
+  void L;
+  ui.text(str, x, y, { font: 'body', color: '#e8dcc0', shadow: '#0a0402', align: 'center', alpha });
 }
 /** a rounded piece of sea glass (a pebble of the colour, frosted rim, a glint) */
 function seaGlass(ui: PixelUI, x: number, y: number, col: string, small = false) {
@@ -513,237 +487,15 @@ function seaGlass(ui: PixelUI, x: number, y: number, col: string, small = false)
 }
 function clampEmpty() { const g = clamProp('empty'); return g; }
 
-/**
- * a carved RECESS for one stat: cut into the board (a deep shadow along the top / left walls, a lit lip along the
- * bottom / right), its floor in the board's wood a few steps darker with two grain lines, a pale inlay rule near the
- * top under the label, and small brass pins in the corners
- */
-const recessCache = new Map<string, HTMLCanvasElement>();
+/** a stat's recess: a velvet well in a fine gold rim, in the board's lining */
 function recess(w: number, h: number, v: Variant): HTMLCanvasElement {
-  const key = `${w}|${h}|${v}`;
-  let c = recessCache.get(key);
-  if (c) return c;
-  const L = LOOKS[v], W = ramp(L.wood), F = ramp(ramp(L.wood)[1]), p = new Px(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const d = Math.min(x, y, w - 1 - x, h - 1 - y);
-    if ((x === 0 || x === w - 1) && (y === 0 || y === h - 1)) continue;
-    let col: string;
-    if (d === 0) col = y === h - 1 || x === w - 1 ? W[5] : '#0a0604';
-    else if (d === 1 && (y === 1 || x === 1)) col = '#120a04';
-    else if (d === 2 && (y === 2 || x === 2)) col = F[0];
-    else if (d === 1) col = W[4];
-    else {
-      col = y < h * 0.35 ? F[2] : F[3];
-      const g1 = Math.round(h * 0.55 + Math.sin(x * 0.12) * 2), g2 = Math.round(h * 0.8 + Math.sin(x * 0.08 + 2) * 1.5);
-      if (y === g1 && x % 23 < 16) col = F[1]; else if (y === g2 && x % 19 < 9) col = F[1]; else if (y === g1 + 1 && x % 23 < 6) col = F[4];
-    }
-    p.set(x, y, col);
-  }
-  // an inlay rule under the label
-  const ry = 19;
-  for (let x = 8; x < w - 8; x++) { p.set(x, ry, v === 'lost' ? '#8a8270' : v === 'surfaced' ? '#c8913a' : '#b8a074'); p.set(x, ry + 1, F[0]); }
-  // brass pins in the corners
-  for (const [px, py] of [[4, 4], [w - 5, 4], [4, h - 5], [w - 5, h - 5]]) { p.set(px, py, v === 'lost' ? '#8a6a3a' : '#f2c66d'); p.set(px + 1, py, '#5a3a14'); p.set(px, py + 1, '#5a3a14'); }
-  if (v === 'lost') { barnacle(p, w - 6, h - 6, false); for (let x = 3; x < w - 3; x++) if ((x * 7) % 11 < 5) p.over(x, h - 3, ALGAE[2]); }
-  c = p.done();
-  recessCache.set(key, c);
-  return c;
+  const d = uiDensity();
+  return luxCached(`rsRecess|${w}|${h}|${v}|${d}`, () => luxWell(w, h, d, 'velvet', LINING[v]));
 }
 
-/** a coral crust: a cluster of rounded knobs in a hue-shifted coral ramp, each lit top-left with a dark pore */
-function coral(p: Px, cx: number, cy: number, col: string, n = 6) {
-  const C = ramp(col);
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.39996, r = 2 + (i % 3), ox = Math.round(Math.cos(a) * (2 + i * 1.4)), oy = Math.round(Math.sin(a) * (1.5 + i));
-    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-      const d = dx * dx + dy * dy;
-      if (d > r * r + 1) continue;
-      const c = d > r * r - r ? C[0] : dx + dy < -r * 0.6 ? C[5] : dx + dy < 0 ? C[4] : dx + dy > r * 0.8 ? C[2] : C[3];
-      p.set(cx + ox + dx, cy + oy + dy, c);
-    }
-    p.set(cx + ox, cy + oy, C[1]);
-  }
-}
-/** a five-armed starfish, ramp-shaded with dotted ridges */
-function starfish(p: Px, cx: number, cy: number, col = '#e8803a') {
-  const C = ramp(col);
-  for (let arm = 0; arm < 5; arm++) {
-    const a = -Math.PI / 2 + arm * (Math.PI * 2 / 5) + 0.2;
-    for (let r = 0; r < 9; r++) {
-      const wd = Math.max(0, 2.6 - r * 0.28);
-      for (let k = -Math.ceil(wd); k <= Math.ceil(wd); k++) {
-        const x = cx + Math.cos(a) * r - Math.sin(a) * k, y = cy + Math.sin(a) * r + Math.cos(a) * k;
-        const edge = Math.abs(k) >= wd - 0.3;
-        p.set(x, y, edge ? C[0] : k < 0 ? C[4] : C[3]);
-      }
-      if (r % 2 === 1 && r < 8) p.set(cx + Math.cos(a) * r, cy + Math.sin(a) * r, C[5]);
-    }
-  }
-  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx * dx + dy * dy <= 5) p.set(cx + dx, cy + dy, dx + dy < 0 ? C[4] : C[3]);
-  p.set(cx, cy, C[1]);
-}
-
-/**
- * the NAMEBOARD (W x H): three to four thick planks with deep wavy grain, knots and dark seams, a carved border
- * groove with a rope-twist moulding, and per variant:
- *   lost      waterlogged grey wood, a split plank and the top-right corner broken away in a jagged bite, a rusted
- *             iron strap with rivets over both ends, heavy algae along the bottom and up the left, barnacle clusters,
- *             coral crusts and a starfish, a snagged rope end
- *   surfaced  bright varnished teak, a gold-leaf double inlay border, brass corner caps with screws, a little kelp
- *   mail      a sea-green painted border with an airmail stripe, two postmark stamps on the top corners, brass caps
- */
-const boardCache = new Map<string, HTMLCanvasElement>();
+const LINING: Record<Variant, VelvetTone> = { lost: 'navy', surfaced: 'teal', mail: 'green', quit: 'leather' };
+/** the summary's board: polished lacquer, a gold double rule, cast gold corners, a velvet lining per outcome */
 function nameboard(w: number, h: number, v: Variant): HTMLCanvasElement {
-  const key = `${w}|${h}|${v}`;
-  let cv = boardCache.get(key);
-  if (cv) return cv;
-  const L = LOOKS[v], p = new Px(w, h), W = ramp(L.wood);
-  const PW = [ramp(ramp(L.wood)[4]), W, ramp(ramp(L.wood)[2])].map((r, k) => (k === 1 ? r : r.map((c, j) => (j === 0 ? W[0] : c))));
-  const lost = v === 'lost';
-  const n = 4, ph = (h - 6) / n;
-  // the broken corner (lost): a jagged bite out of the top right
-  const bite = (x: number, y: number) => lost && x > w - 70 && y < 46 && (x - (w - 70)) * 0.62 + (46 - y) * 0.9 + Math.round(Math.sin(x * 0.9) * 3 + Math.sin(y * 1.3) * 2) > 52;
-  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && !((x < 3 || x > w - 4) && (y < 3 || y > h - 4) && Math.min(x, w - 1 - x) + Math.min(y, h - 1 - y) < 3) && !bite(x, y);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (!inside(x, y)) continue;
-    if (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) { p.set(x, y, '#140a04'); continue; }
-    if (!inside(x - 2, y) || !inside(x, y - 2)) { p.set(x, y, W[5]); continue; }
-    if (!inside(x + 2, y) || !inside(x, y + 2)) { p.set(x, y, W[1]); continue; }
-    const i = Math.min(n - 1, Math.floor((y - 3) / ph)), sy = y - 3 - Math.round(i * ph), plH = Math.round((i + 1) * ph) - Math.round(i * ph);
-    if (i > 0 && sy === 0) { p.set(x, y, '#1a0e06'); continue; }
-    if (i > 0 && sy === 1) { p.set(x, y, W[1]); continue; }
-    // each plank its own board: alternate planks a step lighter / darker (a different log)
-    const P = i % 2 ? W : PW[i % 3];
-    let c = sy === 2 ? P[5] : sy === 3 ? P[4] : sy >= plH - 2 ? P[2] : P[3];
-    // deep wavy grain: six lines per plank, broken into long runs, a lit line riding some of them
-    for (let g = 0; g < 6; g++) {
-      const gy = Math.round(plH * (0.16 + g * 0.14) + Math.sin(x * (0.03 + g * 0.009) + i * 2.3 + g * 1.7) * 2.6 + Math.sin(x * 0.011 + g) * 1.5);
-      const run = (x + i * 31 + g * 17) % (41 + g * 7);
-      if (sy === gy && run < 30) c = g % 3 === 1 ? P[1] : P[2];
-      else if (sy === gy + 1 && run < 11 && g % 2 === 0) c = P[4];
-    }
-    // the sea's stain (lost): the lower part of the board soaked darker below a wavy tide line
-    if (lost) {
-      const tide = Math.round(h * 0.62 + Math.sin(x * 0.04) * 6 + Math.sin(x * 0.13) * 2);
-      if (y > tide) c = c === P[5] || c === P[4] ? P[3] : c === P[3] ? P[2] : P[1];
-      else if (y === tide) c = P[1];
-      else if (y === tide - 1 && x % 5 < 3) c = P[4];
-    }
-    p.set(x, y, c);
-  }
-  // knots: an eye with rings the grain bends round
-  for (let i = 0; i < n; i++) {
-    const kx = Math.round(40 + hash(i + 3, w) * (w - 80)), ky = Math.round(3 + i * ph + ph * 0.5);
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -6; dx <= 6; dx++) {
-      const d = Math.hypot(dx / 2, dy);
-      if (d > 3.2) continue;
-      p.over(kx + dx, ky + dy, d < 0.9 ? '#1a0e06' : d < 1.7 ? W[0] : d < 2.4 ? W[1] : W[2]);
-    }
-    p.over(kx - 1, ky - 1, W[4]);
-  }
-  // a split running along one plank (lost): a dark gap with a lit lower lip and two short branches
-  if (lost) {
-    const sy0 = Math.round(3 + ph * 1.5);
-    for (let x = Math.round(w * 0.3); x < Math.round(w * 0.68); x++) {
-      const yy = sy0 + Math.round(Math.sin(x * 0.05) * 3 + Math.sin(x * 0.19) * 0.8), thick = x > w * 0.36 && x < w * 0.6 ? 2 : 1;
-      for (let k = 0; k < thick; k++) p.over(x, yy + k, '#0e0804');
-      p.over(x, yy + thick, W[5]); p.over(x, yy - 1, W[1]);
-    }
-    for (const [x0, dir] of [[Math.round(w * 0.42), -1], [Math.round(w * 0.55), 1]] as [number, number][]) for (let k = 0; k < 9; k++) p.over(x0 + k, sy0 + Math.round(Math.sin(x0 * 0.05) * 3) + dir * Math.round(k * 0.6), '#140a04');
-    // shipworm holes: little bored pits in loose clusters (dark, a lit lower rim)
-    for (let n2 = 0; n2 < 14; n2++) {
-      const cx = Math.round(50 + hash(n2, 7) * (w - 100)), cy = Math.round(20 + hash(7, n2) * (h - 50));
-      for (let m = 0; m < 4; m++) { const hx2 = cx + ((m * 5) % 9) - 4, hy2 = cy + ((m * 3) % 5) - 2; p.over(hx2, hy2, '#120a04'); p.over(hx2 + 1, hy2, W[1]); p.over(hx2, hy2 + 1, W[4]); }
-    }
-  } else {
-    // nails at every plank end, a little rust run under each
-    for (let i = 0; i < n; i++) { const ny = Math.round(3 + i * ph + ph / 2); nail(p, 22, ny, 2); nail(p, w - 24, ny, 2); }
-  }
-  // the carved border groove with a rope-twist moulding inside it
-  const e = 11;
-  for (let x = e; x < w - e; x++) for (const yy of [e, h - e - 4]) {
-    if (!inside(x, yy)) continue;
-    const tw = (x + yy) % 4;
-    p.over(x, yy, '#140a04'); p.over(x, yy + 1, tw < 2 ? W[4] : W[2]); p.over(x, yy + 2, tw < 2 ? W[2] : W[4]); p.over(x, yy + 3, W[5]);
-  }
-  for (let y = e; y < h - e - 1; y++) for (const xx of [e, w - e - 4]) {
-    if (!inside(xx, y)) continue;
-    const tw = (y + xx) % 4;
-    p.over(xx, y, '#140a04'); p.over(xx + 1, y, tw < 2 ? W[4] : W[2]); p.over(xx + 2, y, tw < 2 ? W[2] : W[4]); p.over(xx + 3, y, W[5]);
-  }
-  if (v === 'surfaced') {
-    // gold-leaf inlay: a double line just inside the moulding, with diamond lozenges at the midpoints
-    const G = ramp('#e8b048');
-    for (const o of [e + 7, e + 10]) {
-      for (let x = o; x < w - o; x++) { p.over(x, o, G[o === e + 7 ? 4 : 3]); p.over(x, h - o - 1, G[2]); }
-      for (let y = o; y < h - o; y++) { p.over(o, y, G[4]); p.over(w - o - 1, y, G[2]); }
-    }
-    for (const [lx, ly] of [[w / 2, e + 8.5], [w / 2, h - e - 9.5]]) for (let dy = -4; dy <= 4; dy++) for (let dx = -6; dx <= 6; dx++) if (Math.abs(dx) / 6 + Math.abs(dy) / 4 <= 1) p.set(lx + dx, ly + dy, Math.abs(dx) / 6 + Math.abs(dy) / 4 > 0.75 ? G[1] : dy < 0 ? G[5] : G[3]);
-  }
-  if (v === 'mail' || v === 'quit') {
-    // the airmail border: red / cream / blue diagonal stripes along the moulding (mail) or a plain cream rule (quit)
-    for (let x = e + 5; x < w - e - 5; x++) for (const yy of [e + 5, h - e - 9]) for (let k = 0; k < 3; k++) {
-      const st = Math.floor((x + k) / 4) % 3;
-      p.over(x, yy + k, v === 'quit' ? '#d8c8a0' : st === 0 ? '#c8443a' : st === 1 ? '#f3e7c9' : '#3d6fb6');
-    }
-  }
-  // brass corner caps (not lost) / rusted iron straps over both ends (lost)
-  if (!lost) {
-    const B = ramp(PAL.brass);
-    for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-      const ox = sx ? w - 1 : 0, oy = sy ? h - 1 : 0, dx = sx ? -1 : 1, dy = sy ? -1 : 1;
-      for (let i = 0; i < 18; i++) for (let j = 0; j < 18 - i; j++) {
-        const x = ox + dx * i, y = oy + dy * j;
-        if (!inside(x, y)) continue;
-        const edge = i + j === 17 || i === 0 || j === 0;
-        p.set(x, y, edge ? '#2a1606' : i + j < 6 ? B[5] : (dx > 0) === (dy > 0) ? B[4] : B[3]);
-      }
-      p.screw(ox + dx * 5, oy + dy * 5, B, sx + sy);
-    }
-  } else {
-    const I = ramp('#6a4a3a');
-    for (const sx of [26, w - 40]) {
-      for (let y = 0; y < h; y++) for (let k = 0; k < 12; k++) {
-        const x = sx + k;
-        if (!inside(x, y)) continue;
-        const rust = hash(Math.floor(y / 3), x) > 0.72;
-        p.set(x, y, k === 0 || k === 11 ? '#140a04' : k === 1 ? I[4] : k === 10 ? I[1] : rust ? '#9a4a1a' : y % 23 === 0 ? I[2] : I[3]);
-      }
-      for (let y = 10; y < h - 10; y += 26) { p.rivet(sx + 4, y, I); p.rivet(sx + 8, y + 13, I); for (let k = 2; k < 6; k++) p.over(sx + 5 + (k % 2), y + k, '#8a3a12'); }
-    }
-  }
-  // the sea's growth
-  if (lost) {
-    algaeEdge(p, 4, w - 5, h - 4, 0);
-    algaeEdge(p, 4, w - 5, h - 9, 0);
-    for (let y = 30; y < h - 10; y++) for (let k = 0; k < 3 + Math.round(Math.sin(y * 0.2) * 2 + 2); k++) p.over(3 + k, y, k === 0 ? ALGAE[1] : (y + k) % 4 === 0 ? ALGAE[4] : ALGAE[2]);
-    for (const [cx, cy] of [[w - 22, h - 20], [18, h - 16], [w - 80, 52], [60, 14]] as [number, number][]) { barnacle(p, cx, cy); barnacle(p, cx + 7, cy - 4); barnacle(p, cx - 6, cy + 3, false); barnacle(p, cx + 2, cy + 6, false); barnacle(p, cx - 9, cy - 3, false); }
-    coral(p, 30, h - 22, '#e8705a', 8); coral(p, w - 62, h - 14, '#f0a040', 7); coral(p, w - 76, 50, '#d85a8a', 6);
-    starfish(p, w - 38, h - 34);
-    shell(p, 44, h - 12);
-    // a snagged rope end trailing across the bottom-left corner
-    ropeH(p, 8, 70, h - 30, 4); ropeV(p, 70, h - 30, h - 6, 4);
-    nail(p, 72, h - 31, 3);
-  } else {
-    algaeEdge(p, 6, w - 7, h - 4, 0);
-    barnacle(p, w - 24, h - 9, false); barnacle(p, w - 30, h - 6, false); barnacle(p, 22, h - 8, false);
-    shell(p, w - 34, 12); if (v !== 'surfaced') shell(p, 36, h - 12);
-  }
-  if (v === 'mail') {
-    // two postmark stamps on the top corners: a perforated stamp with a little whale, a wavy cancel over it
-    for (const [sx, sy] of [[24, 22], [w - 54, 22]] as [number, number][]) {
-      for (let y = 0; y < 22; y++) for (let x = 0; x < 26; x++) {
-        const perf = (x === 0 || x === 25 || y === 0 || y === 21) && (x + y) % 2 === 0;
-        if (perf) continue;
-        p.set(sx + x, sy + y, x < 2 || x > 23 || y < 2 || y > 19 ? '#f6eedc' : y < 11 ? '#8ac8e8' : '#3d8fd6');
-      }
-      for (let x = 7; x < 19; x++) for (let y = 9; y < 14; y++) if (((x - 13) / 6) ** 2 + ((y - 11.5) / 2.5) ** 2 <= 1) p.set(sx + x, sy + y, y < 11 ? '#5a6a8a' : '#3a4a6a');
-      p.set(sx + 19, sy + 10, '#3a4a6a'); p.set(sx + 20, sy + 9, '#3a4a6a'); p.set(sx + 10, sy + 10, '#ffffff');
-      for (let x = -4; x < 30; x++) for (const o of [6, 12]) p.set(sx + x, sy + o + Math.round(Math.sin(x * 0.6) * 1.5), '#2a1a1a');
-    }
-  }
-  cv = p.done();
-  boardCache.set(key, cv);
-  if (boardCache.size > 12) boardCache.clear();
-  return cv;
+  const d = uiDensity();
+  return luxCached(`rsBoard|${w}|${h}|${v}|${d}`, () => luxFrame(w, h, d, { inset: 'velvet', tone: LINING[v], pad: [10, 10, 10, 10] }));
 }

@@ -45,7 +45,7 @@ import { hudModel, itemModel } from '../backpack/models';
 import { audio } from '../audio/audio';
 import { drawText } from './pixel/font';
 import { skin } from './pixel/skins';
-import { PAL, plate, bigText, bigMeasure, bar, tube, solid, caustics, GLYPH, gem, kelp, type BigOpts } from './obj/plates';
+import { PAL, plate, bigText, bigMeasure, bar, tube, solid, GLYPH, gem, type BigOpts } from './obj/plates';
 
 export type PoiType = 'treasure' | 'shop' | 'post' | 'challenge' | 'secret' | 'boss' | 'arena' | 'start';
 
@@ -503,7 +503,6 @@ export class Hud {
     ui.k = Math.max(0.75, pui.h / 360);
     if (ui.k !== this.lastK) { this.lastK = ui.k; }
     this.stage.ui.scale.setScalar(ui.k);
-    pui.toys.level = s.fight || s.boss ? 0.3 : 1;
     // the pixel treatment (painted pages + banded ramp light) on every HUD object, new children included
     if ((this.pixT -= dt) <= 0) { this.pixT = 0.5; pixelize(this.stage.ui); }
     this.animate(dt, s);
@@ -602,11 +601,8 @@ export class Hud {
     } else { this.bossName = ''; this.bossIn = 0; }
   }
 
-  /** light caustics sliding slowly over a plate (a tiled overlay moved by UV offset: no repaint) */
-  private shimmer(ui: DUi, x: number, y: number, w: number, h: number, seed: number, alpha = 1) {
-    const i = 3;
-    this.planes.drawTiled(caustics(), ui.p(x) + i, ui.p(y) + i, ui.p(w) - 2 * i, ui.p(h) - 2 * i, { tile: 56, ox: this.t * 0.021 + seed, oy: this.t * 0.013 + seed * 0.7, alpha: 0.22 * alpha });
-  }
+  /** (v8e: the lacquer plates carry their own sheen; no caustic shimmer over them) */
+  private shimmer(_ui: DUi, _x: number, _y: number, _w: number, _h: number, _seed: number, _alpha = 1) { /* none */ }
 
   private deathT = 0;
   /** the porthole's glass cracking (k 0..1: the cracks running out from the hit point) */
@@ -659,8 +655,6 @@ export class Hud {
     const right = (nF ? ax + aw : x0 + barW) + 8;
     const px0 = pc.x, pw = right - px0;
     this.planes.draw(plate(ui.p(pw), ui.p(ph), 'lacquer', { plank: 15 }), ui.p(px0), ui.p(y0), { shadow: 2 });
-    // v8c: UI toys on the board (a hermit crab up its side, barnacles, bubbles; a snail when it is calm)
-    ui.ui.perch('hud:vitals', ui.p(px0 + PR), ui.p(y0), ui.p(pw - PR), ui.p(ph), s.fight ? ['crab', 'bubbles'] : ['crab', 'snail', 'bubbles']);
     this.shimmer(ui, px0, y0, pw, ph, 0);
     // --- the HP number: a little brass "HP" tag, the big rolling numeral, "/ max"
     const shown = Math.round(this.hpShown), maxShown = Math.round(maxU * HP_PER);
@@ -742,15 +736,6 @@ export class Hud {
       ui.fill(x - (big2 ? 1 : 0), y, big2 ? 3 : 1, 1, '#ffd8ec', a); ui.fill(x, y - (big2 ? 1 : 0), 1, big2 ? 3 : 1, '#ffd8ec', a);
       ui.fill(x, y, 1, 1, '#ffffff', a);
     }
-    // bubbles drift up out of the porthole's top, wobbling, popping at the screen's edge
-    for (let i = 0; i < 4; i++) {
-      const ph2 = (this.t * 0.22 + i * 0.29) % 1;
-      const bx = pc.x - 6 + i * 4 + Math.sin(this.t * 2.3 + i * 1.7) * 1.5, by = pc.y - PR - 2 - ph2 * (pc.y - PR + 6);
-      const g = ph2 < 0.5 || i % 2 ? GLYPH.bubble() : GLYPH.bubbleS(), gs = Math.max(1, Math.round(ui.k));
-      ui.ui.img(g, ui.p(bx), ui.p(by), { w: g.width * gs, h: g.height * gs, alpha: Math.min(1, (1 - ph2) * 1.6) * 0.9 });
-    }
-    // kelp hanging off the board's right end, swaying
-    kelp(ui.ui, ui.p(right - 6), ui.p(y0 + ph - 2), Math.round(ui.p(10)), this.t, 0.7, 1);
     return { right, bottom: Math.max(y0 + ph + (nF ? 19 : 0), pc.y + PR + 4) };
   }
 
@@ -861,7 +846,6 @@ export class Hud {
     const NW = Math.max(150, Math.min(13 + content + (d ? PR + 9 : 8), 290, x1 - leftLimit - 24));
     const x0 = x1 - NW, y0 = gc.y - 23, h = 48;
     this.planes.draw(plate(ui.p(NW), ui.p(h), 'lacquer', { rope: [4], plank: 22 }), ui.p(x0), ui.p(y0), { shadow: 2 });
-    ui.ui.perch('hud:nav', ui.p(x0), ui.p(y0), ui.p(NW), ui.p(h), ['fish']);
     this.shimmer(ui, x0, y0, NW, h, 3.1);
     const cr = d ? gc.x - PR - 9 : x1 - 8;
     const cl = x0 + 13;
@@ -983,7 +967,7 @@ export class Hud {
       if (cd > 0) ui.big(String(Math.ceil(sl.cd)), x, y - 6, 12, { color: '#ffffff', color2: '#cfe8f0', align: 'center' });
       else if (noMana) ui.big('MANA', x, y - 2.5, 5, { color: PAL.sea2, align: 'center' });
       // the ready burst: kit bubbles rise off the rim the moment it comes back
-      if (this.cdPrev[i] > 0 && cd <= 0) for (let b = 0; b < 5; b++) ui.ui.bubble(ui.p(x - 8 + b * 4), ui.p(y - MD / 2), { r: 1 + (b % 2), vy: -18 - b * 3 });
+      if (this.cdPrev[i] > 0 && cd <= 0) for (let b = 0; b < 3; b++) ui.ui.bubble(ui.p(x - 4 + b * 4), ui.p(y - MD / 2), { r: 1, vy: -10 - b * 3 });
       this.cdPrev[i] = cd;
     });
   }
@@ -1062,8 +1046,8 @@ export class Hud {
     for (const c of this.toasts) {
       const outK = clamp01((c.t - c.life + 0.45) / 0.45);
       if (c.area) {
-        // a weathered plank swings down on two ropes across the upper screen, the name stamped into it letter by
-        // letter, kelp hanging off it, the sub line on a dark strip under it
+        // a lacquered board eases down across the upper screen, the name stamped into it letter by letter, the sub
+        // line on a velvet strip under it
         // (below the top row of instruments and the resource strip)
         const cy = Math.max(ui.h * 0.3, 122), cap = 20;
         const tw = ui.bigW(c.title, cap);
@@ -1072,10 +1056,6 @@ export class Hud {
         const px = ui.w / 2 - pw / 2 + sw, py = cy - 11 - (1 - drop) * 40 - outK * 8;
         const pa = clamp01(c.t * 5) * (1 - outK);
         // (planes drawn BEHIND the HUD's plates and cards, so the plank never covers an instrument)
-        for (const rx of [px + 22, px + pw - 27]) for (let yy = 0; yy < py + 3; yy += 1) {
-          const ph3 = Math.floor(yy * ui.k) % 4;
-          ui.fill(rx, yy, 0.5, 1, '#2a1a0c', pa); ui.fill(rx + 0.5, yy, 2, 1, ph3 === 0 ? '#6a4a24' : ph3 === 1 ? '#f0d49a' : ph3 === 2 ? '#d8b878' : '#b08a52', pa);
-        }
         this.planes.draw(plate(ui.p(pw), ui.p(phh), 'board', { rope: [ui.p(18), ui.p(pw) - ui.p(31)], plank: Math.round(ui.p(phh) / 2) }), ui.p(px), ui.p(py), { alpha: pa, back: true });
         this.planes.draw(solid('#000000'), ui.p(px + 3), ui.p(py + phh), { w: ui.p(pw - 6), h: ui.p(3), alpha: pa * 0.3, back: true });
         const chars = [...c.title];
@@ -1087,8 +1067,6 @@ export class Hud {
           if (k > 0 && ch !== ' ') ui.big(ch, lx, py + (phh - cap) / 2 - 1 - (1 - easeOutBack(k)) * 14, cap, { color: c.color, color2: PAL.brass2, alpha: k * (1 - outK) });
           lx += ch === ' ' ? w * 0.7 : w;
         });
-        // kelp hanging off the plank's ends, swaying
-        if (pa > 0.05) { kelp(ui.ui, ui.p(px + 8), ui.p(py + phh - 3), ui.p(16), this.t, 0.3, pa); kelp(ui.ui, ui.p(px + pw - 10), ui.p(py + phh - 3), ui.p(11), this.t, 2.1, pa); }
         const sa = clamp01((c.t - 0.7) * 3) * (1 - outK);
         if (c.sub && sa > 0) {
           const sw2 = ui.bigW(c.sub, 6.5) + 20, sy = py + phh + 4;
@@ -1111,7 +1089,7 @@ export class Hud {
           const rw = tw + 70, rh = 38;
           this.planes.draw(plate(ui.p(rw), ui.p(rh), 'nameplate'), ui.p(ui.w / 2 - rw / 2 + shake), ui.p(y - rh / 2), { alpha: a * st, shadow: 3 });
         } else {
-          // a driftwood plank lashed with rope at both ends
+          // a lacquered board with a gold rule
           const rw = tw + 70, rh = 36;
           this.planes.draw(plate(ui.p(rw), ui.p(rh), 'board', { rope: [9, ui.p(rw) - 15], plank: 17 }), ui.p(ui.w / 2 - rw / 2 + shake), ui.p(y - rh / 2), { alpha: a * st, shadow: 3 });
           this.shimmer(ui, ui.w / 2 - rw / 2 + shake, y - rh / 2, rw, rh, 2.2, a * st);

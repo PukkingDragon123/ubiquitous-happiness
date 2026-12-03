@@ -27,17 +27,14 @@ export class AchievementsPanel {
     const inp = ui.input;
     y += wobble(this.t);
     ui.block(x, y - 10, ACH_W, ACH_H + 10);
-    ui.fill(x + 4, y + 5, ACH_W, ACH_H, '#000000', 0.4);
     ui.seat(x, y, ACH_W, ACH_H);
     ui.img(panelArt('trophy', ACH_W, ACH_H), x, y);
-    ui.ink('home:trophy', x, y, ACH_W, ACH_H);
     brassPlate(ui, 'TROPHY CASE', x + ACH_W / 2, y - 9, { font: 'title' });
     let close = ui.closeButton('ach:x', x + ACH_W - 16, y - 6, { size: 20, key: null });
     const [il, it] = PANEL_IN.trophy;
     const done = META.achievements.unlocked.length;
     // the tally along the top rail
-    // (v7: clear of the kelp that hangs over the frame's top-left corner)
-    ui.text(`${done}/${ACHIEVEMENTS.length} EARNED`, x + il + 18, y + 8, { font: 'small', color: '#3a2008', shadow: '#f8dc90' });
+    ui.text(`${done}/${ACHIEVEMENTS.length} EARNED`, x + il + 18, y + 8, { font: 'small', color: '#e8c468', shadow: '#0a0402' });
     ui.bar(x + il + 22 + ui.measure(`${done}/${ACHIEVEMENTS.length} EARNED`, 'small'), y + 9, 56, 5, Math.min(1, done / ACHIEVEMENTS.length), '#f0c040');
     if (inp?.keyHit('ArrowRight')) this.sel = (this.sel + 1) % ACHIEVEMENTS.length;
     if (inp?.keyHit('ArrowLeft')) this.sel = (this.sel + ACHIEVEMENTS.length - 1) % ACHIEVEMENTS.length;

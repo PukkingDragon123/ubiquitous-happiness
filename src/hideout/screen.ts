@@ -42,7 +42,6 @@ import { FLOAT, drawFloat } from './tag';
 import { Dialogue } from '../story/dialogue';
 import { CodexBook, codexCount } from '../ui/codex';
 import { brassPlate } from './itemCard';
-import { bubbles } from './seaFx';
 import { IN, outlineOf, setGhostHot, setGhostState, pulseGhosts } from './pieces';
 import { PIECE, PIECES, isBuilt, canAfford, costLines, costOf, buildPiece, nextGoal, ensureHome } from './rebuild';
 import { BuildScene } from './buildscene';
@@ -830,7 +829,6 @@ export class HideoutScreen implements Screen {
     ui.text(txt, cx + 1, cy - Math.round(ui.cap('small') / 2), { font: 'small', color: '#fff4e0', shadow: '#5c1418', align: 'center' });
     // a little tail pointing down at the box
     ui.fill(cx - 1, cy + r + 1, 3, 1, FLOAT.ink); ui.fill(cx, cy + r + 2, 1, 1, FLOAT.ink);
-    bubbles(ui, cx - 4, cy - r, 8, this.t, 21, 2, 14);
     ui.tagRects.push([cx - r - 3, cy - r - 3, 2 * r + 7, 2 * r + 8]);
   }
 
@@ -863,10 +861,13 @@ export class HideoutScreen implements Screen {
     const t = ui.anim('plate:' + id), dx = t < 0.25 ? Math.round((1 - Math.min(1, t / 0.25)) * -10) : 0;
     const r = drawFloat(ui, lines, 220, x + dx, y, Math.min(1, t / 0.15), -1);
     ui.mark(id, r.x, r.y, r.w, r.h);
-    // v8c: a fish peeks out from behind the plate (it darts off when the cursor comes near), bubbles to pop
-    if (id === 'objective' && r.h >= 30) ui.perch('home:' + id, r.x, r.y, r.w, r.h, ['fish', 'bubbles']);
     const hov = !!act && ui.hover(r.x, r.y, r.w, r.h);
-    if (glow) { ui.rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, glow); ui.fill(r.x - 1, r.y - 1, r.w + 2, r.h + 2, glow, 0.05 + 0.05 * Math.sin(this.t * 4)); }
+    if (glow) {
+      // a calm pulse of the glow colour along the card's gold rule (no hard outline)
+      const ga = 0.35 + 0.25 * Math.sin(this.t * 3);
+      ui.fill(r.x + 2, r.y - 1, r.w - 4, 1, glow, ga); ui.fill(r.x + 2, r.y + r.h, r.w - 4, 1, glow, ga);
+      ui.fill(r.x - 1, r.y + 2, 1, r.h - 4, glow, ga); ui.fill(r.x + r.w, r.y + 2, 1, r.h - 4, glow, ga);
+    }
     if (hov) { ui.block(r.x, r.y, r.w, r.h); ui.cursor = 'point'; ui.rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, FLOAT.brassL); if (ui.pressed) { audio.play('k_select1', { vol: 0.3, dry: true }); act!(); } }
     else if (ui.hover(r.x, r.y, r.w, r.h)) ui.block(r.x, r.y, r.w, r.h);
     return r.h;

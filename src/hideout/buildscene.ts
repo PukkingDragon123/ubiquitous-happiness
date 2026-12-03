@@ -18,7 +18,7 @@ import type { PixelUI } from '../ui/pixel/ui';
 import { photo } from '../ui/obj/studio';
 import { K } from './itemCard';
 import { wellArt } from './panelArt';
-import { rope, bubbles, wobble, SeaFx } from './seaFx';
+import { rope, wobble, SeaFx } from './seaFx';
 import { audio } from '../audio/audio';
 import { clamp01, easeOutBack } from '../core/math';
 
@@ -197,7 +197,6 @@ export class BuildScene {
     ui.text('UNLOCKS', tx, yy, { font: 'small', color: K.cream2, outline: K.ink2 }); yy += ui.lh('small');
     yy += ui.textBox(c.unlock, tx, yy, tw, { font: 'body', color: K.cream, outline: K.ink2 }) + 3;
     if (c.next) ui.text(`next up: ${c.next}`, tx, yy, { font: 'small', color: K.dim, outline: K.ink2 });
-    bubbles(ui, x + 30, y - 1, w - 60, c.t, 21, 4, 24);
     if (c.t > 0.3 && c.t - dt <= 0.3) { audio.play('bubbles_a', { vol: 0.3 }); audio.play('k_confirm2', { vol: 0.3, dry: true }); }
     this.fx.draw(ui, dt);
   }
