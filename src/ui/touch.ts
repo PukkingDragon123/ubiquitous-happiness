@@ -15,7 +15,7 @@
 // Drawn on its own PixelUI over everything (the 640 x 360 UI grid; sizes are picked in CSS px so a thumb always fits).
 //
 //   const t = new TouchLayer(input); each frame: t.update(dt, spec, w, h, pixelRatio); overlays.push(t.layer) when t.visible
-import { luxCached, luxCanvas, goldLeaf, mix, LUX } from './pixel/lux';
+import { luxCached, luxCanvas, luxPixel, goldLeaf, mix, LUX } from './pixel/lux';
 import { uiDensity } from './pixel/hd';
 import { PixelUI } from './pixel/ui';
 import { Px, hx, R, lerpC, type C } from './pixel/decor';
@@ -87,7 +87,7 @@ function keyArt(r: number, down: boolean, tint: string | undefined): HTMLCanvasE
     sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, `rgba(0,0,0,${down ? 0.55 : 0.4})`);
     c.beginPath(); c.arc(m, m, fr - 0.4, 0, Math.PI * 2); c.fillStyle = sh; c.fill();
     c.beginPath(); c.arc(m, m, fr * 0.74, Math.PI * 1.08, Math.PI * 1.45); c.strokeStyle = `rgba(255,250,235,${down ? 0.1 : 0.2})`; c.lineWidth = Math.max(0.8, fr * 0.1); c.lineCap = 'round'; c.stroke();
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -107,7 +107,7 @@ function ringArt(r: number): HTMLCanvasElement {
       c.beginPath(); c.moveTo(r - 6, -ch); c.lineTo(r - 6 + ch, 0); c.lineTo(r - 6, ch); c.lineTo(r - 6 + ch * 0.45, 0); c.closePath(); c.fill();
       c.restore();
     }
-    return cv;
+    return luxPixel(cv);
   });
 }
 

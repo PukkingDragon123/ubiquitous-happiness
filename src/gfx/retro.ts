@@ -27,12 +27,12 @@ export const RETRO = {
   uRes: { value: new THREE.Vector2(640, 360) },
   uSnap: { value: 1.0 },
   uAffine: { value: 0.0 },
-  /** v8e cel shading 0..1: every direct light's N.L falls into 3 flat tone bands (lit / half / soft shadow) and the
-   *  hemisphere fill into 3 steps, so surfaces read as flat painted tones (URL ?cel=0 turns it off) */
+  /** v8f cartoon cel shading 0..1: every direct light's N.L falls into 2 flat bands (lit / shadow) with a crisp
+   *  terminator, and the hemisphere fill into 2 steps, so surfaces read as clean painted tones; the shadow side is
+   *  lit only by the coloured (blue / violet) ambient (URL ?cel=0 turns it off) */
   uCel: { value: rq.get('cel') === '0' ? 0 : 1 },
-  /** the three direct-light tones: shadow (= cast-shadow level; the coloured ambient keeps it soft, never black),
-   *  half, lit */
-  uCelTones: { value: new THREE.Vector3(0.0, 0.48, 0.95) },
+  /** the direct-light tones: shadow, (unused), lit */
+  uCelTones: { value: new THREE.Vector3(0.0, 0.0, 1.0) },
 };
 
 export interface RetroOpts {
@@ -72,16 +72,14 @@ const FRAG_DECL = /* glsl */ `
 uniform float uRetroAffine; uniform float uRetroMatAffine; uniform float uRetroMinRough; uniform float uRetroMaxMetal; uniform float uRetroMaxCoat;
 uniform float uRetroCel; uniform vec3 uRetroCelTones;
 varying vec3 vRetroAff;
-// cel bands for a direct light's N.L: soft shadow / half tone / lit, with a hairline-soft step (no gradients)
+// 2-band cartoon cel for a direct light's N.L: shadow / lit with a crisp terminator (no gradients)
 float retroCel(float x) {
-  float b = mix(uRetroCelTones.x, uRetroCelTones.y, smoothstep(0.06, 0.1, x));
-  b = mix(b, uRetroCelTones.z, smoothstep(0.40, 0.44, x));
+  float b = mix(uRetroCelTones.x, uRetroCelTones.z, smoothstep(0.12, 0.15, x));
   return mix(x, b, uRetroCel);
 }
-// the hemisphere fill in three steps (underside / side / top) instead of a smooth gradient
+// the hemisphere fill in two steps (the coloured ground bounce underneath, the sky above)
 float retroCelHemi(float w) {
-  float b = mix(0.2, 0.55, smoothstep(0.3, 0.34, w));
-  b = mix(b, 0.9, smoothstep(0.68, 0.72, w));
+  float b = mix(0.18, 0.86, smoothstep(0.4, 0.43, w));
   return mix(w, b, uRetroCel);
 }
 `;

@@ -32,7 +32,7 @@ import { easeOutBack } from '../core/math';
 import { K, modelWindow, itemHead, itemBody, buildLines, setRow, footprint } from '../hideout/itemCard';
 import { statRows, pocketMeter } from '../ui/obj/statRows';
 import { SeaFx } from '../hideout/seaFx';
-import { luxCached, luxCanvas, luxFrame } from '../ui/pixel/lux';
+import { luxCached, luxCanvas, luxPixel, luxFrame } from '../ui/pixel/lux';
 import { uiDensity, uiSize } from '../ui/pixel/hd';
 
 export interface BackpackEnter { run: Run; onClose?: () => void }
@@ -84,7 +84,7 @@ function packArt(nw: number, nh: number, c: number): HTMLCanvasElement {
     for (let j = 1; j < nh; j++) { x.beginPath(); x.moveTo(gx0 + 1, gy0 + j * c); x.lineTo(gx0 + gw - 1, gy0 + j * c); x.stroke(); }
     x.fillStyle = 'rgba(240,208,138,0.7)';
     for (let i = 1; i < nw; i++) for (let j = 1; j < nh; j++) { x.beginPath(); x.arc(gx0 + i * c, gy0 + j * c, 0.7, 0, Math.PI * 2); x.fill(); }
-    return cv;
+    return luxPixel(cv);
   });
 }
 

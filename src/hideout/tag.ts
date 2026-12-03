@@ -50,9 +50,9 @@ export function drawTag(ui: PixelUI, lines: TagLine[], style: TagStyle, maxW: nu
 // A compact, quiet card: a dark-water plate (ink rim, a lit top lip, a darker foot, two flat tones and nothing else),
 // a brass hairline under the name, light text in two sizes, material chips as icon + have/need, and a little pointer
 // under it at the thing it names. Small enough to sit beside furniture without covering the room.
-const F = { ink: '#071116', rim: '#102a30', body: '#14343a', body2: '#112d33', lip: '#2c5a5c', foot: '#0b1f24', brass: '#c8913a', brassL: '#f2c66d', name: '#f6ecd2', sub: '#a9cfc4', good: '#9be07a', bad: '#ff9a84' };
+const F = { ink: '#140806', lac: '#3a1a10', brass: '#c8913a', brassL: '#f3d98e', name: '#f6ecd2', sub: '#a9cfc4', good: '#9be07a', bad: '#ff9a84' };
 export const FLOAT = F;
-const PADX = 6, PADY = 4, CHIP = 11;
+const PADX = 7, PADY = 6, CHIP = 11;
 interface FRow { line: TagLine; font: FontName; h: number; w: number; text: string[] }
 function floatRows(ui: PixelUI, lines: TagLine[], maxW: number): { rows: FRow[]; w: number; h: number } {
   const rows: FRow[] = [];
@@ -80,25 +80,22 @@ export function drawFloat(ui: PixelUI, lines: TagLine[], maxW: number, x: number
   const { rows, w, h } = floatRows(ui, lines, maxW);
   x = Math.round(x); y = Math.round(y);
   const a = alpha;
-  // the plate: a soft cast shadow, the ink rim with clipped corners, two flat body tones, a lit lip, a dark foot
+  // v8f: the plate is the lux kit's lacquer card (velvet in a gold fillet, gold corner studs) with a cast shadow
+  // and a little gold-rimmed lacquer pointer under it at the thing it names
   ui.fill(x + 2, y + 2, w, h, '#000000', 0.3 * a);
-  ui.fill(x + 1, y, w - 2, h, F.ink, a); ui.fill(x, y + 1, w, h - 2, F.ink, a);
-  ui.fill(x + 1, y + 1, w - 2, h - 2, F.body, a);
-  ui.fill(x + 1, y + Math.round(h * 0.55), w - 2, h - 2 - Math.round(h * 0.55) + 1, F.body2, a);
-  ui.fill(x + 2, y + 1, w - 4, 1, F.lip, a);
-  ui.fill(x + 2, y + h - 2, w - 4, 1, F.foot, a);
-  // brass corner ticks (a hint of the kit's fittings)
-  ui.fill(x + 2, y + 1, 3, 1, F.brassL, a); ui.fill(x + 1, y + 2, 1, 2, F.brass, a);
-  ui.fill(x + w - 5, y + 1, 3, 1, F.brassL, a); ui.fill(x + w - 2, y + 2, 1, 2, F.brass, a);
-  // the pointer under the plate
+  ui.img(skin('dark', w, h), x, y, { alpha: a });
   if (px !== -1) {
-    const pxx = Math.round(Math.max(x + 6, Math.min(x + w - 7, px ?? x + w / 2)));
-    for (let i = 0; i < 4; i++) { ui.fill(pxx - 3 + i, y + h - 1 + i, 7 - i * 2, 1, F.ink, a); if (i < 3) ui.fill(pxx - 2 + i, y + h - 1 + i, 5 - i * 2, 1, i === 0 ? F.body2 : F.foot, a); }
+    const pxx = Math.round(Math.max(x + 7, Math.min(x + w - 8, px ?? x + w / 2)));
+    for (let i = 0; i < 5; i++) {
+      ui.fill(pxx - 4 + i, y + h - 2 + i, 9 - i * 2, 1, F.ink, a);
+      if (i < 4) ui.fill(pxx - 3 + i, y + h - 2 + i, 7 - i * 2, 1, i === 0 ? F.brassL : F.brass, a);
+      if (i > 0 && i < 3) ui.fill(pxx - 2 + i, y + h - 2 + i, 5 - i * 2, 1, F.lac, a);
+    }
   }
   let yy = y + PADY;
   rows.forEach((r, i) => {
     if (i) yy += 2 + (r.line.gap ?? 0);
-    if (i === 1) { ui.fill(x + PADX, yy - 2, w - PADX * 2, 1, F.brass, 0.55 * a); yy += 2; }
+    if (i === 1) { ui.fill(x + PADX, yy - 2, w - PADX * 2, 1, F.brass, 0.75 * a); ui.fill(x + PADX + 1, yy - 1, w - PADX * 2 - 2, 1, F.ink, 0.35 * a); yy += 2; }
     const l = r.line;
     if (l.cost) {
       let cx = x + PADX;

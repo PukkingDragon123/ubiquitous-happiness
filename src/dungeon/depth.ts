@@ -26,29 +26,30 @@ const lerp3 = (a: [number, number, number], b: [number, number, number], t: numb
 /** the area's look graded by real depth (m) */
 export function depthLook(L: Look, m: number): Look {
   const tw = smooth(25, 150, m), mid = smooth(150, 330, m), had = smooth(330, 620, m);
-  let scTop = mixHex(L.scatterTop, '#0c2a52', tw); scTop = mixHex(scTop, '#04122a', mid); scTop = mixHex(scTop, '#01040c', had);
-  let scDeep = mixHex(L.scatterDeep, '#06183a', tw); scDeep = mixHex(scDeep, '#020a1c', mid); scDeep = mixHex(scDeep, '#000206', had);
-  let dMin = lerp3(L.depthMin, [0.12, 0.17, 0.28], tw); dMin = lerp3(dMin, [0.06, 0.085, 0.15], mid); dMin = lerp3(dMin, [0.03, 0.04, 0.08], had);
+  // v8f cartoon: the deep stays moody but CLEAR: the water goes a deep saturated blue / indigo, never murky black
+  let scTop = mixHex(L.scatterTop, '#1e4c8c', tw); scTop = mixHex(scTop, '#163672', mid); scTop = mixHex(scTop, '#10245a', had);
+  let scDeep = mixHex(L.scatterDeep, '#163e86', tw); scDeep = mixHex(scDeep, '#102a66', mid); scDeep = mixHex(scDeep, '#0c1c4c', had);
+  let dMin = lerp3(L.depthMin, [0.34, 0.38, 0.55], tw); dMin = lerp3(dMin, [0.28, 0.3, 0.5], mid); dMin = lerp3(dMin, [0.24, 0.24, 0.44], had);
   const rim = L.rim ?? ['#e8fcff', 0.35];
   const fill = L.fill ?? ['#a0c8d8', 0.3];
   return {
     ...L,
-    sun: mixHex(L.sun, '#9ab8ff', tw),
-    sunI: L.sunI * lerp(1, 0.4, tw) * lerp(1, 0.35, mid) * lerp(1, 0.5, had),
-    hemi: L.hemi * lerp(1, 0.75, tw) * lerp(1, 0.6, mid) * lerp(1, 0.7, had),
-    hemiSky: mixHex(mixHex(L.hemiSky, '#1c3c78', tw), '#0c1a3a', mid),
-    hemiGround: mixHex(L.hemiGround, '#020306', tw * 0.6 + mid * 0.4),
-    rays: L.rays * (1 - 0.8 * tw) * (1 - mid),
-    caustic: L.caustic * (1 - tw * 0.9),
+    sun: mixHex(L.sun, '#c8c0ff', tw * 0.7),
+    sunI: L.sunI * lerp(1, 0.7, tw) * lerp(1, 0.75, mid) * lerp(1, 0.85, had),
+    hemi: L.hemi * lerp(1, 0.9, tw) * lerp(1, 0.9, mid),
+    hemiSky: mixHex(mixHex(L.hemiSky, '#4a6ac8', tw), '#3a4aa8', mid),
+    hemiGround: mixHex(L.hemiGround, '#3a2470', tw * 0.6 + mid * 0.4),
+    rays: L.rays * (1 - 0.7 * tw) * (1 - 0.8 * mid),
+    caustic: L.caustic * (1 - tw * 0.8),
     scatterTop: scTop, scatterDeep: scDeep,
     shallow: mixHex(L.shallow, scTop, tw), deep: mixHex(L.deep, scDeep, tw),
     depthMin: dMin,
-    rim: [mixHex(rim[0], '#4a6aa8', tw), rim[1] * lerp(1, 0.6, tw) * lerp(1, 0.45, mid)],
-    fill: [mixHex(fill[0], '#2a4a8a', tw), fill[1] * lerp(1, 0.6, mid)],
-    exposure: L.exposure * (1 + 0.08 * tw + 0.02 * mid),
-    bloom: (L.bloom ?? 0.3) + 0.2 * mid + 0.1 * had,
-    vignette: (L.vignette ?? 0.2) + 0.15 * mid,
-    fogK: (L.fogK ?? 0.045) * (1 + 0.5 * mid),
+    rim: [mixHex(rim[0], '#8ab0ff', tw), rim[1] * lerp(1, 0.9, tw)],
+    fill: [mixHex(fill[0], '#5a6ac8', tw), fill[1]],
+    exposure: L.exposure * (1 + 0.06 * tw + 0.04 * mid),
+    bloom: (L.bloom ?? 0.3) + 0.15 * mid + 0.1 * had,
+    vignette: (L.vignette ?? 0.2) + 0.08 * mid,
+    fogK: (L.fogK ?? 0.045) * (1 + 0.25 * mid),
   };
 }
 

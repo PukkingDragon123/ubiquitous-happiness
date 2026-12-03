@@ -148,14 +148,14 @@ const clean = (s: string) => s.replace(/[✓✔]/g, '').replace(/[^\x20-\x7E·]/
 type Counter = 'pearls' | 'keys' | 'bombs' | 'pack' | 'hp';
 
 // ------------------------------------------------------------------ materials
-const brassMat = new THREE.MeshStandardMaterial({ color: '#d8a038', roughness: 0.32, metalness: 0.75, flatShading: true });
-const darkBrass = new THREE.MeshStandardMaterial({ color: '#6a4a1c', roughness: 0.5, metalness: 0.6, flatShading: true });
+const brassMat = new THREE.MeshStandardMaterial({ color: '#e6bc5c', roughness: 0.32, metalness: 0.75, flatShading: true });
+const darkBrass = new THREE.MeshStandardMaterial({ color: '#341710', roughness: 0.45, metalness: 0.1, flatShading: true });
 
-// ------------------------------------------------------------------ an engraved brass bezel ring (painted, flat)
+// ------------------------------------------------------------------ an engraved gold bezel ring (painted, flat)
 /**
- * a brass bezel ring for a RingGeometry(rIn, rOut) at `res` texels per unit: lit by angle from the top left in four
- * bands (a pixel-art torus), a bright outer lip, a knurled band, an engraved groove with verdigris in three places,
- * eight slotted screws and a shaded inner bevel. Placed detail only.
+ * a gold-leaf bezel ring for a RingGeometry(rIn, rOut) at `res` texels per unit: lit by angle from the top left in
+ * four bands (a pixel-art torus), a bright outer lip, a knurled band, an engraved groove, eight domed gold bosses and
+ * a shaded inner bevel. Placed detail only.
  */
 const bezelCache = new Map<string, HTMLCanvasElement>();
 function bezelRing(rIn: number, rOut: number, res: number, screws = 8): HTMLCanvasElement {
@@ -166,7 +166,7 @@ function bezelRing(rIn: number, rOut: number, res: number, screws = 8): HTMLCanv
   const cv = document.createElement('canvas'); cv.width = cv.height = S;
   const x = cv.getContext('2d')!;
   const img = x.createImageData(S, S), D = img.data;
-  const B = ramp('#c8913a');
+  const B = ramp('#dcae52');
   const put = (px: number, py: number, col: string) => { px = Math.round(px); py = Math.round(py); if (px < 0 || py < 0 || px >= S || py >= S) return; const n = parseInt(col.slice(1), 16), i = (py * S + px) * 4; D[i] = n >> 16; D[i + 1] = (n >> 8) & 255; D[i + 2] = n & 255; D[i + 3] = 255; };
   const band = ro - ri;
   for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
@@ -176,21 +176,18 @@ function bezelRing(rIn: number, rOut: number, res: number, screws = 8): HTMLCanv
     const lit = -(dx + dy) / (Math.SQRT2 * (d || 1)); // 1 facing the top-left light
     const ang = Math.atan2(dy, dx);
     let col: string;
-    if (d > ro - 1) col = '#070d14';                                   // ink outline
+    if (d > ro - 1) col = '#140806';                                   // ink outline
     else if (d > ro - 2) col = lit > 0.2 ? B[5] : lit > -0.4 ? B[3] : B[1]; // the outer lip
     else if (u > 0.55) {                                                // the knurled band
       const tick = Math.floor(((ang + Math.PI) / (Math.PI * 2)) * Math.round(S * 1.1)) % 2 === 0;
       col = tick ? (lit > 0 ? B[4] : B[2]) : (lit > 0 ? B[3] : B[1]);
-    } else if (u > 0.42) col = '#3a2408';                               // the engraved groove
+    } else if (u > 0.42) col = '#4a2a0a';                               // the engraved groove
     else if (u > 0.33) col = lit > 0 ? B[5] : B[3];                     // its lit lower edge
-    else if (d < ri + 0.6) col = '#070d14';                             // inner ink
+    else if (d < ri + 0.6) col = '#140806';                             // inner ink
     else col = lit > 0.5 ? B[4] : lit > -0.2 ? B[3] : lit > -0.7 ? B[2] : B[1]; // the inner bevel
     put(px, py, col);
   }
-  // verdigris in the groove, three places (a recess where water sits)
-  const gr = ri + band * 0.48;
-  for (const [a0, a1] of [[2.2, 2.55], [3.9, 4.05], [0.55, 0.7]]) for (let a = a0; a < a1; a += 0.5 / gr) { put(c + Math.cos(a) * gr - 0.5, c + Math.sin(a) * gr - 0.5, VERDI2[1]); if (a < (a0 + a1) / 2) put(c + Math.cos(a) * (gr + 1) - 0.5, c + Math.sin(a) * (gr + 1) - 0.5, VERDI2[0]); }
-  // the screws: domed heads over the knurl with a slot
+  // gold bosses: small domed studs over the knurl
   const sr = ri + band * 0.74, hr = Math.max(1.6, band * 0.28);
   for (let i = 0; i < screws; i++) {
     const a = (i / screws) * Math.PI * 2 + Math.PI / screws;
@@ -198,16 +195,13 @@ function bezelRing(rIn: number, rOut: number, res: number, screws = 8): HTMLCanv
     for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) {
       const r = Math.hypot(xx, yy);
       if (r > hr + 0.4) continue;
-      put(sx + xx - 0.5, sy + yy - 0.5, r > hr - 0.6 ? '#070d14' : xx + yy < -0.5 ? B[5] : xx + yy > 1 ? B[2] : B[4]);
+      put(sx + xx - 0.5, sy + yy - 0.5, r > hr - 0.6 ? '#140806' : xx + yy < -0.5 ? B[5] : xx + yy > 1 ? B[2] : B[4]);
     }
-    const sa = a + 0.8;
-    for (const k of [-1, 0, 1]) put(sx + Math.cos(sa) * k * (hr - 0.8) - 0.5, sy + Math.sin(sa) * k * (hr - 0.8) - 0.5, B[0]);
   }
   x.putImageData(img, 0, 0);
   bezelCache.set(key, cv);
   return cv;
 }
-const VERDI2 = ['#2f5a4e', '#5a9a84'];
 function ringMesh(rIn: number, rOut: number) {
   const tex = new THREE.CanvasTexture(document.createElement('canvas'));
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
@@ -334,7 +328,8 @@ class DepthGauge {
     }
     const font = res >= 2.5 ? 'body' : 'small';
     const fh = font === 'body' ? 11 : 7;
-    for (const k of [0, 0.5, 1]) { const [x, y] = at(k, R - 7.5 * u - fh * 0.9); drawText(c, String(Math.round(max * k)), x, y - fh / 2, { font, color: PAL.ink, shadow: null, align: 'center' }); }
+    // numerals only where the face has the texels for them (the HUD draws its pieces at one texel per UI px: v8f)
+    if (res >= 2) for (const k of [0, 0.5, 1]) { const [x, y] = at(k, R - 7.5 * u - fh * 0.9); drawText(c, String(Math.round(max * k)), x, y - fh / 2, { font, color: PAL.ink, shadow: null, align: 'center' }); }
     // an anchor engraved above the hub (only where there is room to keep it clear)
     if (S >= 80) {
       const ax = Math.round(R), ay = Math.round(R - R * 0.62);
@@ -898,7 +893,7 @@ export class Hud {
       ui.big('M', ox + w + 3, ry + 5, 6, { color: PAL.cream });
       const zone = (d.zone ?? '').toUpperCase();
       ui.big(zone ? zone + ' ZONE' : 'DEPTH', ox, ry + ch + 3, 4.5, { color: d.descending ? PAL.sea2 : PAL.dim });
-      this.gauge.update(dt, this.t, d, ui.k * ui.ui.hd, ui.k);
+      this.gauge.update(dt, this.t, d, ui.k, ui.k);
       this.stage.put(this.gauge.root, gc.x, gc.y, 0);
     }
     return x0;

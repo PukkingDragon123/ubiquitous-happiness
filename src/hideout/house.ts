@@ -79,9 +79,10 @@ export class House {
     // the mailbox: always there (Marge put it up), the flag up while mail waits
     this.mailbox.group.position.copy(MAILBOX_AT); this.mailbox.group.rotation.y = MAILBOX_YAW; this.mailbox.group.scale.setScalar(MAILBOX_SCALE);
     this.group.add(this.mailbox.group);
-    // ---- lights: a cold key through the broken roof, the water's hemisphere, a warm fill that grows with the home
-    this.hemi = new THREE.HemisphereLight('#2e5470', '#1a1410', 0.9);
-    this.sun = new THREE.DirectionalLight('#8ac8e8', 1.6);
+    // ---- lights (v8f cartoon): a warm honey key through the broken roof, a bright sea-blue sky fill with a violet
+    // bounce from below (coloured shadows, never grey), a warm fill that grows with the home
+    this.hemi = new THREE.HemisphereLight('#7ab8e8', '#4a3a8a', 1.35);
+    this.sun = new THREE.DirectionalLight('#ffe2b4', 2.3);
     this.sun.position.set(2.5, 14, 4); this.sun.target.position.set(0, 0, 0.5);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
@@ -92,7 +93,7 @@ export class House {
     this.warm.position.set(0, 2.6, 0);
     this.porchLamp = new THREE.PointLight('#ffb468', 3.5, 7, 1.5);
     this.porchLamp.position.set(2.5, 1.9, 7.0);
-    this.group.add(this.hemi, this.sun, this.sun.target, this.warm, this.porchLamp, new THREE.AmbientLight('#1a2030', 0.35));
+    this.group.add(this.hemi, this.sun, this.sun.target, this.warm, this.porchLamp, new THREE.AmbientLight('#3a3470', 0.45));
     // the window's cold shaft of light (shown once the window is built)
     const g = new THREE.PlaneGeometry(1.9, 4.4); g.translate(0, -2.2, 0);
     this.windowShaft = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: TEX.ray(), color: '#7ad8ff', transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
@@ -312,10 +313,11 @@ export class House {
     if (this.progress < 0) this.progress = pr;
     this.progress = damp(this.progress, pr, 2, dt);
     const k = this.progress;
-    this.hemi.color.setRGB(0.18 + k * 0.12, 0.33 + k * 0.05, 0.44 - k * 0.08);
-    this.hemi.groundColor.setRGB(0.1 + k * 0.2, 0.08 + k * 0.12, 0.06 + k * 0.04);
-    this.hemi.intensity = 0.8 + k * 0.35;
-    this.sun.intensity = 1.7 - k * 0.5;
+    // v8f cartoon: bright sea-blue sky fill, a violet ground bounce (coloured shadows), a warm key; warmer as it heals
+    this.hemi.color.setRGB(0.48 + k * 0.14, 0.72 + k * 0.04, 0.92 - k * 0.1);
+    this.hemi.groundColor.setRGB(0.3 + k * 0.12, 0.23 + k * 0.08, 0.56 - k * 0.06);
+    this.hemi.intensity = 1.3 + k * 0.25;
+    this.sun.intensity = 2.3 - k * 0.4;
     this.warm.intensity = k * 6 * (0.95 + 0.05 * Math.sin(t * 7) * Math.sin(t * 3.1));
     for (const s of this.shell.shafts) (s.material as THREE.MeshBasicMaterial).opacity = (0.16 - k * 0.07) * (0.7 + 0.3 * Math.sin(t * 0.4 + s.position.x));
     for (const s of this.shell.sway) s.o.rotation.z = Math.sin(t * s.f + s.ph) * s.amp;

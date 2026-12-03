@@ -12,7 +12,7 @@
 //   satchelArt(bulge)  the satchel panel: a lacquered case, gold rule and corners, a velvet lining and pocket well;
 //                      folds that bow out as it fills, the oilcloth lining with 8 x 6 stitched pockets, a front pocket
 //                      band with two buckled straps, a kelp frond tucked under a strap, a barnacle on a corner
-import { luxCached, luxCanvas, luxFrame, luxWell } from '../ui/pixel/lux';
+import { luxCached, luxCanvas, luxPixel, luxFrame, luxWell } from '../ui/pixel/lux';
 import { uiDensity } from '../ui/pixel/hd';
 import * as THREE from 'three';
 import { Kit } from './kit';
@@ -320,6 +320,6 @@ export function satchelArt(bulge: number): HTMLCanvasElement {
     for (let j = 1; j < GRID_H; j++) { x.beginPath(); x.moveTo(gx0 + 1, gy0 + j * c); x.lineTo(gx0 + gw - 1, gy0 + j * c); x.stroke(); }
     x.fillStyle = 'rgba(240,208,138,0.65)';
     for (let i = 1; i < GRID_W; i++) for (let j = 1; j < GRID_H; j++) { x.beginPath(); x.arc(gx0 + i * c, gy0 + j * c, 0.6, 0, Math.PI * 2); x.fill(); }
-    return cv;
+    return luxPixel(cv);
   });
 }

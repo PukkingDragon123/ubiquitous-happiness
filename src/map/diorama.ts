@@ -37,7 +37,7 @@ export class Diorama {
   pals: ZonePal[];
   cut = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1000);
   sun = new THREE.DirectionalLight('#fff0d4', 2.6);
-  hemi = new THREE.HemisphereLight('#bfe8ff', '#5a4a3a', 1.0);
+  hemi = new THREE.HemisphereLight('#bfe8ff', '#5a4aa0', 1.2);
   markers: Marker[] = [];
   ctx: SpotCtx;
   life: Life;

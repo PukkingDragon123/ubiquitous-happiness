@@ -13,7 +13,7 @@
 //   emptyChestArt / emptyMailArt / pearlArt                                      small engraved pictures
 import { skin } from '../ui/pixel/skins';
 import { uiDensity } from '../ui/pixel/hd';
-import { luxFrame, luxWell, luxCanvas, luxCached, goldLeaf, goldBevel, rrPath, mix, LUX, type VelvetTone } from '../ui/pixel/lux';
+import { luxFrame, luxWell, luxCanvas, luxCached, luxPixel, goldLeaf, goldBevel, rrPath, mix, LUX, type VelvetTone } from '../ui/pixel/lux';
 
 export type PanelKind = 'chest' | 'bench' | 'wardrobe' | 'trophy' | 'post';
 export const PANEL_IN: Record<PanelKind, [number, number, number, number]> = { chest: [12, 22, 12, 12], bench: [12, 22, 12, 12], wardrobe: [11, 22, 11, 11], trophy: [12, 22, 12, 12], post: [14, 24, 14, 14] };
@@ -73,7 +73,7 @@ export function rowArt(w: number, h: number, state: RowState, seed = 0, cubbyS =
       const cub = luxWell(cubbyS, cubbyS, d, 'slot', 'teal', state === 'sel' ? 'on' : state === 'hover' ? 'hover' : 'off');
       c.drawImage(cub, 2, 2, cubbyS, cubbyS);
     }
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -90,7 +90,7 @@ export function cellArt(s: number, state: 'off' | 'hover' | 'on' = 'off', gem?: 
       const g = c.createLinearGradient(gx - r, gy - r, gx + r, gy + r); g.addColorStop(0, mix(gem, '#ffffff', 0.55)); g.addColorStop(0.5, gem); g.addColorStop(1, mix(gem, '#000000', 0.5));
       c.fillStyle = g; c.fill(); c.strokeStyle = 'rgba(30,16,4,0.9)'; c.lineWidth = 1 / d; c.stroke();
     }
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -108,7 +108,7 @@ export function drawerArt(w: number, h: number): HTMLCanvasElement {
     c.fillStyle = goldLeaf(c, 0, 0, w, h * 3); c.fillRect(1, fy, w - 2, 0.7);
     const px = w / 2;
     c.fillStyle = goldBevel(c, fy + 0.8, fy + 3.2); rr(c, px - 5, fy + 0.9, 10, 2.2, 1); c.fill();
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -141,7 +141,7 @@ export function cushionArt(w: number, h: number, state: 'off' | 'hover' | 'on'):
     // the gold hook
     const cx = w / 2;
     c.beginPath(); c.arc(cx, 2.6, 1.3, Math.PI, 0); c.lineTo(cx + 1.3, 4); c.strokeStyle = goldBevel(c, 1, 4.5); c.lineWidth = 0.8; c.stroke();
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -155,7 +155,7 @@ export function plateArt(w: number, h: number): HTMLCanvasElement {
     rr(c, 0.6, 0.6, w - 1.2, h - 1.2, 2.6); c.fillStyle = goldLeaf(c, 0, 0, w, h); c.fill();
     rr(c, 0.6, 0.6, w - 1.2, h - 1.2, 2.6); c.strokeStyle = 'rgba(255,248,214,0.4)'; c.lineWidth = Math.max(1 / d, 0.4); c.stroke();
     c.drawImage(luxWell(w - 5, h - 5, d, 'velvet', 'navy'), 2.5, 2.5, w - 5, h - 5);
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -187,7 +187,7 @@ export function windowArt(s: number): HTMLCanvasElement {
     c.fillStyle = sh; c.fillRect(ix, ix, iw, 4);
     c.restore();
     c.strokeStyle = '#120804'; c.lineWidth = 1 / d; c.strokeRect(ix, ix, iw, iw);
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -217,7 +217,7 @@ export function trayArt(cols: number, rows: number, s: number): HTMLCanvasElemen
     for (let j = 0; j <= rows; j++) c.fillRect(1, 2 + j * s - 1, W - 2, 0.6);
     rr(c, 0.5, 0.5, W - 1, H - 1, 2); c.strokeStyle = goldLeaf(c, 0, 0, W, H); c.lineWidth = 1; c.stroke();
     rr(c, 0.5 / d, 0.5 / d, W - 1 / d, H - 1 / d, 2); c.strokeStyle = LUX.ink; c.lineWidth = 1 / d; c.stroke();
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -257,7 +257,7 @@ export function emptyChestArt(): HTMLCanvasElement {
       c.moveTo(24, 61.5); c.lineTo(108, 61.5);
     }, 1);
     c.beginPath(); c.arc(66, 47, 0.9, 0, Math.PI * 2); c.fillStyle = '#2a1604'; c.fill();
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -272,7 +272,7 @@ export function pearlArt(s = 7): HTMLCanvasElement {
     const g = c.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.05, cx, cy, r);
     g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#f6eee4'); g.addColorStop(0.75, '#c8b4c8'); g.addColorStop(1, '#6e5878');
     c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = g; c.fill();
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -293,6 +293,6 @@ export function emptyMailArt(): HTMLCanvasElement {
     const sg = c.createRadialGradient(39, 35, 0.5, 40, 36, 5); sg.addColorStop(0, '#d0444a'); sg.addColorStop(1, '#5a1016');
     c.beginPath(); c.arc(40, 36, 4.2, 0, Math.PI * 2); c.fillStyle = sg; c.fill();
     c.beginPath(); c.arc(40, 36, 2.4, 0, Math.PI * 2); c.strokeStyle = 'rgba(255,200,180,0.35)'; c.lineWidth = 0.4; c.stroke();
-    return cv;
+    return luxPixel(cv);
   });
 }

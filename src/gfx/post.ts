@@ -442,7 +442,7 @@ export class Post {
       uCamPos: { value: new THREE.Vector3() }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uTime: UW.uTime, uSunDir: UW.uSunDir, uWaterY: UW.uWaterY,
       uFrontZ: { value: FRONT_Z }, uLift: SURF.uLift, uLiftBox: SURF.uLiftBox, uSwell: SURF.uSwell,
       ...POST,
-      uInk: INK.uInk, uCrease: INK.uCrease, uInkCol: INK.uInkCol, uInkR: INK.uInkR, uInkNear: INK.uInkNear, uInkFade: INK.uInkFade, uTexel: { value: new THREE.Vector2(1, 1) },
+      uInk: INK.uInk, uInkA: INK.uInkA, uCrease: INK.uCrease, uInkCol: INK.uInkCol, uInkR: INK.uInkR, uInkNear: INK.uInkNear, uInkFade: INK.uInkFade, uTexel: { value: new THREE.Vector2(1, 1) },
     });
     this.mbMat = fsMat(MB_FS, {
       tColor: { value: null }, tDepth: { value: null }, tHist: { value: null }, uReproj: { value: new THREE.Matrix4() },
@@ -489,7 +489,7 @@ export class Post {
     this.uwMat.uniforms.uTexel.value.set(1 / W, 1 / H);
     INK.uInkR.value = inkRadius(H);
     INK.uHullRes.value.set(NW, NH);
-    INK.uHullPx.value = Math.max(2, Math.min(5, Math.round(NH / 250)));
+    INK.uHullPx.value = Math.max(1, Math.min(3, Math.round(NH / 720)));
     this.histValid = false;
   }
 
@@ -530,7 +530,7 @@ export class Post {
       // line weight and the far fade follow the camera's focus distance (close-ups and the top-down home alike)
       const f = inkFocus(camera);
       INK.uInkNear.value = f * 1.1;
-      INK.uInkFade.value.set(Math.max(28, f * 1.6), Math.max(90, f * 4.5));
+      INK.uInkFade.value.set(Math.max(10, f * 1.05), Math.max(24, f * 2.2));
     }
     r.setRenderTarget(this.sceneRT);
     r.clear();
@@ -586,9 +586,64 @@ export class Post {
     this.pass(this.finalMat, this.outRT);
     this.blitMat.uniforms.tSrc.value = this.outRT.texture;
     this.pass(this.blitMat, null);
-    // overlays straight to screen (full resolution, crisp UI)
+    // overlays straight to screen (full resolution, crisp UI); UI-stage miniatures go through the pixel pass first
     r.autoClear = false;
-    for (const o of overlays) { r.clearDepth(); r.render(o.scene, o.camera); }
+    for (const o of overlays) {
+      const st = o.scene.children.filter((c) => c.userData.uiStage && c.visible);
+      if (st.length && (o.camera as THREE.OrthographicCamera).isOrthographicCamera) this.renderStagesPixel(o.scene, o.camera as THREE.OrthographicCamera, st);
+      r.clearDepth(); r.render(o.scene, o.camera);
+      for (const c of st) c.visible = true;
+    }
     r.autoClear = true;
+  }
+
+  // ---------------------------------------------------------------- v8f: UI-stage miniatures as pixel art
+  private stageRT: THREE.WebGLRenderTarget | null = null;
+  private stageCam = new THREE.OrthographicCamera(0, 1, 1, 0, -4000, 4000);
+  private stageBlit: { scene: THREE.Scene; cam: THREE.OrthographicCamera; mesh: THREE.Mesh; mat: THREE.ShaderMaterial } | null = null;
+  /**
+   * the 3D objects of a UiStage (HUD instruments, the porthole avatar, item models, the plates behind them) render at
+   * ONE texel per UI px into a small target and are blown up k x k with nearest pixels, so they share the UI's pixel
+   * grid instead of drawing at full screen resolution. Their ink hull is then one (tinted) UI pixel. Leaves the stage
+   * roots hidden for the overlay's normal pass (the caller shows them again).
+   */
+  private renderStagesPixel(scene: THREE.Scene, cam: THREE.OrthographicCamera, stages: THREE.Object3D[]) {
+    const r = this.renderer;
+    const k = Math.max(1, Math.round(stages[0].scale.x));
+    const devW = cam.right - cam.left, devH = cam.top - cam.bottom;
+    const W = Math.max(1, Math.ceil(devW / k)), H = Math.max(1, Math.ceil(devH / k));
+    if (!this.stageRT) this.stageRT = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false });
+    if (this.stageRT.width !== W || this.stageRT.height !== H) this.stageRT.setSize(W, H);
+    const sc = this.stageCam;
+    sc.left = cam.left; sc.right = cam.left + W * k; sc.top = cam.top; sc.bottom = cam.top - H * k; sc.near = cam.near; sc.far = cam.far;
+    sc.position.copy(cam.position); sc.quaternion.copy(cam.quaternion); sc.updateProjectionMatrix(); sc.updateMatrixWorld();
+    // only the stages in this pass
+    const hidden: THREE.Object3D[] = [];
+    for (const c of scene.children) if (c.visible && !stages.includes(c)) { c.visible = false; hidden.push(c); }
+    const hp = INK.uHullPx.value, hr = INK.uHullRes.value.clone();
+    INK.uHullPx.value = 1; INK.uHullRes.value.set(W, H);
+    const cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha();
+    r.setRenderTarget(this.stageRT); r.setClearColor(0x000000, 0); r.clear(true, true, true);
+    r.render(scene, sc);
+    r.setRenderTarget(null); r.setClearColor(cc, ca);
+    INK.uHullPx.value = hp; INK.uHullRes.value.copy(hr);
+    for (const c of hidden) c.visible = true;
+    for (const c of stages) c.visible = false;
+    // blit: premultiplied, nearest, k x k device px per texel
+    if (!this.stageBlit) {
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { tSrc: { value: null } }, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false,
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform sampler2D tSrc; varying vec2 vUv; void main() { gl_FragColor = texture2D(tSrc, vUv); if (gl_FragColor.a < 0.004) discard; \n#include <colorspace_fragment>\n}',
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); mesh.frustumCulled = false;
+      const s2 = new THREE.Scene(); s2.add(mesh);
+      this.stageBlit = { scene: s2, cam: new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10), mesh, mat };
+    }
+    const B = this.stageBlit;
+    B.mat.uniforms.tSrc.value = this.stageRT.texture;
+    B.cam.left = sc.left; B.cam.right = sc.right; B.cam.top = sc.top; B.cam.bottom = sc.bottom; B.cam.updateProjectionMatrix();
+    B.mesh.position.set((sc.left + sc.right) / 2, (sc.top + sc.bottom) / 2, 0); B.mesh.scale.set(sc.right - sc.left, sc.top - sc.bottom, 1);
+    r.clearDepth(); r.render(B.scene, B.cam);
   }
 }

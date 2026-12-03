@@ -232,7 +232,8 @@ export class Lighting {
   }
   update(_dt: number) { this.tick(); }
 
-  applyLook(L: Look) {
+  applyLook(look: Look) {
+    const L = toonLook(look);
     SKY.uSkyTop.value.set(L.sky[0]); SKY.uSkyHorizon.value.set(L.sky[1]); SKY.uSeaFar.value.set(L.seaFar); SKY.uSunCol.value.set(L.sun); SKY.uCloudCover.value = L.cloudCover;
     POST.uScatterTop.value.set(L.scatterTop); POST.uScatterDeep.value.set(L.scatterDeep); POST.uExt.value.set(...L.ext); POST.uClear.value = L.clear;
     POST.uRays.value = L.rays; POST.uRayCol.value.set(L.rayCol);
@@ -252,10 +253,42 @@ export class Lighting {
     UW.uRimGCol.value.set(rim[0]); UW.uRimG.value = rim[1];
     const fill = L.fill ?? ['#a0c8d8', 0.3];
     this.fill.color.set(fill[0]); this.fill.intensity = fill[1];
-    this.sun.shadow.intensity = L.shadow ?? 0.85;
+    this.sun.shadow.intensity = L.shadow ?? 0.7;
     const fog = L.fog ?? ['#0d0f14', 0];
     POST.uDryFogCol.value.set(fog[0]); POST.uDryFog.value = fog[1];
   }
+}
+
+const _a = new THREE.Color(), _b = new THREE.Color(), _hsl = { h: 0, s: 0, l: 0 };
+const mixC = (a: string, b: string, t: number) => '#' + _a.set(a).lerp(_b.set(b), t).getHexString();
+/** a colour at least this light (HSL l) and this saturated, hue kept */
+function atLeast(c: string, l: number, s: number) { _a.set(c).getHSL(_hsl); return '#' + _a.setHSL(_hsl.h, Math.max(s, _hsl.s), Math.max(l, _hsl.l)).getHexString(); }
+/**
+ * v8f CARTOON lighting, applied to every look as it is set (areas, depth grading, the title, bosses that relight):
+ *   - a bright, warm, saturated key (the sun nudged toward honey, a little stronger)
+ *   - coloured shadows: the hemisphere's ground bounce and the grade's shadow split go blue / violet, the shadow-map
+ *     darkening is softer, so the dark side of things reads as a cool painted tone, never muddy grey
+ *   - a brighter ambient and a soft rim, a gentler contrast curve and a punchier saturation
+ *   - less murky water: thinner depth fog that starts further out, a lighter, more saturated deep-water colour and
+ *     less light lost with depth (the underwater mood stays, it just reads clearly)
+ * Retro.ts does the 2-band cel ramp (lit / shadow with a crisp terminator) on every lit material.
+ */
+export function toonLook(L: Look): Look {
+  const rim = L.rim ?? ['#e8fcff', 0.35], fill = L.fill ?? ['#a0c8d8', 0.3], split = L.split ?? ['#1d4a66', '#ffc890', 0.08];
+  const dark = L.fog ? 0 : 1;
+  return {
+    ...L,
+    sun: mixC(L.sun, '#ffd9a0', 0.32), sunI: L.sunI * 1.18,
+    hemiSky: atLeast(L.hemiSky, 0.42, 0.5), hemiGround: mixC(L.hemiGround, '#5a46b0', 0.62), hemi: L.hemi * 1.3,
+    scatterTop: atLeast(L.scatterTop, 0.2, 0.55), scatterDeep: atLeast(L.scatterDeep, 0.13 * dark, 0.6),
+    fogK: (L.fogK ?? 0.045) * 0.72, fogNear: (L.fogNear ?? 5) + 2.5,
+    depthExt: [L.depthExt[0] * 0.65, L.depthExt[1] * 0.65, L.depthExt[2] * 0.65],
+    depthMin: [Math.max(0.3, L.depthMin[0]), Math.max(0.34, L.depthMin[1]), Math.max(0.48, L.depthMin[2])],
+    saturation: L.saturation * 1.12, contrast: 1 + (L.contrast - 1) * 0.4, exposure: L.exposure * 1.05,
+    rim: [rim[0], Math.max(0.45, rim[1])], fill: [mixC(fill[0], '#b8a8ff', 0.3), fill[1] * 1.4],
+    split: [mixC(split[0], '#3a2a8a', 0.65), mixC(split[1], '#ffd090', 0.3), Math.max(0.16, split[2])],
+    shadow: Math.min(L.shadow ?? 0.7, 0.7), black: 0, grain: 0,
+  };
 }
 
 /** find the Lighting rig living in an object's scene (Particles uses this to fire flashes) */

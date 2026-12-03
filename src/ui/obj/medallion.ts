@@ -1,8 +1,8 @@
 // ABILITY MEDALLIONS (v6): the skills as round brass portholes instead of cards. Chunky 1x pixel art (one texel per
 // UI px, nearest-filtered) with hand-placed detail, every part on a 4-6 tone hue-shifted ramp:
 //   the RING     a ship's-porthole bezel: an ink rim, a lit brass lip, a knurled band lit by angle, an engraved groove
-//                with verdigris sitting in it, six domed bolts, a shaded inner bevel and the recess's shadow on the art;
-//                worn by the sea: barnacle clusters and a coralline crust on the lower rim, an algae film, a limpet
+//                six domed gold bolts, a shaded inner bevel and the recess's shadow on the art; a ruby cabochon set
+//                at the foot and an emerald at the crown (v8f lux)
 //   the ART      per skill: a backdrop of deep water in the skill's hue with a painted MOTIF of what it does (rays and a
 //                rune ring, a snowflake burst, forked lightning, flame tongues, a bubble cloud, a vortex, a scallop fan,
 //                sound rings, a ring of teeth, a piranha school, a crab's claws, curling tentacles, a cog, a net, a
@@ -19,7 +19,7 @@
 //   m.update(dt, { cd, ready, selected, pressed, hover, noMana })              cd: 0..1 of the cooldown left
 // Drop-in for SkillCard3D where a skill is shown as an object (w / h / root / update), minus the card's ledger.
 import * as THREE from 'three';
-import { Px, R, hx, stamp, SPR, coralline, algae, type C } from '../pixel/decor';
+import { Px, R, hx, type C } from '../pixel/decor';
 import { ramp } from './pixtex';
 import { skillItem } from '../../game/items';
 import { modelIcon } from './studio';
@@ -40,13 +40,12 @@ const ringCache = new Map<string, HTMLCanvasElement>();
 /** inner radius of the art window for a diameter */
 const innerR = (d: number) => Math.round(d / 2) - 7;
 function paintRing(d: number, seed: number): HTMLCanvasElement {
-  const key = `${d}|${seed % 4}`;
+  const key = `${d}`; void seed;
   const hit = ringCache.get(key);
   if (hit) return hit;
   const px = new Px(d, d), c = d / 2, ro = d / 2 - 0.5, ri = innerR(d);
   const B = R.brass; // 8 tones dark -> light
   const ink = hx('#120a06');
-  const inRing = (x: number, y: number) => { const r = Math.hypot(x + 0.5 - c, y + 0.5 - c); return r <= ro && r >= ri; };
   for (let y = 0; y < d; y++) for (let x = 0; x < d; x++) {
     const dx = x + 0.5 - c, dy = y + 0.5 - c, r = Math.hypot(dx, dy);
     if (r > ro) continue;
@@ -72,12 +71,6 @@ function paintRing(d: number, seed: number): HTMLCanvasElement {
       else if (lit > 0.55 && r > ri - 5 && r < ri - 3.6) px.set(x, y, hx('#ffffff'), 70);   // a crescent of glass light
     }
   }
-  // verdigris sitting in the groove in two places
-  const gr = ri + (ro - ri) * 0.43;
-  for (const [a0, a1] of [[2.1, 2.7], [5.0, 5.4]] as [number, number][]) for (let a = a0; a < a1; a += 0.6 / gr) {
-    px.set(c + Math.cos(a) * gr - 0.5, c + Math.sin(a) * gr - 0.5, R.verd[2]);
-    if (a < (a0 + a1) / 2) px.set(c + Math.cos(a) * (gr + 1) - 0.5, c + Math.sin(a) * (gr + 1) - 0.5, R.verd[1]);
-  }
   // six domed bolts on the knurl, with a slot
   const br = ri + (ro - ri) * 0.72;
   for (let i = 0; i < 6; i++) {
@@ -91,19 +84,18 @@ function paintRing(d: number, seed: number): HTMLCanvasElement {
     }
     px.set(bx - 1, by - 1, B[7]); px.set(bx + 1, by + 1, ink);
   }
-  // the sea's growth on the lower rim (placed by the seed: medallions side by side are not identical)
-  const on = (x: number, y: number) => inRing(x, y);
-  const s = seed % 4;
-  const pa = Math.PI * (0.25 + s * 0.08); // bottom-right-ish
-  const at = (a: number, k = 0.62) => [c + Math.cos(a) * (ri + (ro - ri) * k), c + Math.sin(a) * (ri + (ro - ri) * k)] as [number, number];
-  coralline(px, ...at(Math.PI * 0.72 + s * 0.05), 4.2, 2.6, seed % 7, { inside: on });
-  algae(px, ...at(Math.PI * 0.5 + s * 0.06, 0.4), 5.5, 2.4, seed % 5, { inside: on });
-  const [b1x, b1y] = at(pa, 0.55);
-  stamp(px, SPR.barnacleL, b1x - 2, b1y - 2, { onlyOn: true });
-  stamp(px, SPR.barnacleM, b1x + 2, b1y - 5, { onlyOn: true });
-  stamp(px, SPR.barnacleS, b1x - 4, b1y + 2, { onlyOn: true });
-  const [lx, ly] = at(Math.PI * 1.72 + s * 0.1, 0.5);
-  stamp(px, SPR.limpet, lx - 4, ly - 2, { onlyOn: true });
+  // v8f lux: a cut ruby cabochon set in the rim at the bottom and a small emerald at the top (the kit's jewellery)
+  const gemAt = (a: number, G: C[]) => {
+    const gx = Math.round(c + Math.cos(a) * br - 0.5), gy = Math.round(c + Math.sin(a) * br - 0.5);
+    for (let yy = -2; yy <= 2; yy++) for (let xx = -2; xx <= 2; xx++) {
+      const q = Math.abs(xx) + Math.abs(yy);
+      if (q > 3) continue;
+      px.set(gx + xx, gy + yy, q === 3 ? ink : xx + yy < -1 ? G[3] : xx + yy < 1 ? G[2] : G[1]);
+    }
+    px.set(gx - 1, gy - 1, hx('#ffffff'));
+  };
+  gemAt(Math.PI * 0.5, [hx('#3a0610'), hx('#8a1424'), hx('#d03040'), hx('#ff8a90')]);
+  if (d >= 30) gemAt(Math.PI * 1.5, [hx('#06200e'), hx('#146a32'), hx('#2fb060'), hx('#9af0b0')]);
   const cv = px.done();
   ringCache.set(key, cv);
   return cv;

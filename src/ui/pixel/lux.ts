@@ -35,15 +35,72 @@ export function luxCached(key: string, fn: () => HTMLCanvasElement): HTMLCanvasE
   return c;
 }
 
-/** a canvas of uw x uh UI px at density d, its context scaled to UI px */
-export function luxCanvas(uw: number, uh: number, d: number): [HTMLCanvasElement, Ctx] {
+const LW = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'lineWidth')!;
+/**
+ * v8f PIXEL: a canvas of uw x uh UI px at ONE texel per UI px (the `d` argument is kept for callers but ignored):
+ * the UI canvas blows it up by whole numbers with nearest filtering, so every frame, rule and ornament sits on the
+ * same pixel grid as the Alagard text. Strokes never go thinner than one pixel. Painters finish with luxPixel().
+ */
+export function luxCanvas(uw: number, uh: number, _d = 1): [HTMLCanvasElement, Ctx] {
   const cv = document.createElement('canvas');
-  cv.width = Math.max(1, Math.round(uw * d)); cv.height = Math.max(1, Math.round(uh * d));
-  const c = cv.getContext('2d')!;
+  cv.width = Math.max(1, Math.round(uw)); cv.height = Math.max(1, Math.round(uh));
+  const c = cv.getContext('2d', { willReadFrequently: true })!;
   c.setTransform(cv.width / uw, 0, 0, cv.height / uh, 0, 0);
-  c.imageSmoothingEnabled = true;
+  c.imageSmoothingEnabled = false;
+  Object.defineProperty(c, 'lineWidth', { configurable: true, get() { return LW.get!.call(this); }, set(v: number) { LW.set!.call(this, Math.max(1, v)); } });
   tagUi(cv, uw, uh);
   return [cv, c];
+}
+
+/**
+ * v8f: turn a painted canvas into clean pixel art in place: alpha becomes hard (solid, or a 50% drop-shadow pixel),
+ * and stray anti-aliasing blends (colours that occur only a few times: the soft edge of a curve, a sub-pixel rule)
+ * snap to the nearest colour the art really uses. Gradients survive as clean bands; nothing is dithered.
+ */
+export function luxPixel<T extends HTMLCanvasElement>(cv: T): T {
+  const W = cv.width, H = cv.height;
+  if (W * H > 1.2e6) return cv;
+  const c = cv.getContext('2d', { willReadFrequently: true })!;
+  const img = c.getImageData(0, 0, W, H), D = img.data, N = W * H;
+  const count = new Map<number, number>(), rep = new Map<number, number>();
+  for (let i = 0; i < N; i++) {
+    const j = i * 4, a = D[j + 3];
+    if (a === 0) continue;
+    if (a < 255) {
+      const L = D[j] * 0.3 + D[j + 1] * 0.55 + D[j + 2] * 0.15;
+      if (a < 30) { D[j + 3] = 0; continue; }
+      if (L < 46 && a < 200) { D[j + 3] = a < 70 ? 0 : 110; continue; } // a drop shadow: one flat 43% tone
+      D[j + 3] = a >= 120 ? 255 : 0;
+      if (!D[j + 3]) continue;
+    }
+    const k = ((D[j] >> 3) << 10) | ((D[j + 1] >> 3) << 5) | (D[j + 2] >> 3);
+    count.set(k, (count.get(k) ?? 0) + 1);
+    if (!rep.has(k)) rep.set(k, (D[j] << 16) | (D[j + 1] << 8) | D[j + 2]);
+  }
+  const thr = Math.max(3, Math.min(12, Math.round(N * 0.0012)));
+  const pal: number[] = [];
+  for (const [k, n] of count) if (n >= thr) pal.push(rep.get(k)!);
+  if (pal.length < 2) { c.putImageData(img, 0, 0); return cv; }
+  const near = new Map<number, number>();
+  for (let i = 0; i < N; i++) {
+    const j = i * 4;
+    if (D[j + 3] !== 255) continue;
+    const k = ((D[j] >> 3) << 10) | ((D[j + 1] >> 3) << 5) | (D[j + 2] >> 3);
+    if ((count.get(k) ?? 0) >= thr) continue;
+    let best = near.get(k);
+    if (best === undefined) {
+      let bd = 1e12; best = pal[0];
+      for (const q of pal) {
+        const dr = ((q >> 16) & 255) - D[j], dg = ((q >> 8) & 255) - D[j + 1], db = (q & 255) - D[j + 2];
+        const e = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+        if (e < bd) { bd = e; best = q; }
+      }
+      near.set(k, best);
+    }
+    D[j] = (best >> 16) & 255; D[j + 1] = (best >> 8) & 255; D[j + 2] = best & 255;
+  }
+  c.putImageData(img, 0, 0);
+  return cv;
 }
 
 // ------------------------------------------------------------------ palette
@@ -331,7 +388,8 @@ export interface FrameSpec { inset: 'velvet' | 'parch' | 'lacquer'; tone?: Velve
  * the big panel frame, w x h UI px: a lacquered moulding (pad = the rails' widths, default 8 all round), a gold bead
  * near its outer edge, a gold fillet round the opening, cast corner pieces, and a velvet / parchment opening
  */
-export function luxFrame(w: number, h: number, d: number, o: FrameSpec): HTMLCanvasElement {
+function luxFrame_(w: number, h: number, d: number, o: FrameSpec): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const pad = o.pad ?? [8, 8, 8, 8];
   const fl = Math.min(1.1, Math.max(0.6, Math.min(...pad) * 0.13));
@@ -357,7 +415,8 @@ export function luxFrame(w: number, h: number, d: number, o: FrameSpec): HTMLCan
 }
 
 /** a slimmer card frame (rails `B` wide) around velvet or parchment: sub-panels, settings cards, speech bubbles */
-export function luxCard(w: number, h: number, d: number, inset: 'velvet' | 'parch', B = 4, tone: VelvetTone = 'teal'): HTMLCanvasElement {
+function luxCard_(w: number, h: number, d: number, inset: 'velvet' | 'parch', B = 4, tone: VelvetTone = 'teal'): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const R = 2.5;
   lacquerRing(c, d, w, h, R, [B, B, B, B]);
@@ -378,7 +437,8 @@ export function luxCard(w: number, h: number, d: number, inset: 'velvet' | 'parc
 }
 
 /** an ivory card with a fine gold double rule and tiny gold corner diamonds (tooltips, tags, objectives) */
-export function luxPaper(w: number, h: number, d: number): HTMLCanvasElement {
+function luxPaper_(w: number, h: number, d: number): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const R = 2;
   c.save(); rr(c, 0.5, 0.5, w - 1, h - 1, R); c.clip();
@@ -397,7 +457,8 @@ export function luxPaper(w: number, h: number, d: number): HTMLCanvasElement {
 }
 
 /** a recessed well: velvet, parchment, or a slot (a velvet cubby in a fine gold rim) */
-export function luxWell(w: number, h: number, d: number, kind: 'velvet' | 'parch' | 'slot', tone: VelvetTone = 'teal', state: 'off' | 'hover' | 'on' = 'off'): HTMLCanvasElement {
+function luxWell_(w: number, h: number, d: number, kind: 'velvet' | 'parch' | 'slot', tone: VelvetTone = 'teal', state: 'off' | 'hover' | 'on' = 'off'): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const R = kind === 'slot' ? Math.min(2.5, w * 0.12) : 2;
   // the lit lower-right lip of the recess and the dark cut edge
@@ -421,7 +482,8 @@ export function luxWell(w: number, h: number, d: number, kind: 'velvet' | 'parch
  * an embossed gold plaque (dark ink text on it): polished leaf with a cylindrical sheen, notched corners, an engraved
  * line inside its edge and a tiny rivet at each end. flat = a plainer plate (no notches, no rivets)
  */
-export function luxPlaque(w: number, h: number, d: number, flat = false, k = 1): HTMLCanvasElement {
+function luxPlaque_(w: number, h: number, d: number, flat = false, k = 1): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const n = flat ? 0 : Math.min(3, h * 0.22);
   const path = (i: number) => {
@@ -460,7 +522,8 @@ export function luxPlaque(w: number, h: number, d: number, flat = false, k = 1):
 }
 
 /** a lacquered board (HUD instrument plates: light text on lacquer) with the gold bead and small corner pieces */
-export function luxBoard(w: number, h: number, d: number, o: { face?: string; corners?: boolean; rim?: number } = {}): HTMLCanvasElement {
+function luxBoard_(w: number, h: number, d: number, o: { face?: string; corners?: boolean; rim?: number } = {}): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const B = o.rim ?? Math.max(3, Math.min(6, Math.round(Math.min(w, h) * 0.12)));
   const R = Math.min(3, B * 0.7);
@@ -486,7 +549,8 @@ export function luxBoard(w: number, h: number, d: number, o: { face?: string; co
 }
 
 /** a round gold-bezelled disc (a porthole / gauge face), with a velvet or ivory face */
-export function luxDisc(w: number, h: number, d: number, o: { face?: string; rimW?: number } = {}): HTMLCanvasElement {
+function luxDisc_(w: number, h: number, d: number, o: { face?: string; rimW?: number } = {}): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 0.5, rw = o.rimW ?? Math.max(2, R * 0.16);
   c.save(); shadow(c, d, 1.5, 0.4, 0.8, 0.6);
@@ -511,7 +575,8 @@ export function luxDisc(w: number, h: number, d: number, o: { face?: string; rim
 }
 
 /** a title ribbon / banner: lacquer with gold edges and swallow-tailed ends (light text on it) */
-export function luxRibbon(w: number, h: number, d: number, tint = '#5a1a1e'): HTMLCanvasElement {
+function luxRibbon_(w: number, h: number, d: number, tint = '#5a1a1e'): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const n = Math.min(h * 0.45, 5);
   const path = (i: number) => { c.beginPath(); c.moveTo(i, i); c.lineTo(w - i, i); c.lineTo(w - n - i * 0.5, h / 2); c.lineTo(w - i, h - i); c.lineTo(i, h - i); c.lineTo(n + i * 0.5, h / 2); c.closePath(); };
@@ -538,7 +603,8 @@ const FACE: Record<LuxBtnStyle, [string, string]> = {
  * (lip colour) under a lacquer face in a gold rim, a gloss band over its upper half, a crisp lit top line. gold /
  * brass are solid leaf with an engraved border.
  */
-export function luxButton(style: LuxBtnStyle, state: 'normal' | 'hover' | 'down' | 'disabled' | 'on', w: number, h: number, d: number, face: [number, number]): HTMLCanvasElement {
+function luxButton_(style: LuxBtnStyle, state: 'normal' | 'hover' | 'down' | 'disabled' | 'on', w: number, h: number, d: number, face: [number, number]): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const [ft, fh] = face;
   const dis = state === 'disabled';
@@ -592,7 +658,8 @@ export function luxButton(style: LuxBtnStyle, state: 'normal' | 'hover' | 'down'
 
 // ------------------------------------------------------------------ small widgets
 /** a folder tab standing on a panel (open at its foot): lacquer in a gold rim; on = lit, a brighter gold */
-export function luxTab(state: 'on' | 'hover' | 'off', w: number, h: number, d: number): HTMLCanvasElement {
+function luxTab_(state: 'on' | 'hover' | 'off', w: number, h: number, d: number): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const R = Math.min(3, h * 0.25);
   const path = (i: number) => { c.beginPath(); c.moveTo(i, h + 1); c.lineTo(i, R + i); c.arcTo(i, i, R + i, i, R); c.lineTo(w - R - i, i); c.arcTo(w - i, i, w - i, R + i, R); c.lineTo(w - i, h + 1); };
@@ -609,7 +676,8 @@ export function luxTab(state: 'on' | 'hover' | 'off', w: number, h: number, d: n
 }
 
 /** the close key: a garnet lacquer key in a gold bezel with an ivory X; size wide, size + 3 tall (lip below) */
-export function luxClose(S: number, state: 'normal' | 'hover' | 'down' | 'disabled', d: number): HTMLCanvasElement {
+function luxClose_(S: number, state: 'normal' | 'hover' | 'down' | 'disabled', d: number): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(S, S + 3, d);
   const top = state === 'hover' ? 0 : state === 'down' ? 3 : 1;
   const dis = state === 'disabled';
@@ -635,7 +703,8 @@ export function luxClose(S: number, state: 'normal' | 'hover' | 'down' | 'disabl
 }
 
 /** a keycap: an ivory (or ebony) key with a soft dish, a dark side and a fine outline */
-export function luxKeycap(w: number, h: number, dark: boolean, down: boolean, d: number): HTMLCanvasElement {
+function luxKeycap_(w: number, h: number, dark: boolean, down: boolean, d: number): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(w, h, d);
   const top = down ? 2 : 0, R = 2;
   rr(c, 0, top, w, h - top, R); c.fillStyle = dark ? '#060302' : '#3a2410'; c.fill();
@@ -649,7 +718,8 @@ export function luxKeycap(w: number, h: number, dark: boolean, down: boolean, d:
 }
 
 /** the slider knob: a polished gold lozenge with grip lines (9 x 14 UI px) */
-export function luxKnob(state: 'normal' | 'hover' | 'down', d: number): HTMLCanvasElement {
+function luxKnob_(state: 'normal' | 'hover' | 'down', d: number): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(9, 14, d);
   const top = state === 'down' ? 1 : 0;
   c.save(); if (state !== 'down') shadow(c, d, 1.2, 0.3, 0.8, 0.6);
@@ -664,7 +734,8 @@ export function luxKnob(state: 'normal' | 'hover' | 'down', d: number): HTMLCanv
 }
 
 /** a checkbox: a recessed ivory box in a fine gold rim, a bold emerald tick */
-export function luxCheck(on: boolean, hover: boolean, down: boolean, S: number, d: number): HTMLCanvasElement {
+function luxCheck_(on: boolean, hover: boolean, down: boolean, S: number, d: number): HTMLCanvasElement {
+  d = 1;
   const [cv, c] = luxCanvas(S, S, d);
   rr(c, 0, 0, S, S, 2); c.fillStyle = '#2a1606'; c.fill();
   rr(c, 0.6, 0.6, S - 1.2, S - 1.2, 1.6); c.fillStyle = goldLeaf(c, 0, 0, S * 2, S * 2); c.fill();
@@ -681,14 +752,15 @@ export function luxCheck(on: boolean, hover: boolean, down: boolean, S: number, 
 }
 
 /** a soft round bubble / light mote (radius r UI px) for the few UI particle effects left */
-export function luxBubble(r: number, d: number): HTMLCanvasElement {
+function luxBubble_(r: number, d: number): HTMLCanvasElement {
+  d = 1;
   const S = Math.ceil(r * 2 + 1);
   return luxCached(`bub|${r}|${d}`, () => {
     const [cv, c] = luxCanvas(S, S, d);
     const cx = S / 2, cy = S / 2;
     c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.strokeStyle = 'rgba(214,244,255,0.85)'; c.lineWidth = Math.max(1 / d, r * 0.22); c.stroke();
     c.beginPath(); c.arc(cx - r * 0.38, cy - r * 0.38, Math.max(0.3, r * 0.24), 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -697,7 +769,8 @@ export function luxBubble(r: number, d: number): HTMLCanvasElement {
  * a gold filigree divider w UI px wide, 9 tall: fine double hairlines tapering out from a centre lozenge, a small scroll
  * curl on each side of it, a dot at each end. Draw it with ui.img at (cx - w / 2, y).
  */
-export function luxDivider(w: number, d: number): HTMLCanvasElement {
+function luxDivider_(w: number, d: number): HTMLCanvasElement {
+  d = 1;
   w = Math.max(24, Math.round(w));
   return luxCached(`div|${w}|${d}`, () => {
     const H = 9, [cv, c] = luxCanvas(w, H, d);
@@ -716,12 +789,13 @@ export function luxDivider(w: number, d: number): HTMLCanvasElement {
     c.beginPath(); c.moveTo(cx - 3.4, cy); c.lineTo(cx, cy - 3.2); c.lineTo(cx + 3.4, cy); c.lineTo(cx, cy + 3.2); c.closePath(); c.fillStyle = g; c.fill();
     c.restore();
     c.beginPath(); c.arc(cx, cy, 0.85, 0, Math.PI * 2); c.fillStyle = '#fff8dc'; c.fill();
-    return cv;
+    return luxPixel(cv);
   });
 }
 
 /** a small gold diamond (a list bullet / the menu's selection mark), s UI px across */
-export function luxGem(s: number, d: number, lit = true): HTMLCanvasElement {
+function luxGem_(s: number, d: number, lit = true): HTMLCanvasElement {
+  d = 1;
   return luxCached(`gem|${s}|${d}|${lit}`, () => {
     const S = s + 2, [cv, c] = luxCanvas(S, S, d), m = S / 2, r = s / 2;
     c.save(); shadow(c, d, 1, 0.3, 0.5, 0.6);
@@ -729,7 +803,7 @@ export function luxGem(s: number, d: number, lit = true): HTMLCanvasElement {
     c.fillStyle = lit ? goldBevel(c, m - r, m + r, 1.1) : '#7a5a30'; c.fill();
     c.restore();
     c.beginPath(); c.moveTo(m - r, m); c.lineTo(m, m - r); c.lineTo(m, m); c.closePath(); c.fillStyle = 'rgba(255,252,230,0.5)'; c.fill();
-    return cv;
+    return luxPixel(cv);
   });
 }
 
@@ -744,3 +818,22 @@ export const LUX_TEXT = {
   /** the chosen word: warm gold */
   wordHot: { font: 'big' as const, color: '#fff6d4', color2: '#e8b048', outline: '#1e0e04', shadow: '#000000' },
 };
+
+// v8f: every painter returns clean pixel art at one texel per UI px
+export const luxFrame: typeof luxFrame_ = (...a: Parameters<typeof luxFrame_>) => luxPixel(luxFrame_(...a));
+export const luxCard: typeof luxCard_ = (...a: Parameters<typeof luxCard_>) => luxPixel(luxCard_(...a));
+export const luxPaper: typeof luxPaper_ = (...a: Parameters<typeof luxPaper_>) => luxPixel(luxPaper_(...a));
+export const luxWell: typeof luxWell_ = (...a: Parameters<typeof luxWell_>) => luxPixel(luxWell_(...a));
+export const luxPlaque: typeof luxPlaque_ = (...a: Parameters<typeof luxPlaque_>) => luxPixel(luxPlaque_(...a));
+export const luxBoard: typeof luxBoard_ = (...a: Parameters<typeof luxBoard_>) => luxPixel(luxBoard_(...a));
+export const luxDisc: typeof luxDisc_ = (...a: Parameters<typeof luxDisc_>) => luxPixel(luxDisc_(...a));
+export const luxRibbon: typeof luxRibbon_ = (...a: Parameters<typeof luxRibbon_>) => luxPixel(luxRibbon_(...a));
+export const luxButton: typeof luxButton_ = (...a: Parameters<typeof luxButton_>) => luxPixel(luxButton_(...a));
+export const luxTab: typeof luxTab_ = (...a: Parameters<typeof luxTab_>) => luxPixel(luxTab_(...a));
+export const luxClose: typeof luxClose_ = (...a: Parameters<typeof luxClose_>) => luxPixel(luxClose_(...a));
+export const luxKeycap: typeof luxKeycap_ = (...a: Parameters<typeof luxKeycap_>) => luxPixel(luxKeycap_(...a));
+export const luxKnob: typeof luxKnob_ = (...a: Parameters<typeof luxKnob_>) => luxPixel(luxKnob_(...a));
+export const luxCheck: typeof luxCheck_ = (...a: Parameters<typeof luxCheck_>) => luxPixel(luxCheck_(...a));
+export const luxBubble = luxBubble_;
+export const luxDivider = luxDivider_;
+export const luxGem = luxGem_;

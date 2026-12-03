@@ -1,5 +1,5 @@
-// v6 STAT ROWS: what packed gear adds up to, as carved slots instead of plain text lines. Each row is an inset strip
-// (shadowed top wall, lit lower lip, a good-green / bad-coral keel on the left, brass pins), a hand-shaded 9x9 ICON
+// v6 STAT ROWS: what packed gear adds up to, as lux slots instead of plain text lines. Each row is a velvet well in
+// a gold rim (an emerald / garnet gem keel on the left, a gold stud), a hand-shaded 9x9 ICON
 // for the stat in a brass-rimmed socket, the VALUE in big Jersey numerals and the label beside it. Rows pop in one by
 // one and flash when their value changes. Plus the POCKET METER: one stitched pocket per bag cell, filled ones in
 // worn brass leather (coral when the bag is full), the newest one popping.
@@ -10,6 +10,7 @@ import type { PixelUI } from '../pixel/ui';
 import { bigText } from './plates';
 import { hpify } from '../../combat/types';
 import { ramp } from './pixtex';
+import { luxWell, luxDisc } from '../pixel/lux';
 
 // ------------------------------------------------------------------ the stat icons (9 x 9, ink + 3-4 tones)
 type Rows = string[];
@@ -64,44 +65,32 @@ function icon(name: string): HTMLCanvasElement {
   return c;
 }
 
-// ------------------------------------------------------------------ the carved strip behind a row
+// ------------------------------------------------------------------ the lux strip behind a row
+// v8f: a velvet well in a fine gold rim (src/ui/pixel/lux.ts) with a cut-gem keel down its left edge (emerald for a
+// gain, garnet for a loss) and a gold stud at the right end; the icon sits in a little gold-bezelled porthole
 const stripCache = new Map<string, HTMLCanvasElement>();
 function strip(w: number, h: number, good: boolean): HTMLCanvasElement {
   const key = `${w}|${h}|${good}`;
   let c = stripCache.get(key);
   if (c) return c;
+  const well = luxWell(w, h, 1, 'velvet', good ? 'teal' : 'oxblood');
   c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d')!;
+  x.drawImage(well, 0, 0);
   const f = (px: number, py: number, ww: number, hh: number, col: string) => { x.fillStyle = col; x.fillRect(px, py, ww, hh); };
-  const K = ramp(good ? '#5fae3f' : '#e0564a'), T = ['#04121a', '#0a1e26', '#0e2a32', '#14363e', '#2c6b70'];
-  // the inset: an ink rim with clipped corners, a shadowed top wall, the floor in two tones, a lit lower lip
-  f(1, 0, w - 2, h, '#030a0e'); f(0, 1, w, h - 2, '#030a0e');
-  f(1, 1, w - 2, h - 2, T[2]); f(1, 1, w - 2, 1, T[0]); f(1, 2, w - 2, 1, T[1]);
-  f(1, Math.ceil(h / 2), w - 2, Math.floor(h / 2) - 1, T[3]);
-  f(1, h - 2, w - 2, 1, T[4]);
-  // faint ripples on the floor (two broken lines)
-  for (let px = 6; px < w - 4; px++) { if ((px * 7) % 23 < 9) f(px, Math.round(h * 0.42), 1, 1, T[3]); if ((px * 5 + 11) % 29 < 7) f(px, Math.round(h * 0.75), 1, 1, T[4]); }
-  // the keel: a good-green / bad-coral bar down the left edge, lit on its left
-  f(1, 2, 3, h - 4, K[2]); f(1, 2, 1, h - 4, K[4]); f(1, 2, 3, 1, K[5]); f(3, 2, 1, h - 4, K[1]);
-  // brass pins at the right end
-  for (const py of [3, h - 4]) { f(w - 4, py, 2, 1, '#f2c66d'); f(w - 4, py + 1, 1, 1, '#c8913a'); f(w - 3, py + 1, 1, 1, '#5a3a14'); }
+  const K = ramp(good ? '#2f9c58' : '#c8343e');
+  // the gem keel: an ink-cut faceted bar, lit on its left, a sparkle at the top
+  f(1, 2, 4, h - 4, '#140806'); f(2, 3, 2, h - 6, K[3]); f(2, 3, 1, h - 6, K[5]); f(3, Math.ceil(h / 2), 1, Math.floor(h / 2) - 3, K[1]);
+  f(2, 3, 1, 1, '#ffffff');
+  // a gold stud at the right end
+  f(w - 5, Math.floor(h / 2) - 1, 3, 3, '#5a3608'); f(w - 5, Math.floor(h / 2) - 1, 2, 2, '#f3d98e'); f(w - 5, Math.floor(h / 2) - 1, 1, 1, '#fff6d6');
   stripCache.set(key, c);
   return c;
 }
-/** the icon's socket: a little dark disc in a brass rim (11 x 11) */
+/** the icon's socket: a gold-bezelled porthole with a velvet face (13 x 13) */
 let socketCv: HTMLCanvasElement | null = null;
 function socket() {
-  if (socketCv) return socketCv;
-  const c = document.createElement('canvas'); c.width = c.height = 13;
-  const x = c.getContext('2d')!;
-  for (let y = 0; y < 13; y++) for (let px = 0; px < 13; px++) {
-    const dx = px - 6, dy = y - 6, d = Math.hypot(dx, dy);
-    if (d > 6.4) continue;
-    x.fillStyle = d > 5.6 ? '#1a0e06' : d > 4.6 ? (dx + dy < 0 ? '#f2c66d' : '#8a5a24') : dx + dy < -2 ? '#0a161c' : '#12262e';
-    x.fillRect(px, y, 1, 1);
-  }
-  socketCv = c;
-  return c;
+  return (socketCv ??= luxDisc(13, 13, 1, { face: '#14283c', rimW: 2 }));
 }
 
 const seen = new Map<string, { v: string; t: number }>();
@@ -151,21 +140,21 @@ export function pocketMeter(ui: PixelUI, used: number, total: number, x: number,
   const full = used >= total;
   if (used > lastUsed && lastUsed >= 0) { popT = t; popI = used - 1; }
   lastUsed = used;
-  const B = full ? ramp('#e0564a') : ramp('#c8913a');
+  const B = full ? ramp('#c8343e') : ramp('#d6a94f');
   for (let i = 0; i < total; i++) {
     const px = x + (i % perRow) * step, py = y + Math.floor(i / perRow) * (ph + 2);
     const on = i < used;
     const bump = on && i === popI && t - popT < 0.3 ? Math.round(Math.sin((t - popT) / 0.3 * Math.PI) * 2) : 0;
     const yy = py - bump;
     // ink rim, then a filled pocket (lit top, body, shaded bottom, a stitch) or an empty one (dark, stitched corners)
-    ui.fill(px, yy, pw, ph, '#030a0e');
+    ui.fill(px, yy, pw, ph, '#140806');
     if (on) {
       ui.fill(px + 1, yy + 1, pw - 2, ph - 2, B[3]); ui.fill(px + 1, yy + 1, pw - 2, 1, B[5]); ui.fill(px + 1, yy + ph - 2, pw - 2, 1, B[1]);
       if (pw >= 5) ui.fill(px + Math.floor(pw / 2), yy + 2, 1, 1, B[4]);
       if (bump) ui.fill(px + 1, yy + 1, pw - 2, ph - 2, '#ffffff', 0.5);
     } else {
-      ui.fill(px + 1, yy + 1, pw - 2, ph - 2, '#0e2a32'); ui.fill(px + 1, yy + ph - 2, pw - 2, 1, '#14363e');
-      ui.fill(px + 1, yy + 1, 1, 1, '#2c6b70'); ui.fill(px + pw - 2, yy + 1, 1, 1, '#2c6b70');
+      ui.fill(px + 1, yy + 1, pw - 2, ph - 2, '#0d2935'); ui.fill(px + 1, yy + ph - 2, pw - 2, 1, '#8f6019');
+      ui.fill(px + 1, yy + 1, pw - 2, 1, '#061620');
     }
   }
   // a glint travelling along the filled pockets

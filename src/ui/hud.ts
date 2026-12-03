@@ -81,7 +81,7 @@ export class Hud {
 
   constructor() {
     const key = new THREE.DirectionalLight('#fff4e6', 2.4); key.position.set(-2, 3, 5);
-    const fill = new THREE.HemisphereLight('#bfe8ff', '#402030', 1.2);
+    const fill = new THREE.HemisphereLight('#bfe8ff', '#4a3a8a', 1.3);
     this.scene.add(key, fill);
     // clam
     const st = shellTex();

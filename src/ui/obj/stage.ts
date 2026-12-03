@@ -1,5 +1,6 @@
 // UI as OBJECTS: a little studio of lit 3D models that lives inside a PixelUI layer (rendered after post, so it
-// is crisp, unfogged and never tone-mapped by the world). Children are placed in UI pixels with y down, exactly
+// is crisp, unfogged and never tone-mapped by the world; v8f: at ONE texel per UI px, blown up with nearest pixels,
+// so the miniatures are pixel art on the UI's grid, src/gfx/post.ts renderStagesPixel). Children are placed in UI pixels with y down, exactly
 // like ui.fill() / ui.text(), so 3D pieces and the 2D plaques / numbers on top of them share one layout.
 //
 //   const st = new UiStage();
@@ -21,6 +22,8 @@ export class UiStage {
 
   constructor(o: { key?: number; fill?: number } = {}) {
     this.root.name = 'uiStage';
+    // v8f: Post renders stage roots at one texel per UI px (pixel art) before the overlay's own pass
+    this.root.userData.uiStage = true;
     const hemi = new THREE.HemisphereLight('#fff2e2', '#5a4a6a', 1.15);
     this.key = new THREE.DirectionalLight('#ffeccc', o.key ?? 3.0);
     this.key.position.set(-0.55, 0.8, 1);

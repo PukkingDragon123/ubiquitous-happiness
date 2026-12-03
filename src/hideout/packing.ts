@@ -34,6 +34,7 @@ import { itemModel } from '../backpack/models';
 import { itemIconBox, keyName, PixelUI } from '../ui/pixel/ui';
 import type { Input } from '../core/input';
 import { UiStage } from '../ui/obj/stage';
+import { skin } from '../ui/pixel/skins';
 import { AbilityMedallion } from '../ui/obj/medallion';
 import { audio } from '../audio/audio';
 import { K, itemHead, itemBody } from './itemCard';
@@ -872,7 +873,10 @@ export class Packing {
     const ry = ui.h - 66 + y0, x0 = 14, step = 42, n = Math.max(3, this.medals.length);
     const rw = n * step + 10;
     // the label and a slim gold cord (sagging gently between the hang points; never drawn over a medallion)
-    ui.text('ABILITIES', x0 + 2, ry - 13, { font: 'small', color: '#e8c468', shadow: '#0a0402' });
+    // v8f: the label on a little gold-leaf plaque (the lux kit)
+    const lw = Math.ceil(ui.measure('ABILITIES', 'small')) + 14;
+    ui.img(skin('brass', lw, 13), x0, ry - 16);
+    ui.text('ABILITIES', x0 + 7, ry - 13, { font: 'small', color: '#2a1606', shadow: '#f8dc8a' });
     for (let xx = 0; xx < rw; xx++) {
       const u = (xx % step) / step, yy = ry + Math.round(Math.sin(u * Math.PI) * 2);
       ui.fill(x0 + xx, yy, 1, 2, '#1e0e04', 0.85); ui.fill(x0 + xx, yy, 1, 1, '#d8b060');
@@ -896,7 +900,11 @@ export class Packing {
       ui.block(hx - 17, cy - 17, 34, 34);
       if (hov) { const it = skillItem(m.id); ui.tooltip([{ text: SKILL_NAMES[m.id] ?? (ABILITY_NAME as Record<string, string>)[m.id] ?? m.id, font: 'title', color: K.brass2 }, { text: it ? `from your ${it.name}` : 'granted by your gear', color: K.cream2, font: 'small' }], { kind: 'dark', maxW: 170 }); }
     }
-    if (!this.medals.length) ui.text('pack gear to gain abilities', x0 + 4, ry + 12, { font: 'small', color: K.dim2, outline: K.ink2 });
+    if (!this.medals.length) {
+      const hw = Math.ceil(ui.measure('pack gear to gain abilities', 'small')) + 14;
+      ui.img(skin('dark', hw, 17), x0, ry + 7);
+      ui.text('pack gear to gain abilities', x0 + 7, ry + 12, { font: 'small', color: '#fbf1d6', shadow: '#06141a' });
+    }
   }
   /** the kit wall's name board, hung over the wall; page knobs when there is more than one page */
   private drawWallSign(ui: PixelUI, onPage: number, total: number, pages: number, dy: number): [number, number, number, number] | null {

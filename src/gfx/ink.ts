@@ -1,4 +1,6 @@
-// v8e "2D illustration" ink: bold black outlines on everything solid, so the low-poly 3D reads like an inked drawing.
+// v8e "2D illustration" ink, v8f THIN: a fine, subtle silhouette line (1 internal px, ~1-2 device px at 720p) on
+// everything solid, in a dark TINTED shade of the outlined thing's own colour (never pure black), fading out quickly
+// with distance; crease lines are off by default (?crease=1).
 //
 // 1. The world (screen space, no extra pass): the underwater / dry-fog pass in post.ts (src/gfx/post.ts) looks at
 //    each low-res pixel's neighbourhood in the depth buffer. A pixel whose ring (radius INK.radius internal px, ~2-3)
@@ -29,9 +31,11 @@ export const INK = {
   /** master strength of the world ink 0..1 */
   uInk: { value: q.get('ink') === '0' ? 0 : 1 },
   /** crease / inner line strength 0..1 */
-  uCrease: { value: q.get('crease') === '0' ? 0 : 0.8 },
-  /** the ink: a deep blue-black (pure black reads as a hole on the dark abyss floors) */
-  uInkCol: { value: new THREE.Color('#07060c') },
+  uCrease: { value: q.get('crease') === '1' ? 0.25 : 0 },
+  /** the ink: a deep indigo, mixed half and half with a dark shade of the outlined surface's own colour */
+  uInkCol: { value: new THREE.Color('#1c1638') },
+  /** line opacity at full weight (subtle, not a black wall) */
+  uInkA: { value: 0.62 },
   /** silhouette ring radius in internal pixels (set by Post from the internal height) */
   uInkR: { value: 2 },
   /** the focus distance (m): lines are full weight up to it and thin with distance beyond (1 px far away), so thin
@@ -55,7 +59,7 @@ export function inkFocus(cam: THREE.Camera): number {
 }
 
 /** ring radius (internal px) for an internal render height: ~2 px at 360-440, 3 px from ~520 up */
-export function inkRadius(h: number) { return Math.max(1, Math.min(3, Math.round(h / 190))); }
+export function inkRadius(_h: number) { return 1; }
 
 // ------------------------------------------------------------------ the world mask (scene alpha)
 const BLEND: Record<number, [number, number, number, number] | undefined> = {
@@ -136,7 +140,7 @@ export function inkPrepare(scene: THREE.Object3D) {
 
 /** the post-pass GLSL: call inkEval(uv, d, ...) in a shader with tColor (alpha = mask), tDepth, linDepth(), uInvProj */
 export const INK_GLSL = /* glsl */ `
-uniform float uInk; uniform float uCrease; uniform vec3 uInkCol; uniform float uInkR; uniform float uInkNear; uniform vec2 uInkFade; uniform vec2 uTexel;
+uniform float uInk; uniform float uInkA; uniform float uCrease; uniform vec3 uInkCol; uniform float uInkR; uniform float uInkNear; uniform vec2 uInkFade; uniform vec2 uTexel;
 vec3 inkView(vec2 uv, float d) { vec4 v = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return v.xyz / v.w; }
 // a: ink amount 0..1, dOut: the depth the pixel should be fogged at, nc: the colour of the outlined surface
 void inkEval(vec2 uv, float d, out float a, out float dOut, out vec3 nc) {
@@ -179,21 +183,14 @@ void inkEval(vec2 uv, float d, out float a, out float dOut, out vec3 nc) {
     }
   }
   if (best < 1e8) {
-    a = 1.0; dOut = bestD;
-    // far lines soften into a dark shade of the thing they outline (they never draw a hard black web on the horizon)
-    a *= 1.0 - 0.75 * smoothstep(uInkFade.x, uInkFade.y, best);
-    // thin strands away from the focus get a soft line in a dark shade of their own colour, not solid ink
-    if (bestThin) a *= 1.0 - 0.6 * smoothstep(uInkNear * 0.5, uInkNear * 1.2, best);
+    a = uInkA; dOut = bestD;
+    // lines fade out quickly with distance (no dark web over the background)
+    a *= 1.0 - smoothstep(uInkFade.x, uInkFade.y, best);
+    // thin strands get a fainter line, so twigs and kelp threads never turn into scribbles
+    if (bestThin) a *= 0.45;
     return;
   }
   if (c0.a < 0.5 || d >= 0.99999) return;
-  // ---- the inner rim: an inked pixel right on its own silhouette (a much farther neighbour) is ink too, so the
-  // line straddles the edge (R + 1 px) and reads bold
-  float tolIn = tol0 + g * 1.6;
-  bool thinPx = (zl - zc > tolIn && zr - zc > tolIn) || (zd - zc > tolIn && zu - zc > tolIn);
-  if (zc < uInkNear * 1.15 && !thinPx && (zl - zc > tolIn || zr - zc > tolIn || zd - zc > tolIn || zu - zc > tolIn)) {
-    a = 1.0 - 0.75 * smoothstep(uInkFade.x, uInkFade.y, zc); nc = c0.rgb; return;
-  }
   // ---- creases: one-sided tangents bend sharply (only inside inked surfaces, not on their silhouettes)
   if (uCrease <= 0.0) return;
   vec3 pc = inkView(uv, d);
@@ -206,12 +203,12 @@ void inkEval(vec2 uv, float d, out float a, out float dOut, out vec3 nc) {
     bend = max(bend, 1.0 - dot(t1, t2));
   }
   // ~40 deg+ bends ink fully; gentle facet steps of a smooth body stay clean
-  a = uCrease * smoothstep(0.22, 0.32, bend) * (1.0 - smoothstep(uInkFade.x * 0.6, uInkFade.x * 1.2, zc));
+  a = uCrease * smoothstep(0.3, 0.45, bend) * (1.0 - smoothstep(uInkFade.x * 0.4, uInkFade.x * 0.8, zc));
   nc = c0.rgb;
 }
 vec3 inkApply(vec3 col, float a, vec3 nc, float z) {
   if (a <= 0.0) return col;
-  vec3 ink = mix(uInkCol, nc * 0.28, smoothstep(uInkFade.x, uInkFade.y, z));
+  vec3 ink = mix(uInkCol, nc * 0.3, 0.5);
   return mix(col, ink, clamp(a, 0.0, 1.0) * uInk);
 }
 `;

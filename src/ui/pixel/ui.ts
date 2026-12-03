@@ -17,13 +17,13 @@
 // Widgets return their result directly (button -> clicked, slider -> new value, tabs -> index, list -> clicked
 // row). Anything drawn with panel()/block() swallows the mouse: check `ui.overUI` before world interaction.
 import { luxGem } from './lux';
-import { uiSize, setUiDensity } from './hd';
+import { uiSize } from './hd';
 import * as THREE from 'three';
 import type { Input } from '../../core/input';
 import { audio } from '../../audio/audio';
 import { itemIcon, getItem, ITEMS, RARITY_COLOR } from '../../game/items';
 import { drawText, measure, wrap, lineH, capH, setTextDensity, type FontName, type TextOpts } from './font';
-import { skin, btnSkin, btnFace, PAD, BTN, LIP, KIT, KEYCAP_H, keycapBody, closeArt, tabSkin, knobArt, checkArt, bubbleArt, causticTile, type SkinKind, type BtnStyle, type BtnState } from './skins';
+import { skin, btnSkin, btnFace, PAD, BTN, LIP, KIT, KEYCAP_H, keycapBody, closeArt, tabSkin, knobArt, checkArt, type SkinKind, type BtnStyle, type BtnState } from './skins';
 import { icon, iconTex, mouseTex, cursorTex, type CursorName } from './art';
 import { easeOutBack } from '../../core/math';
 import { iconAt } from '../../backpack/icons';
@@ -268,7 +268,6 @@ export class PixelUI {
     this.dt = dt;
     this.frameNo++;
     PixelUI.stack.push(this);
-    if (!this.fixed) setUiDensity(this.hd);
     this.ctx.setTransform(this.hd, 0, 0, this.hd, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.globalAlpha = 1;
@@ -930,7 +929,7 @@ export class PixelUI {
     const X = x + dx;
     this.fill(X + 2, y + 2, w, h, '#000000', 0.28 * a);
     this.frame('paper', X, y, w, h, a);
-    if (done) this.fill(X + 1, y + 1, w - 2, h - 4, '#d6efc0', 0.55 * a);
+    if (done) this.fill(X + 3, y + 3, w - 6, h - 6, '#b8e0a0', 0.4 * a);
     if (ready || o.pulse) {
       const p = 0.5 + 0.5 * Math.sin(this.t * 6);
       this.rect(X - 1, y - 1, w + 2, h + 2, ready ? KIT.kelp[2] : KIT.brass[3]);
@@ -948,14 +947,14 @@ export class PixelUI {
       const sw = stampW - 4, sh = Math.round(this.cap('small')) + 5;
       const p = 1 + Math.round(Math.max(0, Math.sin(this.t * 6)) * 1);
       const sx = rx - sw, sy = y + 3 + Math.round((rowH - sh) / 2) - (p - 1);
-      this.fill(sx, sy, sw, sh, KIT.ink, a); this.fill(sx + 1, sy + 1, sw - 2, sh - 2, KIT.kelp[2], a); this.fill(sx + 1, sy + 1, sw - 2, 1, KIT.kelp[3], a);
-      this.text(stamp, sx + sw / 2, sy + 3, { font: 'small', color: '#ffffff', outline: KIT.kelp[0], align: 'center', alpha: a });
+      this.img(btnSkin('green', 'normal', sw, sh + 3), sx, sy - 2, { alpha: a });
+      this.text(stamp, sx + sw / 2, sy + 2, { font: 'small', color: '#ffffff', outline: KIT.kelp[0], align: 'center', alpha: a });
       rx = sx - 5;
     }
     if (count) this.text(count, rx, ty, { font: F, color: done ? '#2a6a1a' : '#7a4a14', shadow: null, align: 'right', alpha: a });
     if (barH) {
       const bx2 = X + 22, bw = X + w - 7 - bx2, by2 = y + 3 + rowH;
-      this.fill(bx2, by2, bw, 4, KIT.cream[0], a); this.fill(bx2 + 1, by2 + 1, bw - 2, 2, '#e9dbb6', a);
+      this.fill(bx2, by2, bw, 4, '#5a3608', a); this.fill(bx2 + 1, by2 + 1, bw - 2, 2, '#2a1606', a); this.fill(bx2 + 1, by2 + 3, bw - 2, 1, '#d6a94f', a);
       const shown = this.ease(id + ':bar', frac, 8);
       const fw = Math.round((bw - 2) * shown);
       if (fw > 0) { this.fill(bx2 + 1, by2 + 1, fw, 2, done ? KIT.kelp[2] : KIT.brass[2], a); this.fill(bx2 + 1, by2 + 1, fw, 1, done ? KIT.kelp[3] : KIT.brass[3], a); }
