@@ -7,7 +7,8 @@
 //   POST OFFICE the manatee's mail panel: your pack as 3D models in slots (click to pick, a POST stamp on picked
 //               ones, a house mark on what home needs), six parcel stamps for her bag, the "builds at home" list with
 //               before / after bars, SEND / ALL MATERIALS / DONE
-//   PAUSE       a kit panel: where you are, RESUME / BACKPACK / QUIT TO HOME, the run-is-saved note
+//   PAUSE       the shared pause screen (src/title/pages.ts PausePanel): where you are, RESUME / BACKPACK / QUIT TO
+//               HOME, the run-is-saved note
 //
 //   const hud = new DungeonHud();  overlays: [..., hud.ui.layer];  hud.resize(w, h, pr)
 //   const act = hud.draw(dt, state, input)   -> 'resume' | 'bag' | 'quit' | 'mail:send' | 'mail:close' | 'mail:mats' | 'mail:<uid>' | null
@@ -27,6 +28,7 @@ import { hpText, hpify } from '../combat/types';
 import { ramp } from '../ui/obj/pixtex';
 import { hudArt } from '../ui/hudArt';
 import type { ItemInst } from '../game/run';
+import { PausePanel } from '../title/pages';
 
 export interface HudAnchor { x: number; y: number; on: boolean }
 export interface Prompt {
@@ -100,7 +102,7 @@ export class DungeonHud {
     // (speech bubbles wait while the post office or the pause card is up: they would sit on top of the panel)
     if (!s.mail && !s.paused) extra?.(ui);
     if (s.mail) out = this.mailPanel(s.mail);
-    if (s.paused) out = this.pauseCard(s) ?? out;
+    if (s.paused) out = this.pauseCard(s, dt) ?? out;
     ui.end();
     return out;
   }
@@ -344,48 +346,23 @@ export class DungeonHud {
   }
 
   // ---------------------------------------------------------------- pause
-  private pauseCard(s: DungeonHudState): string | null {
-    const ui = this.ui;
-    const pop = Math.min(1, this.pauseT * 6), e = 1 + 2.4 * (pop - 1) ** 3 + 1.4 * (pop - 1) ** 2;
-    const W = 250, note = 'Your run is saved: RESUME it from home any time.';
-    const H = 16 + 22 + 8 + ui.lh('body') + ui.lh('small') + 6 + 3 * 30 + 2 + wrap(note, 'small', W - 36, ui.hd).length * ui.lh('small') + 16;
-    const x = Math.round((ui.w - W) / 2), y = Math.round((ui.h - H) / 2) + Math.round((1 - e) * 20);
-    const a = Math.min(1, this.pauseT * 8);
-    ui.fill(0, 0, ui.w, ui.h, PAL.ink2, 0.6 * a);
-    ui.block(0, 0, ui.w, ui.h);
-    ui.fill(x + 3, y + 3, W, H, '#000000', 0.35 * a);
-    ui.frame('wood', x, y, W, H, a);
-    ui.panelFx('wood', x, y, W, H, 'pausecard', a);
-    const cap = 22;
-    bigText(ui, 'PAUSED', x + W / 2, y + 16, { cap, color: PAL.cream, color2: PAL.brass2, align: 'center', alpha: a });
+  private pausePanel = new PausePanel();
+  /** the run's pause screen (the shared PausePanel): where you are, RESUME / BACKPACK / QUIT TO HOME */
+  private pauseCard(s: DungeonHudState, dt: number): string | null {
+    if (this.pauseF === 1) this.pausePanel.open('resume');
     // where you are: the area, metres from home, the depth
     const parts = s.where.split('·').map((q) => q.trim()).filter(Boolean);
     const area = parts[0] ?? '';
     const far = parts.find((q) => /FROM HOME/.test(q)) ?? '';
     const dep = parts.find((q) => /^-?\d+ M$/.test(q)) ?? '';
-    let ty = y + 16 + cap + 8;
-    ui.text(area, x + W / 2, ty, { font: 'body', color: PAL.brass2, align: 'center', alpha: a });
-    ty += ui.lh('body');
-    const info = [far.replace(' FROM HOME', ''), dep].filter(Boolean);
-    if (info.length) {
-      const hg = GLYPH.house(), dg = GLYPH.down();
-      const t1 = info[0] ?? '', t2 = info[1] ?? '';
-      const w1 = t1 ? hg.width + 3 + ui.measure(t1 + ' FROM HOME', 'small') : 0, w2 = t2 ? dg.width + 3 + ui.measure(t2 + ' DEEP', 'small') : 0;
-      let cx = x + W / 2 - (w1 + w2 + (t1 && t2 ? 14 : 0)) / 2;
-      if (t1) { ui.img(hg, cx, ty, { alpha: a }); ui.text(t1 + ' FROM HOME', cx + hg.width + 3, ty + 1, { font: 'small', color: PAL.cream, alpha: a }); cx += w1 + 14; }
-      if (t2) { ui.img(dg, cx, ty + 2, { alpha: a }); ui.text(t2 + ' DEEP', cx + dg.width + 3, ty + 1, { font: 'small', color: PAL.cream, alpha: a }); }
-      ty += ui.lh('small') + 6;
-    }
-    let out: string | null = null;
-    const bw = W - 48, bx = x + 24, bh = 24;
-    if (ui.button('p:resume', 'RESUME', bx, ty, bw, bh, { style: 'green', key: 'Escape', keyLabel: 'ESC' }) && this.pauseF > 1) out = 'resume';
-    ty += bh + 6;
-    if (ui.button('p:bag', 'BACKPACK', bx, ty, bw, bh, { style: 'brass', key: 'Tab' })) out = 'bag';
-    ty += bh + 6;
-    if (ui.button('p:quit', 'QUIT TO HOME', bx, ty, bw, bh, { style: 'red' })) out = 'quit';
-    ty += bh + 8;
-    ui.textBox(note, x + 18, ty, W - 36, { font: 'small', color: PAL.dim, align: 'center' });
-    return out;
+    const sub = [area, far, dep ? dep.replace('-', '') + ' DEEP' : ''].filter(Boolean).join('  -  ');
+    const id = this.pausePanel.draw(this.ui, dt, {
+      title: 'PAUSED', sub,
+      items: [{ id: 'resume', label: 'RESUME' }, { id: 'bag', label: 'BACKPACK' }, { id: 'quit', label: 'QUIT TO HOME', danger: true }],
+      keys: { Tab: 'bag' }, note: 'Your run is saved: RESUME it from home any time.',
+    });
+    if (id === 'close') return this.pauseF > 1 ? 'resume' : null;
+    return id;
   }
 }
 

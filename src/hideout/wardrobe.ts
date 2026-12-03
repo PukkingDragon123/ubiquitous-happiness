@@ -38,7 +38,9 @@ export class WardrobePanel {
     y += wobble(this.t);
     ui.block(x, y - 10, W, H + 10);
     ui.fill(x + 4, y + 5, W, H, '#000000', 0.4);
+    ui.seat(x, y, W, H);
     ui.img(panelArt('wardrobe', W, H), x, y);
+    ui.ink('home:wardrobe', x, y, W, H);
     brassPlate(ui, 'WARDROBE', x + W / 2, y - 9, { font: 'title' });
     let close = ui.closeButton('ward:x', x + W - 16, y - 6, { size: 20, key: null });
     const [il, it] = PANEL_IN.wardrobe;

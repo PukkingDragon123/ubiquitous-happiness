@@ -24,43 +24,44 @@ export const lerpC = (a: C, b: C, t: number): C => [Math.round(a[0] + (b[0] - a[
 export const hash = (a: number, b = 0) => { let n = (a * 374761393 + b * 668265263) | 0; n = (n ^ (n >>> 13)) * 1274126177; return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
 
 /** the kit's hue-shifted ramps, dark -> light */
+/** v8c: BOLDER ramps: deeper hue-shifted shadows (plum / navy), punchier saturated mids, warm bright lights */
 export const R = {
   ink: hx('#0b1622'),
   /** weathered ship planks: plum shadows -> honey lights (9) */
-  wood: ramp('#1a0e14', '#2e1a1c', '#48291f', '#653b27', '#845230', '#a26b3e', '#bd8751', '#d6a76c', '#ecca95'),
+  wood: ramp('#1a0a18', '#34122a', '#561e2a', '#7c3226', '#a4482a', '#c66632', '#e08a40', '#f2b25c', '#ffdc8c'),
   /** salt-bleached driftwood: violet-grey shadows -> bone (7) */
-  salt: ramp('#3a3236', '#5a5150', '#7c7268', '#9e9382', '#bdb29b', '#d8cfb6', '#efe8d2'),
+  salt: ramp('#3a2c3c', '#5c4c58', '#80706e', '#a89884', '#cbbc9c', '#e6dab6', '#fff6dc'),
   /** sea-worn teal paint (7) */
-  paint: ramp('#071d24', '#0e3238', '#164a4a', '#21645c', '#327e70', '#4f9c86', '#7cbfa2'),
+  paint: ramp('#03161e', '#062e38', '#08484c', '#0c6862', '#14907a', '#2cb894', '#6ae0b8'),
   /** old white paint flakes (5) */
   chalk: ramp('#5e6866', '#8e9894', '#b8c0b8', '#dce0d4', '#f4f4e8'),
   iron: ramp('#0c0e14', '#1e2230', '#363c4a', '#56606a', '#848e96', '#bcc4c8'),
-  rust: ramp('#33120a', '#5a2414', '#84391c', '#aa5626', '#c87a3a', '#e4a25a'),
-  rope: ramp('#1e1309', '#3e2b12', '#644a22', '#8c6e38', '#b49250', '#d6b874', '#efdba4'),
+  rust: ramp('#3a0e08', '#661c10', '#962e16', '#c44a1e', '#e8702c', '#ff9c48'),
+  rope: ramp('#200e06', '#44260e', '#704616', '#a06a22', '#cc9234', '#ecbc52', '#ffe48e'),
   barn: ramp('#1c1a22', '#38353c', '#5c5759', '#837c76', '#aaa196', '#cec6b6', '#efe9dc'),
   limpet: ramp('#2a1e1a', '#4c3a30', '#73594a', '#9a7c62', '#c0a080', '#e2c8a4', '#f8ead0'),
-  snail: ramp('#2a1408', '#5a2e12', '#8a4e1e', '#b8782e', '#dca04a', '#f4c876', '#fff0c0'),
+  snail: ramp('#2a1004', '#62280c', '#984814', '#cc741e', '#f0a030', '#ffd060', '#fff4c0'),
   shell: ramp('#4a1820', '#7e2e30', '#b2513e', '#d8795a', '#f0a27c', '#fccaa6', '#fff0dc'),
   /** coralline crust: deep magenta -> pale pink (7) */
-  coral: ramp('#36101f', '#5e1c36', '#8c2f4c', '#b44e66', '#d67486', '#eda2ac', '#fbd2d2'),
+  coral: ramp('#3e0a26', '#6c1040', '#a01e52', '#d03a68', '#f26484', '#ff9cae', '#ffd8dc'),
   /** kelp fronds (olive-green, warm lights) (7) */
-  kelp: ramp('#0c200e', '#183a14', '#28561c', '#3c7426', '#559234', '#78b04a', '#a8d06c'),
+  kelp: ramp('#06200c', '#0c3c12', '#16601a', '#228620', '#3eaa28', '#70cc3a', '#b2ec64'),
   /** algae film: green (6) and the golden-brown diatom fringe (5) */
-  algae: ramp('#142410', '#223c16', '#34561e', '#4a7028', '#668c34', '#8aa846'),
+  algae: ramp('#0a240a', '#143e10', '#206016', '#30821c', '#4ea426', '#78c432'),
   diatom: ramp('#2a1e0c', '#4a3614', '#6c501e', '#8e6c2c', '#b08e44'),
   holdfast: ramp('#160f08', '#2e2210', '#4a3818', '#685022', '#866c32', '#a88c4a'),
-  bladder: ramp('#3a3010', '#6e5c1c', '#a08a2c', '#c8b04a', '#ecd878'),
+  bladder: ramp('#3e2c06', '#78580e', '#b08a18', '#dcb426', '#fce050'),
   /** dark water behind glass (10) */
-  water: ramp('#030a10', '#06121b', '#0a1a25', '#0e2330', '#122c3a', '#183846', '#204a56', '#346a70', '#5a9a98', '#a2d8cc'),
+  water: ramp('#020814', '#041426', '#061e34', '#082a44', '#0a3854', '#0e4864', '#165e74', '#24808a', '#46b4a6', '#9cf0d6'),
   sand: ramp('#4a3620', '#6a5232', '#8c7048', '#ae905e', '#caac76', '#e0c690', '#f2deb0'),
   /** pressed seaweed paper (nori / kelp paper), pale olive-cream (8) */
   paper: ramp('#4c4a2c', '#727044', '#99955e', '#b8b47c', '#d0cc98', '#e2deb4', '#eeebcc', '#f8f6e4'),
   /** the pressed leaves and veins in the paper (5) */
   leaf: ramp('#66703a', '#86924c', '#a2ac62', '#bcc47e', '#d2d89c'),
-  brass: ramp('#24100a', '#4a240e', '#7a4416', '#a86a24', '#cc9236', '#e8b850', '#f8d880', '#fff4c8'),
-  verd: ramp('#163a34', '#2a5e52', '#47866e', '#76b496'),
-  glass: ramp('#123e3a', '#21685e', '#3e9c88', '#78d0b6', '#d0fff0'),
-  grass: ramp('#0c2010', '#173a18', '#255a22', '#3a7a2c', '#58983a', '#80b850', '#acd676'),
+  brass: ramp('#240808', '#521c08', '#8a3a0c', '#bc6412', '#e4961c', '#fcc436', '#ffe474', '#fffad0'),
+  verd: ramp('#0e3a34', '#1a6454', '#2c9a78', '#5cd0a4'),
+  glass: ramp('#0a3e3a', '#106a5e', '#22a48a', '#5ad8b8', '#c8fff0'),
+  grass: ramp('#06200c', '#0e3c12', '#185e1a', '#268222', '#40a42c', '#6ec840', '#aaea6a'),
 };
 
 /** a 1x canvas painted per pixel */

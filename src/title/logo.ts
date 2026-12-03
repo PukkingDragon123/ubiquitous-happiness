@@ -38,26 +38,53 @@ const BOUNCE = [1, -2, 0, 2, -1, 1, -2, 1];
 interface Mask { w: number; h: number; m: Uint8Array }
 const mget = (k: Mask, x: number, y: number) => x >= 0 && y >= 0 && x < k.w && y < k.h && k.m[y * k.w + x] === 1;
 
-/** a hard on/off mask of one letter in the bubbly display face, rotated, trimmed to its ink */
-function glyphMask(ch: string, px: number, rot: number): Mask {
-  const S = Math.ceil(px * 2);
+/** Alagard (v8c: the one UI face) at its native 16 px, as a hard mask, cached per letter */
+const alaCache = new Map<string, Mask>();
+function alagard16(ch: string): Mask {
+  const hit = alaCache.get(ch); if (hit) return hit;
+  const S = 32;
   const cv = document.createElement('canvas'); cv.width = cv.height = S;
   const x = cv.getContext('2d', { willReadFrequently: true })!;
-  x.font = `${px}px 'Goofy'`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff';
-  x.translate(S / 2, S / 2); x.rotate(rot); x.fillText(ch, 0, px * 0.36);
+  x.font = "16px 'Alagard'"; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff';
+  x.fillText(ch, 8, 22);
   const d = x.getImageData(0, 0, S, S).data;
   let x0 = S, y0 = S, x1 = -1, y1 = -1;
-  for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) if (d[(y * S + xx) * 4 + 3] > 110) { x0 = Math.min(x0, xx); x1 = Math.max(x1, xx); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  if (x1 < 0) return { w: 1, h: 1, m: new Uint8Array(1) };
-  const w = x1 - x0 + 1, h = y1 - y0 + 1, m = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) m[y * w + xx] = d[((y + y0) * S + xx + x0) * 4 + 3] > 110 ? 1 : 0;
-  // fill pinholes (a lone empty pixel with 3+ filled neighbours) so the bevel bands stay clean
-  for (let y = 1; y < h - 1; y++) for (let xx = 1; xx < w - 1; xx++) {
-    if (m[y * w + xx]) continue;
-    const n = m[y * w + xx - 1] + m[y * w + xx + 1] + m[(y - 1) * w + xx] + m[(y + 1) * w + xx];
-    if (n >= 3) m[y * w + xx] = 1;
+  for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) if (d[(y * S + xx) * 4 + 3] > 127) { x0 = Math.min(x0, xx); x1 = Math.max(x1, xx); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  let m: Mask;
+  if (x1 < 0) m = { w: 1, h: 1, m: new Uint8Array(1) };
+  else {
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, mm = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) mm[y * w + xx] = d[((y + y0) * S + xx + x0) * 4 + 3] > 127 ? 1 : 0;
+    m = { w, h, m: mm };
   }
-  return { w, h, m };
+  alaCache.set(ch, m);
+  return m;
+}
+/**
+ * a hard on/off mask of one letter: Alagard's own pixels blown up by a whole number (so the letter is the font's
+ * pixel art, fattened by a 1 px rim so the jelly bevel has room), then tipped by `rot` (nearest-neighbour: hand-set
+ * stair steps, a wobbly inked look); `px` asks for a cap of about px * 0.6
+ */
+function glyphMask(ch: string, px: number, rot: number): Mask {
+  const B = alagard16(ch), k = Math.max(1, Math.round((px * 0.6) / 11));
+  // blow up, then fatten one pixel (Alagard's 1 px strokes would be k wide; a rim keeps thin strokes juicy)
+  const bw = B.w * k + 2, bh = B.h * k + 2, big = new Uint8Array(bw * bh);
+  for (let y = 0; y < B.h * k; y++) for (let x = 0; x < B.w * k; x++) if (B.m[Math.floor(y / k) * B.w + Math.floor(x / k)]) {
+    for (let dy = 0; dy <= 2; dy++) for (let dx = 0; dx <= 2; dx++) if (Math.abs(dx - 1) + Math.abs(dy - 1) <= 1) big[(y + dy) * bw + x + dx] = 1;
+  }
+  if (!rot) return { w: bw, h: bh, m: big };
+  const c = Math.cos(rot), s = Math.sin(rot), W = Math.ceil(bw * Math.abs(c) + bh * Math.abs(s)) + 2, H = Math.ceil(bw * Math.abs(s) + bh * Math.abs(c)) + 2;
+  const m = new Uint8Array(W * H);
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = (x - W / 2) * c + (y - H / 2) * s + bw / 2, v = -(x - W / 2) * s + (y - H / 2) * c + bh / 2;
+    const ui = Math.floor(u), vi = Math.floor(v);
+    if (ui >= 0 && vi >= 0 && ui < bw && vi < bh && big[vi * bw + ui]) { m[y * W + x] = 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  }
+  if (x1 < 0) return { w: 1, h: 1, m: new Uint8Array(1) };
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = m[(y + y0) * W + x + x0];
+  return { w, h, m: out };
 }
 function diskMask(D: number): Mask {
   const m = new Uint8Array(D * D), r = D / 2;

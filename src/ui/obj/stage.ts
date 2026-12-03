@@ -21,12 +21,13 @@ export class UiStage {
   constructor(o: { key?: number; fill?: number } = {}) {
     this.root.name = 'uiStage';
     const hemi = new THREE.HemisphereLight('#fff2e2', '#5a4a6a', 1.15);
-    this.key = new THREE.DirectionalLight('#fff0d8', o.key ?? 2.6);
+    this.key = new THREE.DirectionalLight('#ffeccc', o.key ?? 3.0);
     this.key.position.set(-0.55, 0.8, 1);
     const fill = new THREE.DirectionalLight('#9fc8ff', o.fill ?? 0.7);
     fill.position.set(0.9, -0.3, 0.7);
-    const rim = new THREE.DirectionalLight('#ffd8a0', 1.1);
-    rim.position.set(0.4, 0.6, -1);
+    // v8c: a cool sea-light rim from behind right against the warm key: every miniature pops off the plates
+    const rim = new THREE.DirectionalLight('#8ae8ff', 1.6);
+    rim.position.set(0.8, 0.5, -0.6);
     for (const l of [this.key, fill, rim]) { this.root.add(l); this.root.add(l.target); l.target.position.set(0, 0, 0); }
     this.root.add(hemi);
     this.root.add(this.ui);

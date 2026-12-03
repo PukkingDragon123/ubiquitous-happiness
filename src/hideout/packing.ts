@@ -741,7 +741,9 @@ export class Packing {
     const art = satchelArt(bulge);
     const shake = this.flash.t > 1.2 && this.flash.text === 'SATCHEL FULL' ? Math.round(Math.sin(this.t * 50) * 2) : 0;
     const ax = x - bulge + shake;
+    ui.seat(ax, y + 4, art.width, art.height - 4);
     ui.img(art, ax, y);
+    ui.perch('pack:satchel', ax, y + 6, art.width, art.height - 6, ['crab', 'barnacles', 'bubbles']);
     ui.block(ax, y, art.width, art.height);
     ui.mark('pack:satchel', ax, y, art.width, art.height);
     // the flap's embossed name, the brass count plate on the pocket

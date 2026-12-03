@@ -287,6 +287,9 @@ export class TitleScreen implements Screen {
       // a click on the logo pokes it
       const r = this.logo.rect(this.logoX, this.logoY);
       if (this.phase === 'idle' && !this.page && !this.leaving && ui.hover(...r)) { ui.cursor = 'point'; if (ui.pressed) { this.logo.poke(); audio.play('squish1', { vol: 0.3, rate: 1.2 }); audio.play('bubbles_a', { vol: 0.2 }); } }
+      // v8c: critters live on the logo (a hermit crab up the H, a snail along the letters, barnacles on the board,
+      // a fish peeking from behind it, bubbles to pop)
+      if (this.phase === 'idle' && !this.page && this.logoT > 1.2) ui.perch('title:logo', r[0], r[1], r[2], r[3], ['crab', 'snail', 'star', 'barnacles', 'fish', 'bubbles']);
     }
     let chosen: ItemId | null = null;
     const items = this.menuItems();

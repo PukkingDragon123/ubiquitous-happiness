@@ -17,6 +17,7 @@
 // Widgets return their result directly (button -> clicked, slider -> new value, tabs -> index, list -> clicked
 // row). Anything drawn with panel()/block() swallows the mouse: check `ui.overUI` before world interaction.
 import * as THREE from 'three';
+import { UiToys, type ToyKind } from '../toys';
 import type { Input } from '../../core/input';
 import { audio } from '../../audio/audio';
 import { itemIcon, getItem, ITEMS, RARITY_COLOR } from '../../game/items';
@@ -313,6 +314,8 @@ export class PixelUI {
     if (!this.fixed) { later.push(...PixelUI.overlay); PixelUI.overlay = []; }
     for (const d of later) d(this);
     this.drawFx();
+    // the UI toys (src/ui/toys.ts): after every widget ran, so they only ever take a press nobody else claimed
+    if (this.toys.step(this, this.dt, !this.claimed, PixelUI.touch)) { this.claimed = true; this.overNext = true; }
     for (const t of this.tips) t();
     if (this.drawCursor && this.inside && this.cursorVisible && !PixelUI.touch) {
       const c = cursorTex(this.cursor);
@@ -436,6 +439,10 @@ export class PixelUI {
   // ---------------------------------------------------------------- ocean motion (v5): all small overlays over cached skins
   /** set false (or &uideco=0) to switch off the living decorations (bubbles, kelp, rope, caustics, hover splashes) */
   deco = new URLSearchParams(location.search).get('uideco') !== '0';
+  /** critters living on the UI that you can poke (src/ui/toys.ts): panels perch them; level 0..1 */
+  toys = new UiToys();
+  /** a surface the UI toys may live on this frame (UI px); `toys` picks which (default: by size) */
+  perch(key: string, x: number, y: number, w: number, h: number, toys?: ToyKind[]) { this.toys.perch(key, x, y, w, h, toys); }
   private fx: { x: number; y: number; vx: number; vy: number; t: number; life: number; r: number; kind: 'bubble' | 'drop'; ph: number; delay: number }[] = [];
   private emit = new Map<string, number>();
   private pats = new Map<string, CanvasPattern | null>();
@@ -676,6 +683,10 @@ export class PixelUI {
       // a burst of bubbles off the bottom edge as it lands
       if (pt === 0 && this.deco && o.deco !== false && w >= 60 && (kind === 'wood' || kind === 'stone' || kind === 'cream' || kind === 'dark')) for (let i = 0; i < 6; i++) this.bubble(x + 10 + ((i * 37 + w) % Math.max(1, w - 20)), y + 2, { vy: -18 - (i % 3) * 6, r: 1 + (i % 2), delay: i * 0.05, life: 0.9 });
     }
+    // v8c: seated on the scene (a two-step drop shadow down-right) and inked round by hand (a wobbly outer line that
+    // overshoots the corners, a couple of painted highlight dabs on the lit top-left rail)
+    const heavy = (kind === 'wood' || kind === 'stone' || kind === 'cream' || kind === 'dark') && w >= 80 && h >= 40;
+    if (heavy) this.seat(fx, fy, fw, fh, fa);
     if (amp < 0.5) this.frame(kind, fx, fy, fw, fh, fa);
     else {
       const c = this.ctx, cv = skin(kind, Math.round(w), Math.round(h));
@@ -686,6 +697,7 @@ export class PixelUI {
       }
       c.globalAlpha = 1;
     }
+    if (heavy) this.ink(key, fx, fy, fw, fh, fa, { toys: o.deco === false ? false : undefined });
     if (this.deco && o.deco !== false) this.panelFx(kind, fx, fy, fw, fh, key, fa);
     if (title) {
       const lacq = kind === 'wood' || kind === 'stone' || kind === 'cream';
@@ -705,6 +717,14 @@ export class PixelUI {
       const c = Math.max(0, Math.min(1, (pt - 0.06) / 0.14));
       this.fadeK = c; this.liftY = Math.round((1 - c) * 3);
     }
+  }
+  /** v8c: seat a panel on the scene: a two-step drop shadow down-right (call BEFORE drawing the frame) */
+  seat(x: number, y: number, w: number, h: number, alpha = 1) { this.fill(x + 6, y + 8, w, h, '#000000', 0.16 * alpha); this.fill(x + 3, y + 4, w, h, '#000000', 0.3 * alpha); }
+  /** v8c: the hand-inked rim and painted highlights round a frame (call AFTER drawing it); perches the UI toys on it
+   *  unless o.toys is false (or a list of which toys) */
+  ink(key: string, x: number, y: number, w: number, h: number, alpha = 1, o: { toys?: false | ToyKind[] } = {}) {
+    this.img(inkRim(Math.round(w), Math.round(h), hashStr(key)), Math.round(x) - 3, Math.round(y) - 3, { alpha });
+    if (o.toys !== false && w >= 100 && h >= 56) this.perch('panel:' + key, Math.round(x), Math.round(y), Math.round(w), Math.round(h), o.toys);
   }
   /** content rect inside a panel skin */
   inner(kind: SkinKind, x: number, y: number, w: number, h: number) { const p = PAD[kind]; return { x: x + p[0], y: y + p[1], w: w - p[0] - p[2], h: h - p[1] - p[3] }; }
@@ -1220,3 +1240,49 @@ function shadeFor(c: string) {
 
 /** a small stable string hash (decoration placement / phases) */
 function hashStr(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) % 100000; }
+
+// ------------------------------------------------------------------ v8c: the hand-inked rim round a panel
+const inkCache = new Map<string, HTMLCanvasElement>();
+/**
+ * a (w + 6) x (h + 6) overlay drawn at (x - 3, y - 3): a 1 px ink line just outside the frame that wanders out a pixel
+ * in runs (a pen line, not a ruler), thickens at a few places where the pen pressed, overshoots each corner by a
+ * couple of pixels, and two painted highlight dabs on the frame's top-left rail. Hand-placed by rule, no noise.
+ */
+export function inkRim(w: number, h: number, seed: number): HTMLCanvasElement {
+  const key = `${w}x${h}|${seed % 97}`;
+  const hit = inkCache.get(key); if (hit) return hit;
+  const W = w + 6, H = h + 6, O = 3;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d')!;
+  const dot = (x: number, y: number, col: string, a = 1) => { c.globalAlpha = a; c.fillStyle = col; c.fillRect(x, y, 1, 1); };
+  const INKC = '#140814';
+  // the wander: runs of 5..16 px at offset 0 or 1 (outward), decided by a little hash
+  const hs = (i: number) => { let n = (i * 374761393 + seed * 668265263) | 0; n = (n ^ (n >>> 13)) * 1274126177; return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
+  const runOff = (len: number, side: number) => {
+    const out: number[] = []; let i = 0, k = 0;
+    while (i < len) { const r = 5 + Math.floor(hs(side * 131 + k) * 12); const off = k % 2 ? (hs(side * 17 + k) < 0.6 ? 1 : 0) : 0; for (let j = 0; j < r && i < len; j++, i++) out.push(off); k++; }
+    return out;
+  };
+  const top = runOff(w, 1), bot = runOff(w, 2), lef = runOff(h, 3), rig = runOff(h, 4);
+  for (let i = 2; i < w - 2; i++) { dot(O + i, O - 1 - top[i], INKC); dot(O + i, O + h + bot[i], INKC); }
+  for (let i = 2; i < h - 2; i++) { dot(O - 1 - lef[i], O + i, INKC); dot(O + w + rig[i], O + i, INKC); }
+  // pen pressure: a few short doubled stretches
+  for (let k = 0; k < 3; k++) {
+    const i0 = 8 + Math.floor(hs(k + 50) * Math.max(1, w - 24));
+    for (let i = i0; i < Math.min(w - 4, i0 + 6); i++) dot(O + i, O + h + bot[i] + 1, INKC, 0.85);
+    const j0 = 8 + Math.floor(hs(k + 70) * Math.max(1, h - 24));
+    for (let j = j0; j < Math.min(h - 4, j0 + 5); j++) dot(O + w + rig[j] + 1, O + j, INKC, 0.85);
+  }
+  // the corners: the lines cross and run on a little past each other, like a quick sketch
+  const tick = (x: number, y: number, dx: number, dy: number) => { for (let i = 0; i < 3; i++) dot(x + dx * i, y, INKC, 1 - i * 0.25); for (let i = 0; i < 3; i++) dot(x, y + dy * i, INKC, 1 - i * 0.25); };
+  tick(O + 1, O - 1, -1, -1); tick(O + w - 2, O - 1, 1, -1); tick(O + 1, O + h, -1, 1); tick(O + w - 2, O + h, 1, 1);
+  // painted highlights on the lit rail (top-left): two short dabs of warm light
+  const HL = '#fff6d8';
+  for (let i = 0; i < Math.min(14, w / 5); i++) dot(O + 6 + i, O + 2, HL, i < 2 || i > 11 ? 0.45 : 0.85);
+  for (let i = 0; i < Math.min(4, w / 20); i++) dot(O + 23 + i, O + 2, HL, 0.6);
+  for (let i = 0; i < Math.min(9, h / 6); i++) dot(O + 2, O + 6 + i, HL, i < 2 ? 0.4 : 0.7);
+  c.globalAlpha = 1;
+  inkCache.set(key, cv);
+  return cv;
+}
+

@@ -184,6 +184,7 @@ export class RunSummaryCard {
     if (ba > 0) {
       if (!lost) for (const rx of [bx + 44, bx + W - 50]) ropeDown(ui, rx, by + 3);
       planes.draw(nameboard(W, H, this.v), bx, by, { shadow: 5 });
+      if (ba >= 1) ui.perch('summary:board', bx, by, W, H, ['crab', 'snail', 'star', 'barnacles', 'kelp', 'bubbles']);
       planes.drawTiled(caustics(), bx + 6, by + 6, W - 12, H - 12, { tile: 72, ox: t * 0.02, oy: t * 0.012, alpha: lost ? 0.1 : 0.2 });
     }
     // the silt the board heaves up (a death): sand puffs rolling out along its foot

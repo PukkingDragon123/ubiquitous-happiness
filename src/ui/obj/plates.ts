@@ -14,14 +14,15 @@ import { glyphs, FONTS, capH, type FontName } from '../pixel/font';
 import { ramp } from './pixtex';
 
 export const PAL = {
-  ink: '#0b1622', ink2: '#070d14',
-  teal0: '#0d2329', teal: '#12333a', teal1: '#1d4f55', teal2: '#2c6b70',
-  brass0: '#5a3a14', brass1: '#8a5a24', brass: '#c8913a', brass2: '#f2c66d', glint: '#fff4c8',
-  cream: '#f3e7c9', cream1: '#d9c59b', cream2: '#b8a074', paper: '#fffaf0',
-  kelp: '#5fae3f', kelp1: '#3a7a28', kelp2: '#a8e070',
-  coral: '#e0564a', coral1: '#9a2a24', coral2: '#ff9a7a',
-  sea: '#3d8fd6', sea1: '#1d5a96', sea2: '#8ac8ff',
-  text: '#f3e7c9', dim: '#9ab4b4',
+  // v8c: bolder (deeper teal lacquer, hotter brass, juicier kelp and coral)
+  ink: '#0b1222', ink2: '#060a14',
+  teal0: '#061e26', teal: '#0a3038', teal1: '#105058', teal2: '#1c7474',
+  brass0: '#5a2a06', brass1: '#a05010', brass: '#e4961c', brass2: '#fcc436', glint: '#fff6c8',
+  cream: '#fbefcc', cream1: '#e4cc98', cream2: '#c4a070', paper: '#fffaf0',
+  kelp: '#3eaa28', kelp1: '#1e7018', kelp2: '#9ae860',
+  coral: '#f04a3a', coral1: '#a8202a', coral2: '#ff9a7a',
+  sea: '#2e8ef0', sea1: '#1458a8', sea2: '#8cc8ff',
+  text: '#fbefcc', dim: '#9cc4c0',
 };
 
 // ------------------------------------------------------------------ big text

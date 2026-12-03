@@ -47,7 +47,9 @@ export function panelLife(ui: PixelUI, fx: SeaFx, r: { x: number; y: number; w: 
 export function frame(ui: PixelUI, kind: PanelKind, title: string, r: { x: number; y: number; w: number; h: number }, id: string) {
   ui.block(r.x, r.y - 10, r.w, r.h + 10);
   ui.fill(r.x + 4, r.y + 5, r.w, r.h, '#000000', 0.4);
+  ui.seat(r.x, r.y, r.w, r.h);
   ui.img(panelArt(kind, r.w, r.h), r.x, r.y);
+  ui.ink('home:' + kind, r.x, r.y, r.w, r.h);
   brassPlate(ui, title, r.x + r.w / 2, r.y - 9, { font: 'title' });
   const close = ui.closeButton(id, r.x + r.w - 16, r.y - 6, { size: 20, key: null });
   const p = PANEL_IN[kind];

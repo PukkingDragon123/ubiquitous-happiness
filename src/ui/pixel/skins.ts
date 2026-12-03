@@ -48,20 +48,21 @@ export const PAD: Record<SkinKind, [number, number, number, number]> = {
 
 /** the kit palette: use these for anything drawn next to the skins */
 export const KIT = {
-  ink: '#0b1622', ink2: '#16232f',
-  teal: ['#0c2429', '#12333a', '#1d4f55', '#2a6b6f', '#3c8a8c', '#6fb8b0'],
-  brass: ['#4a2c0e', '#8a5a24', '#c8913a', '#f2c66d', '#fff1c2'],
-  cream: ['#b9a476', '#d9c59b', '#f3e7c9', '#fffaf0'],
-  oil: ['#0a1c21', '#102a30', '#173a40', '#2c5c60'],
-  wood: ['#33191a', '#4e2a1e', '#6b3c24', '#8a5430', '#a86e3e', '#c48c52', '#dcae74'],
-  water: ['#071620', '#0e2834', '#1c4450', '#3a6e74', '#8ac8c0'],
-  sand: ['#94764a', '#b8965e', '#d2b47a', '#e6cc96'],
-  kelp: ['#1f4a16', '#3a7a28', '#5fae3f', '#a6e07a'],
-  coral: ['#5a1612', '#a8342c', '#e0564a', '#ff9a84'],
-  sea: ['#123a62', '#24609e', '#3d8fd6', '#9fd0ff'],
+  // v8c: bolder, punchier (the same roles, richer hue-shifted values)
+  ink: '#0b1222', ink2: '#14203a',
+  teal: ['#06222c', '#0a3640', '#0e5458', '#14786e', '#24a088', '#5cd4b0'],
+  brass: ['#5a2a06', '#a85a12', '#e4961c', '#fcc436', '#fff0b0'],
+  cream: ['#c4a874', '#e4cc98', '#fbefcc', '#fffaf0'],
+  oil: ['#061a22', '#0a2a34', '#0e3a46', '#1e6068'],
+  wood: ['#34122a', '#561e2a', '#7c3226', '#a4482a', '#c66632', '#e08a40', '#f2b25c'],
+  water: ['#041426', '#082a44', '#0e4864', '#24808a', '#7ee6d0'],
+  sand: ['#9c7442', '#c49a58', '#e0bc76', '#f4d698'],
+  kelp: ['#16601a', '#3eaa28', '#70cc3a', '#b2ec64'],
+  coral: ['#6c1040', '#c4302e', '#f24e3e', '#ff9a84'],
+  sea: ['#0e3a7a', '#1a62c0', '#2e92f4', '#9cd4ff'],
   /** text on dark water / on seaweed paper */
-  text: '#f3e7c9', textDim: '#9fc0bc', textInk: '#2a1a0c', textInkDim: '#6a5638',
-  good: '#5fae3f', goodLight: '#8ee06a', bad: '#e0564a', badLight: '#ff8a76', info: '#3d8fd6', infoLight: '#8cc4ff', gold: '#f2c66d',
+  text: '#fbefcc', textDim: '#9cd0c4', textInk: '#2a1208', textInkDim: '#6e4a2c',
+  good: '#3eaa28', goodLight: '#8ef060', bad: '#f24e3e', badLight: '#ff8a76', info: '#2e92f4', infoLight: '#8cc8ff', gold: '#fcc436',
 } as const;
 
 const INK = R.ink;

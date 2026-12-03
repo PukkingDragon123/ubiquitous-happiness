@@ -113,6 +113,8 @@ export interface HudData {
   hidden?: boolean;
   /** a menu / panel is up: hide everything, title cards too (they wait their turn) */
   menu?: boolean;
+  /** v8c: a fight is on (the UI toys go sparse) */
+  fight?: boolean;
 }
 
 /**
@@ -501,6 +503,7 @@ export class Hud {
     ui.k = Math.max(0.75, pui.h / 360);
     if (ui.k !== this.lastK) { this.lastK = ui.k; }
     this.stage.ui.scale.setScalar(ui.k);
+    pui.toys.level = s.fight || s.boss ? 0.3 : 1;
     // the pixel treatment (painted pages + banded ramp light) on every HUD object, new children included
     if ((this.pixT -= dt) <= 0) { this.pixT = 0.5; pixelize(this.stage.ui); }
     this.animate(dt, s);
@@ -656,6 +659,8 @@ export class Hud {
     const right = (nF ? ax + aw : x0 + barW) + 8;
     const px0 = pc.x, pw = right - px0;
     this.planes.draw(plate(ui.p(pw), ui.p(ph), 'lacquer', { plank: 15 }), ui.p(px0), ui.p(y0), { shadow: 2 });
+    // v8c: UI toys on the board (a hermit crab up its side, barnacles, bubbles; a snail when it is calm)
+    ui.ui.perch('hud:vitals', ui.p(px0 + PR), ui.p(y0), ui.p(pw - PR), ui.p(ph), s.fight ? ['crab', 'bubbles'] : ['crab', 'snail', 'bubbles']);
     this.shimmer(ui, px0, y0, pw, ph, 0);
     // --- the HP number: a little brass "HP" tag, the big rolling numeral, "/ max"
     const shown = Math.round(this.hpShown), maxShown = Math.round(maxU * HP_PER);
@@ -856,6 +861,7 @@ export class Hud {
     const NW = Math.max(150, Math.min(13 + content + (d ? PR + 9 : 8), 290, x1 - leftLimit - 24));
     const x0 = x1 - NW, y0 = gc.y - 23, h = 48;
     this.planes.draw(plate(ui.p(NW), ui.p(h), 'lacquer', { rope: [4], plank: 22 }), ui.p(x0), ui.p(y0), { shadow: 2 });
+    ui.ui.perch('hud:nav', ui.p(x0), ui.p(y0), ui.p(NW), ui.p(h), ['fish']);
     this.shimmer(ui, x0, y0, NW, h, 3.1);
     const cr = d ? gc.x - PR - 9 : x1 - 8;
     const cl = x0 + 13;

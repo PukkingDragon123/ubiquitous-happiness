@@ -25,12 +25,12 @@ function cached(key: string, f: () => HTMLCanvasElement) { let c = cache.get(key
 const ramp = (...s: string[]) => s.map(hx);
 
 /** 9-tone wood ramps per panel, dark -> light (hue-shifted: cool shadows, warm lights) */
-const TIMBER = ramp('#170a0a', '#2c1210', '#46201a', '#642e22', '#82402a', '#9e5634', '#b87044', '#d08e5a', '#e8b47e');
-const DRIFT = ramp('#14100e', '#2a221c', '#40352a', '#584a3a', '#72624c', '#8c7a60', '#a69476', '#c0b090', '#dcceb0');
+const TIMBER = ramp('#1a0a18', '#34122a', '#561e2a', '#7c3226', '#a4482a', '#c66632', '#e08a40', '#f2b25c', '#ffdc8c');
+const DRIFT = ramp('#1a1020', '#32222e', '#4c3638', '#6a4c42', '#8a664e', '#a8825e', '#c4a072', '#dcbe8e', '#f4dcb0');
 /** v7 the SEA POST (mailbox): driftwood under sea-worn teal post-office paint */
-const POSTW = ramp('#06181c', '#0b262a', '#11363a', '#184848', '#205a58', '#2c6e68', '#3e847a', '#5a9c8c', '#80b8a4');
+const POSTW = ramp('#03141e', '#062432', '#083842', '#0c4e52', '#106862', '#188474', '#28a08a', '#46bca0', '#7ad8bc');
 /** sea-worn grey-green driftwood (the wardrobe: light text sits on its top rail) */
-const PALE = ramp('#101412', '#1e2622', '#2e3832', '#3e4a42', '#505c52', '#647064', '#7a8676', '#94a08e', '#b4bea8');
+const PALE = ramp('#0c1418', '#18262a', '#24383a', '#324c4a', '#44625a', '#5a7a6a', '#74947e', '#94b096', '#bcd2b4');
 const INK = R.ink;
 
 /** an L-shaped corner plate (iron or brass) over a corner, riveted */
@@ -47,8 +47,8 @@ function cornerPlate(px: Px, x: number, y: number, fx: 1 | -1, fy: 1 | -1, metal
 
 /** a dark lining sheet into the inner rect: nori (pressed seaweed), wardrobe kelp paper, or the leather mat */
 function lining(px: Px, x: number, y: number, w: number, h: number, kind: 'nori' | 'teal' | 'leather') {
-  const N = kind === 'nori' ? ramp('#070d0a', '#0d1612', '#132019', '#1a2b21', '#24392b', '#30483a')
-    : kind === 'teal' ? ramp('#050f0e', '#0a1a18', '#0f2522', '#16312d', '#20403a', '#2e544b')
+  const N = kind === 'nori' ? ramp('#040e08', '#08180e', '#0c2414', '#12321a', '#1a4424', '#265a30')
+    : kind === 'teal' ? ramp('#030e12', '#061a20', '#08262c', '#0c343a', '#12464a', '#1c5c5c')
       : ramp('#0e1012', '#15181b', '#1c2024', '#252a2f', '#30363c', '#4a5258');
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) px.set(x + i, y + j, N[2]);
   if (kind !== 'leather') {

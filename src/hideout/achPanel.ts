@@ -28,7 +28,9 @@ export class AchievementsPanel {
     y += wobble(this.t);
     ui.block(x, y - 10, ACH_W, ACH_H + 10);
     ui.fill(x + 4, y + 5, ACH_W, ACH_H, '#000000', 0.4);
+    ui.seat(x, y, ACH_W, ACH_H);
     ui.img(panelArt('trophy', ACH_W, ACH_H), x, y);
+    ui.ink('home:trophy', x, y, ACH_W, ACH_H);
     brassPlate(ui, 'TROPHY CASE', x + ACH_W / 2, y - 9, { font: 'title' });
     let close = ui.closeButton('ach:x', x + ACH_W - 16, y - 6, { size: 20, key: null });
     const [il, it] = PANEL_IN.trophy;

@@ -158,12 +158,12 @@ export class SettingsPanel {
 const LINES: [string, string, 'head' | 'big' | 'body' | 'small' | 'gap'][] = [
   ['BLOBFISH', KIT.brass[3], 'big'], ['REEL REBELLION', KIT.cream[2], 'head'], ['', '', 'gap'],
   ['A revenge story, 30 metres down', W, 'body'], ['Made with three.js', W, 'body'], ['', '', 'gap'],
-  ['FONTS', LABEL, 'head'], ['Jersey 10 / 15 / 20 - OFL', W, 'body'], ['Alagard - Hewett Tsoi', W, 'body'], ['m6x11plus, m5x7 - Daniel Linssen', W, 'body'], ['Jacquard 24, Tiny5, Pixelify Sans - OFL', W, 'body'], ['TBME Goofy - from Chewy (Apache 2.0)', W, 'body'], ['', '', 'gap'],
+  ['FONT', LABEL, 'head'], ['Alagard - Hewett Tsoi', W, 'body'], ['', '', 'gap'],
   ['SOUND & MUSIC', LABEL, 'head'], ['CC0 / public domain recordings', W, 'body'], ['Kenney, rubberduck, Memoraphile', W, 'body'], ['cynicmusic, joth, TAD, umplix', W, 'body'], ['OpenGameArt.org contributors', W, 'body'], ['US National Park Service', W, 'body'], ['', '', 'gap'],
   ['ALSO', LABEL, 'head'], ['Water from FISHTOP', W, 'body'], ['People from Limbophobia', W, 'body'], ['Every texture painted in code', W, 'body'], ['Every hat woven by hand', W, 'body'], ['', '', 'gap'],
   ['Full list in CREDITS.md', D, 'small'], ['', '', 'gap'], ['thanks for playing', KIT.brass[3], 'head'], ['', '', 'gap'], ['', '', 'gap'],
 ];
-const LH: Record<string, number> = { big: 28, head: 20, body: 14, small: 13, gap: 10 };
+const LH: Record<string, number> = { big: 30, head: 21, body: 15, small: 13, gap: 10 };
 
 export class CreditsPanel {
   private t = 0;
@@ -215,7 +215,7 @@ export class PausePanel {
   private t = 0;
   private titles = new Map<string, JellyWord>();
   open(first?: string) { this.t = 0; this.menu.reset(); if (first) this.menu.select(first); }
-  draw(ui: PixelUI, dt: number, o: { title?: string; sub?: string; items: PauseItem[]; escClose?: boolean }): string | null {
+  draw(ui: PixelUI, dt: number, o: { title?: string; sub?: string; items: PauseItem[]; escClose?: boolean; keys?: Record<string, string>; note?: string }): string | null {
     this.t += dt;
     const a = clamp01(this.t * 5);
     // the scene sinks into the dark: stepped bands, darkest at the edges
@@ -227,8 +227,13 @@ export class PausePanel {
     if (!jw) { jw = new JellyWord(title, 30, SEAGLASS); this.titles.set(title, jw); }
     const [tw, th] = jw.size();
     const n = o.items.length;
-    const blockH = th + (o.sub ? 16 : 6) + 12 + n * 30;
+    const blockH = th + (o.sub ? 16 : 6) + 12 + n * 30 + (o.note ? 14 : 0);
     let y = Math.round((ui.h - blockH) / 2);
+    // v8c: the card sits on a chunky driftwood slab seated on the scene (two-step drop shadow), kelp up its sides
+    const subW = o.sub ? ui.measure(o.sub, 'body') : 0, itW = Math.max(0, ...o.items.map((q) => ui.measure(q.label, 'big')));
+    const PW = Math.min(ui.w - 16, Math.round(Math.max(tw + 80, subW + 44, itW + 90, 250))), PH = blockH + 34, PX = Math.round((ui.w - PW) / 2), PY = y - 18;
+    ui.fill(PX + 5, PY + 7, PW, PH, '#000000', 0.22 * a); ui.fill(PX + 2, PY + 3, PW, PH, '#000000', 0.3 * a);
+    ui.panel('wood', PX, PY, PW, PH, undefined, { id: 'pause:slab' });
     jw.draw(ui, Math.round((ui.w - tw) / 2), y, this.t, this.t * 1.4);
     y += th + 4;
     if (o.sub) { ui.text(o.sub, ui.w / 2, y, { font: 'body', color: KIT.brass[3], outline: KIT.ink, align: 'center', alpha: clamp01(this.t * 4 - 0.6) }); y += 16; }
@@ -237,6 +242,7 @@ export class PausePanel {
     if (ui.deco && (this.t * 3) % 1 < dt * 3) ui.bubble(ui.w / 2 - 120 + ((this.t * 97) % 240), ui.h - 8, { r: 1 + (Math.floor(this.t * 3) % 2), vy: -22, life: 3 });
     const items: MenuItem<string>[] = o.items.map((it) => ({ id: it.id, label: it.label, desc: it.desc ?? '', danger: it.danger }));
     const r = this.menu.draw(ui, Math.round(ui.w / 2), y, { items, t: this.t, appear: this.t * 1.6, live: this.t > 0.15, align: 'center', idPrefix: 'pause:' });
+    if (o.note) ui.text(o.note, ui.w / 2, y + n * 30 + 4, { font: 'small', color: KIT.textDim, align: 'center', shadow: '#000000', alpha: a });
     // the chosen item's line, and the hints
     const it = o.items.find((q) => q.id === this.menu.sel);
     const hy = ui.h - 22;
@@ -246,6 +252,7 @@ export class PausePanel {
     hx += ui.hint('ENTER', 'select', hx, hy, { color: KIT.textDim });
     ui.hint('ESC', 'back', hx, hy, { color: KIT.textDim });
     if (r.activate) { audio.play('k_confirm1', { vol: 0.35, dry: true }); return r.activate; }
+    if (this.t > 0.15 && o.keys) for (const [code, id] of Object.entries(o.keys)) if (ui.input?.keyHit(code)) return id;
     if ((o.escClose ?? true) && this.t > 0.15 && ui.input?.keyHit('Escape')) return 'close';
     return null;
   }

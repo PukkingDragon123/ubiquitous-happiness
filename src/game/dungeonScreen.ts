@@ -1985,6 +1985,7 @@ export class DungeonScreen implements Screen {
         boss, hidden: this.phase === 'done' || this.desc?.stage === 'surface',
         // the skills are a hand of 3D cards in L's HUD (the old 2D SkillBar overlay stays hidden)
         skills: p.skillHud(),
+        fight: !!this.fight,
     };
     Object.assign(data, { place: { name: AREA_NAME(this.floors[this.floorIdx]), floor: this.floorIdx + 1, floors: this.planned, route: this.plan.route !== 'main' ? routeOf(this.plan.route).note : '' } });
     return {
