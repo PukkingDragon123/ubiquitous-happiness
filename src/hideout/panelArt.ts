@@ -14,8 +14,10 @@
 //   PANEL_IN[kind]               the inner content rect insets [l, t, r, b]
 //   wellArt(w, h, tone)          a recessed dark-water well (the kit's inset) or a dark driftwood board (light text)
 // Animated life (bubbles, swaying kelp, caustics) is drawn per frame on top by the panels (seaFx.ts).
-import { Px, R, hx, hash, stamp, SPR, algae, coralline, kelpBlade, bladePath, holdfast, grass, nail, rivet, planks as band, wraps, type C } from '../ui/pixel/decor';
+import { Px, R, hx, hash, lerpC, stamp, SPR, algae, coralline, kelpBlade, bladePath, holdfast, grass, nail, rivet, planks as band, wraps, type C } from '../ui/pixel/decor';
 import { skin } from '../ui/pixel/skins';
+import { frameHD } from '../ui/pixel/skinsHd';
+import { M, Grain, tone, rivetHD, nailHD, hdPx, tagUi, uiDensity, barnacle } from '../ui/pixel/hd';
 
 export type PanelKind = 'chest' | 'bench' | 'wardrobe' | 'trophy' | 'post';
 export const PANEL_IN: Record<PanelKind, [number, number, number, number]> = { chest: [12, 22, 12, 12], bench: [12, 22, 12, 12], wardrobe: [11, 22, 11, 11], trophy: [12, 22, 12, 12], post: [14, 24, 14, 14] };
@@ -84,6 +86,8 @@ function lining(px: Px, x: number, y: number, w: number, h: number, kind: 'nori'
 /** the frame of a panel of a kind, exactly w x h */
 export function panelArt(kind: PanelKind, w: number, h: number): HTMLCanvasElement {
   w = Math.max(40, Math.round(w)); h = Math.max(40, Math.round(h));
+  const d = Math.min(4, Math.round(uiDensity()));
+  if (d >= 2) return cached(`hd|${kind}|${w}|${h}|${d}`, () => panelHD(kind, w, h, d));
   return cached(`${kind}|${w}|${h}`, () => {
     const px = new Px(w, h);
     const [il, it, ir, ib] = PANEL_IN[kind];
@@ -205,10 +209,201 @@ export function panelArt(kind: PanelKind, w: number, h: number): HTMLCanvasEleme
   });
 }
 
+// ------------------------------------------------------------------ v8d real materials: the panels at UI density
+// The same frames, built with the kit's material models (skinsHd.frameHD: butt-jointed boards with the grain flowing
+// round knots, split wide rails, worn arrises, pegs and nails, a chipped painted chamfer, a tide line, encrusting
+// life), each kind with its own wood, its own lining painted at texel precision and its own fittings.
+const stretch = (r: C[], n = 10): C[] => Array.from({ length: n }, (_, i) => { const f = (i * (r.length - 1)) / (n - 1), k = Math.floor(f); return lerpC(r[k], r[Math.min(r.length - 1, k + 1)], f - k); });
+const LIN: Record<'nori' | 'teal' | 'leather' | 'net', C[]> = {
+  nori: ramp('#030a06', '#06120a', '#0a1c10', '#0e2616', '#14321c', '#1c4226', '#285634', '#3a6e44'),
+  teal: ramp('#020a0e', '#04141a', '#071e24', '#0a2a30', '#0e383c', '#14484a', '#1e5e5c', '#307a72'),
+  leather: ramp('#0a0b0d', '#111316', '#181b1f', '#202429', '#292e34', '#343b42', '#46505a', '#5e6a74'),
+  net: ramp('#05081a', '#0a0f26', '#0f1634', '#141e42', '#1c2852', '#283668', '#3a4c84', '#5a6ea6'),
+};
+/** a lining painter for frameHD: pressed seaweed sheets (long laid fibres, flecks), a stitched leather mat, or a navy
+ *  back strung with knotted net; the frame's shadow falls across its top and left */
+function liningHD(kind: keyof typeof LIN) {
+  const N = LIN[kind];
+  return (px: Px, d: number, X0: number, Y0: number, TW: number, TH: number, inside: (X: number, Y: number) => boolean) => {
+    const IW = TW / d, IH = TH / d, e = 1 / d;
+    const rowY = (j: number) => 1.6 + j * 2.7 + hash(j, 5) * 0.9;
+    for (let Y = Y0; Y < Y0 + TH; Y++) for (let X = X0; X < X0 + TW; X++) {
+      if (!inside(X, Y)) continue;
+      const u = (X - X0 + 0.5) / d, v = (Y - Y0 + 0.5) / d;
+      let t = 2.6;
+      if (kind === 'leather') {
+        // a worn, paler centre where the work was done; a stitched border; old knife cuts
+        const cx = u / IW - 0.5, cy = v / IH - 0.55;
+        t = 2.4 + Math.max(0, 1 - (cx * cx * 3 + cy * cy * 4)) * 1.1;
+        const sb = Math.min(u, v, IW - u, IH - v);
+        if (Math.abs(sb - 3.2) < 0.35) { const along = (u < 3.7 || IW - u < 3.7) ? v : u, k = (along % 3) / 3; t = k < 0.62 ? 5.6 - k * 2 : 0.6; }
+        else if (Math.abs(sb - 3.2) < 0.35 + e) t -= 0.8;
+        for (let c = 0; c < 6; c++) {
+          const kx = 10 + hash(c, 1) * (IW - 26), ky = 8 + hash(c, 2) * (IH - 18), L = 4 + hash(c, 3) * 6, sl = (hash(c, 4) - 0.5) * 1.2;
+          const du = u - kx, dv = v - ky - du * sl;
+          if (du >= 0 && du <= L && dv > -e * 1.1 && dv < e * 0.6) t = 0.4; else if (du >= 0 && du <= L && dv >= e * 0.6 && dv < e * 1.8) t = 5;
+        }
+      } else if (kind === 'net') {
+        const P = 8, hw = 0.42;
+        const a = ((u + v) % P + P) % P, b = ((u - v) % P + P * 8) % P;
+        const da = Math.min(a, P - a), db = Math.min(b, P - b);
+        t = 2;
+        // the cords' shadow on the cloth down-right of them
+        if (Math.min(((u + v - 1.1) % P + P) % P, P - (((u + v - 1.1) % P + P) % P)) < hw || Math.min(((u - v + 0.1) % P + P * 8) % P, P - (((u - v + 0.1) % P + P * 8) % P)) < hw) t = 1;
+        const dc = Math.min(da, db);
+        if (dc < hw) t = 3 + (1 - dc / hw) * 2.6 + ((da < db ? (a < P / 2 ? -1 : 1) : (b < P / 2 ? -1 : 1)) > 0 ? -0.8 : 0.6);
+        // knots where the cords cross
+        if (da < hw * 1.6 && db < hw * 1.6) { const q = (da * da + db * db) / (hw * hw * 2.6); t = q < 0.25 ? 7 : q < 0.7 ? 5.6 : 4.2; }
+      } else {
+        // laid fibres: rows of long wandering strands, broken into runs; a paler one now and then; a shadow under each
+        const j = Math.max(0, Math.floor((v - 1.6) / 2.7));
+        for (const jj of [j, j + 1]) {
+          const yy = rowY(jj) + Math.sin((u + hash(jj, 9) * 20) / 9) * 0.9;
+          const seg = Math.floor((u + hash(jj, 3) * 30) / 11), on = hash(seg, jj * 7 + 1) > 0.3;
+          if (!on) continue;
+          const dv = v - yy;
+          if (Math.abs(dv) < 0.32) t = hash(seg, jj + 11) > 0.82 ? 5 : 3.8;
+          else if (dv >= 0.32 && dv < 0.32 + e) t = Math.min(t, 1.6);
+        }
+        // flecks of seaweed pressed into the sheet
+        const fi = Math.floor(u / 23), fj = Math.floor(v / 13);
+        if (hash(fi + 40, fj + 40) < 0.45) {
+          const fx = fi * 23 + 6 + hash(fi, fj + 3) * 11, fy = fj * 13 + 4 + hash(fi + 2, fj) * 5;
+          const q = ((u - fx) / 1.3) ** 2 + ((v - fy) / 0.8) ** 2;
+          if (q < 1) t = q < 0.3 ? 6.4 : 5; else if (q < 1.5 && u > fx && v > fy) t = 0.8;
+        }
+      }
+      // the frame's shadow over the top and left edge of the sheet (it sits back under the chamfer)
+      if (v < 0.7) t -= 2.2; else if (v < 2) t -= 1.3; else if (v < 3.4) t -= 0.5;
+      if (u < 0.6) t -= 1.6; else if (u < 1.6) t -= 0.8;
+      if (IH - v < e * 1.5 || IW - u < e * 1.5) t += 0.8;
+      px.set(X, Y, tone(N, t));
+    }
+  };
+}
+
+/** an L-shaped iron or brass corner plate (UI px): bevelled edges lit from the top-left, a rust or verdigris bloom, rivets */
+function cornerHD(px: Px, d: number, x: number, y: number, fx: 1 | -1, fy: 1 | -1, Rm: C[], L = 12, Wd = 5) {
+  const iron = Rm === M.iron;
+  for (let j = 0; j < L * d; j++) for (let i = 0; i < L * d; i++) {
+    const a = (i + 0.5) / d, b = (j + 0.5) / d;
+    if (a >= Wd && b >= Wd) continue;
+    const X = Math.floor(x * d) + (fx > 0 ? i : -1 - i), Y = Math.floor(y * d) + (fy > 0 ? j : -1 - j);
+    // distance to the plate's edges (the L's outer and inner edges and its two ends)
+    const eo = Math.min(a, b), ee = a >= Wd ? Math.min(Wd - a, 0) : 0;
+    const dEnd = Math.min(L - a, L - b), dIn = a < Wd ? (b >= Wd ? Wd - a : 99) : Wd - b;
+    const de = Math.min(eo, dEnd, dIn) + ee;
+    if (de < 1 / d) { px.set(X, Y, M.ink); continue; }
+    // which way that edge faces (screen space), lit from the top-left
+    const sx = (u: number) => (fx > 0 ? u : -u), sy = (u: number) => (fy > 0 ? u : -u);
+    let face = 0;
+    if (de < 0.9) {
+      const nx = eo === a ? -1 : dIn === Wd - a && b >= Wd ? 1 : dEnd === L - a ? 1 : 0, ny = eo === b ? -1 : dIn === Wd - b && a >= Wd ? 1 : dEnd === L - b ? 1 : 0;
+      face = -(sx(nx) * 0.7 + sy(ny) * 0.8);
+    }
+    let t = (iron ? 3.4 : 5.2) + face * 2.4 + (1 - (sx(a) + sy(b) + 2 * L) / (4 * L)) * 0.8;
+    // corrosion blooms by rule: on the iron where water sits (the lower arm), verdigris in the brass's inner angle
+    const cor = iron ? hash(Math.floor(a / 2.2), Math.floor(b / 2.2) + 9) > 0.62 && de > 0.9 : a < Wd + 1.4 && b < Wd + 1.4 && a > Wd - 1.8 && b > Wd - 1.8 && de > 0.9;
+    if (cor) { px.set(X, Y, iron ? tone(M.rust, 2 + face * 1.5 + (hash(Math.floor(a), Math.floor(b)) > 0.5 ? 1 : 0)) : tone(M.verd, 3 + face)); continue; }
+    px.set(X, Y, tone(Rm, t));
+  }
+  for (const [a, b] of [[2.5, 2.5], [L - 2.6, 2.5], [2.5, L - 2.6]]) rivetHD(px, d, x + a * fx, y + b * fy, 1.1, Rm);
+}
+
+function panelHD(kind: PanelKind, w: number, h: number, d: number): HTMLCanvasElement {
+  const [il, it, ir, ib] = PANEL_IN[kind];
+  const wood = kind === 'chest' ? M.wood : kind === 'wardrobe' ? stretch(PALE) : kind === 'post' ? stretch(POSTW) : M.drift;
+  const lin = kind === 'chest' ? 'nori' : kind === 'bench' ? 'leather' : kind === 'trophy' ? 'net' : 'teal';
+  const cv = frameHD(w, h, 'water', d, { pad: [il, it, ir, ib], wood, lining: liningHD(lin), lash: kind !== 'chest' && kind !== 'post', seed: kind.length * 7 + 3 });
+  const px = new Px(cv.width, cv.height);
+  // frameHD returns a finished canvas: its texels are copied into a fresh Px and the fittings painted over them
+  px.D.set(cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height).data);
+  fittings(px, kind, w, h, d);
+  return tagUi(px.done(), w, h);
+}
+
+/** the per-kind fittings, painted over the frame's texels */
+function fittings(px: Px, kind: PanelKind, w: number, h: number, d: number) {
+  const [il, it, ir, ib] = PANEL_IN[kind];
+  if (kind === 'chest') {
+    // rusting iron straps over both rails, riveted at their ends; iron corner plates
+    for (const sx of [Math.round(w * 0.25), Math.round(w * 0.75)]) for (const [sy, sh] of [[0.5, it - 1.6], [h - ib + 1.2, ib - 1.8]]) {
+      for (let Y = Math.floor(sy * d); Y < (sy + sh) * d; Y++) for (let X = Math.floor((sx - 4) * d); X < (sx + 4) * d; X++) {
+        const q = (X + 0.5) / d - sx, v = (Y + 0.5) / d;
+        if (Math.abs(q) > 4 - 1 / d) { px.set(X, Y, M.ink); continue; }
+        let t = 3.6 + (q < -2.9 ? 1.6 : q > 2.9 ? -1.4 : 0) + (v - sy < 0.8 ? 1 : 0);
+        // rust blooms round the rivets (lobed), and a rust edge down the strap's shaded side
+        let rr = 9;
+        for (const ry of [sy + 2.4, sy + sh - 2.6]) { const dx = q + 1, dy = v - ry, an = Math.atan2(dy, dx); rr = Math.min(rr, Math.hypot(dx, dy) / (2.3 + 0.6 * Math.sin(an * 3 + sx) + 0.3 * Math.sin(an * 5 + sy))); }
+        const edgeR = q > 2.1 + 0.6 * Math.sin(v * 0.9 + sx) + 0.3 * Math.sin(v * 2.3);
+        if (rr < 1 || edgeR) { px.set(X, Y, tone(M.rust, (rr < 0.6 ? 1.4 : 2.6) + (q < -2.9 ? 1 : q > 2.9 ? -1 : 0))); continue; }
+        px.set(X, Y, tone(M.iron, t));
+      }
+      // rust weeping down from the strap's lower end onto the wood
+      for (let Y = Math.floor((sy + sh) * d); Y < (sy + sh + 3.2) * d; Y++) for (let X = Math.floor((sx - 1.2) * d); X < (sx + 0.6) * d; X++) if (px.a(X, Y) && (Y / d) < h - 1.5 && hash(Math.floor(X / d * 2), 3) > 0.3) px.set(X, Y, lerpC(px.get(X, Y), M.rust[2], 0.45));
+      rivetHD(px, d, sx - 1, sy + 2.4, 1.15, M.iron); rivetHD(px, d, sx - 1, sy + sh - 2.6, 1.15, M.iron);
+    }
+    cornerHD(px, d, 0.6, 0.6, 1, 1, M.iron); cornerHD(px, d, w - 0.6, 0.6, -1, 1, M.iron); cornerHD(px, d, 0.6, h - 0.6, 1, -1, M.iron); cornerHD(px, d, w - 0.6, h - 0.6, -1, -1, M.iron);
+  } else if (kind === 'post') {
+    // the AIRMAIL border: red / cream / navy bands painted on a raised strip round the opening, worn at the corners
+    const RD = ramp('#4e0e0c', '#7e1e18', '#a82c22', '#c83e2e', '#e06a50'), CR = ramp('#6a604c', '#a89c80', '#d8ccae', '#efe4c6', '#fffaf0'), NV = ramp('#080e24', '#121c40', '#1c2a5a', '#2a3e7e', '#4a62aa');
+    const x0 = il - 5.4, y0 = it - 5.4, x1 = w - ir + 5.4, y1 = h - ib + 5.4, BW = 3.2;
+    for (let Y = Math.floor(y0 * d); Y < y1 * d; Y++) for (let X = Math.floor(x0 * d); X < x1 * d; X++) {
+      const u = (X + 0.5) / d, v = (Y + 0.5) / d;
+      const din = Math.min(u - x0, v - y0, x1 - u, y1 - v);
+      if (din < 0 || din >= BW) continue;
+      if (din < 1 / d || din > BW - 1 / d) { px.set(X, Y, M.ink); continue; }
+      const k = (((u + v) % 13) + 13) % 13, R0 = k < 3.6 ? RD : k < 6.5 ? CR : k < 10.1 ? NV : CR;
+      const top = v - y0 === din || u - x0 === din;
+      let t = 3 + (top ? 0.3 : -0.6) + (din < 0.75 ? (top ? 1 : -1) : din > BW - 0.75 ? (top ? -1 : 1) : 0);
+      // the paint worn through to the wood where hands catch the strip (the corners) and along its edges, in runs
+      const along = top ? (v - y0 === din ? u : v) : (y1 - v === din ? u : v);
+      if ((hash(Math.floor(along / 1.8), Math.floor(din)) > 0.86 && din > 0.9) || Math.min(u - x0, x1 - u) < 3 && Math.min(v - y0, y1 - v) < 3 && hash(Math.floor(u), Math.floor(v)) > 0.5) { px.set(X, Y, tone(stretch(POSTW), 4 + (top ? 1 : 0))); continue; }
+      px.set(X, Y, tone(R0, t));
+    }
+    for (const [cx, cy, fx, fy] of [[0.6, 0.6, 1, 1], [w - 0.6, 0.6, -1, 1], [0.6, h - 0.6, 1, -1], [w - 0.6, h - 0.6, -1, -1]] as const) cornerHD(px, d, cx, cy, fx, fy, M.brass);
+    // a brass post-horn badge on the bottom rail: a domed oval, engraved horn, two screws
+    const bx = w / 2, by = h - ib / 2;
+    for (let Y = Math.floor((by - 4) * d); Y < (by + 4) * d; Y++) for (let X = Math.floor((bx - 9) * d); X < (bx + 9) * d; X++) {
+      const u = ((X + 0.5) / d - bx) / 8.6, v = ((Y + 0.5) / d - by) / 3.7, q = u * u + v * v;
+      if (q > 1) { const us = u - 0.06, vs = v - 0.2; if (us * us + vs * vs <= 1 && px.a(X, Y)) px.shade(X, Y, 0.55); continue; }
+      if (q > 1 - 2.4 / (3.7 * d)) { px.set(X, Y, M.ink); continue; }
+      let t = 5 - u * 1.4 - v * 2.2;
+      const hx0 = (X + 0.5) / d - bx, hy0 = (Y + 0.5) / d - by;
+      const hr = Math.hypot(hx0 + 2.2, hy0 * 1.25);
+      if (Math.abs(hr - 2.2) < 0.45 || (hx0 > 0 && hx0 < 4.5 && Math.abs(hy0) < 0.4 + hx0 * 0.18 && Math.abs(Math.abs(hy0) - (0.4 + hx0 * 0.18)) < 0.5)) t = 2.2;
+      px.set(X, Y, tone(M.brass, t));
+    }
+  } else {
+    for (const [cx, cy, fx, fy] of [[0.6, 0.6, 1, 1], [w - 0.6, 0.6, -1, 1], [0.6, h - 0.6, 1, -1], [w - 0.6, h - 0.6, -1, -1]] as const) cornerHD(px, d, cx, cy, fx, fy, kind === 'bench' ? M.iron : M.brass);
+    if (kind === 'wardrobe') {
+      // sea-glass knobs set into the top rail: thick frosted glass, the light refracted to the far (lower-right) side
+      const GL = [ramp('#04241e', '#0a4a3c', '#1a7a62', '#3cae8c', '#8ae0c2', '#e4fff4'), ramp('#081430', '#14305e', '#2a5a9a', '#5a92d6', '#a8d4ff', '#f0faff'), ramp('#142408', '#2a4a16', '#4a7a2a', '#86b85a', '#c4e8a0', '#f4ffe4')];
+      [0.3, 0.5, 0.7].forEach((gx, gi) => {
+        const G = GL[gi], cx = w * gx, cy = it * 0.42, rx = 3.8, ry = 3.2;
+        for (let Y = Math.floor((cy - ry - 1) * d); Y < (cy + ry + 2) * d; Y++) for (let X = Math.floor((cx - rx - 1) * d); X < (cx + rx + 2) * d; X++) {
+          const u = ((X + 0.5) / d - cx) / rx, v = ((Y + 0.5) / d - cy) / ry, q = u * u + v * v;
+          if (q > 1) { const us = u - 0.3, vs = v - 0.36; if (us * us + vs * vs <= 1 && px.a(X, Y)) px.shade(X, Y, 0.5); continue; }
+          if (q > 1 - 2 / (ry * d)) { px.set(X, Y, lerpC(M.ink, G[0], 0.5)); continue; }
+          const nz = Math.sqrt(1 - q), dif = -0.5 * u - 0.6 * v + 0.6 * nz;
+          let t = 1.2 + dif * 2.2;
+          if (u + v > 0.5 && q > 0.35 && q < 0.85) t = 3.6 + (u + v - 0.5);        // refracted light pooling on the far side
+          if ((u + 0.38) ** 2 + (v + 0.42) ** 2 < 0.045) t = 5;                    // the specular
+          else if ((u + 0.15) ** 2 * 0.6 + (v + 0.5) ** 2 < 0.03) t = 4;
+          px.set(X, Y, tone(G, t));
+        }
+      });
+    }
+  }
+  // a few more barnacles in the rail corners (the frame's own crust sits on the top rail's left and the bottom rail)
+  const ok = (X: number, Y: number) => px.a(X, Y) > 0 && !((X + 0.5) / d > il && (X + 0.5) / d < w - ir && (Y + 0.5) / d > it && (Y + 0.5) / d < h - ib);
+  barnacle(px, d, w - ir / 2 + 0.5, it + 10, 1.5, 21, { ok }); barnacle(px, d, w - ir / 2 - 0.4, it + 13.2, 1, 22, { ok });
+}
+
 /** a recessed well (the kit's dark-water inset), or a dark driftwood board of three planks (light text) */
 export function wellArt(w: number, h: number, tone: 'dark' | 'plank' = 'dark'): HTMLCanvasElement {
   w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h));
-  if (tone === 'dark') return skin('inset', w, h);
+  if (tone === 'dark') return skin('inset', w, h, uiDensity());
   return cached(`well|${tone}|${w}|${h}`, () => {
     const px = new Px(w, h);
     const D = ramp('#0c0a08', '#1a1612', '#28221c', '#352d25', '#433a2f', '#53483a', '#655847', '#7c6c58', '#958470');
@@ -613,6 +808,8 @@ export function emptyMailArt(): HTMLCanvasElement {
  * with its inner shadow and a lip of pale sand in the far corner. Painted once per size (1x, hand-placed detail).
  */
 export function trayArt(cols: number, rows: number, s: number): HTMLCanvasElement {
+  const d = Math.min(4, Math.round(uiDensity()));
+  if (d >= 2) return cached(`trayhd|${cols}|${rows}|${s}|${d}`, () => trayHD(cols, rows, s, d));
   return cached(`tray|${cols}|${rows}|${s}`, () => {
     const W = cols * s + 4, H = rows * s + 4, px = new Px(W, H);
     const TW = ramp('#1c0e0c', '#2e1812', '#45241a', '#5e3222', '#7a442c', '#965838', '#b06e46', '#c88a5a');
@@ -644,4 +841,59 @@ export function trayArt(cols: number, rows: number, s: number): HTMLCanvasElemen
     algae(px, W * 0.3, H - 1.5, 9, 1.4, 4.2, { inside: (X, Y) => (X < 2 || Y < 2 || X >= W - 2 || Y >= H - 2) && X > 0 && Y > 0 && X < W - 1 && Y < H - 1 });
     return px.done();
   });
+}
+
+/** v8d the stash tray at UI density: a lattice of thin timber laths (their own grain, lit top-left faces, the
+ *  horizontals lapped over the verticals with occlusion where they cross), each compartment a sunken bottle-green
+ *  velvet floor with its walls' shadow, lighter where the light falls in, and a curved heap of sand drifted into its far corner */
+function trayHD(cols: number, rows: number, s: number, d: number): HTMLCanvasElement {
+  const W = cols * s + 4, H = rows * s + 4, px = hdPx(W, H, d), e = 1 / d;
+  const NV = ramp('#030a09', '#05100e', '#091a17', '#0e2420', '#13302a', '#1a3e36', '#25504a', '#356a60');
+  const gh = Array.from({ length: rows + 1 }, (_, j) => new Grain(W, 2, 61 + j * 7, { knots: 0, plank: [40, 90], fix: false })),
+    gv = Array.from({ length: cols + 1 }, (_, i) => new Grain(H, 2, 13 + i * 11, { knots: 0, plank: [40, 90], fix: false }));
+  const SND = M.sand.map((c) => lerpC(c, NV[3], 0.25));
+  for (let Y = 0; Y < px.h; Y++) for (let X = 0; X < px.w; X++) {
+    const u = (X + 0.5) / d, v = (Y + 0.5) / d;
+    // the outer ink line, one texel
+    if (u < e || v < e || u > W - e || v > H - e) { px.set(X, Y, M.ink); continue; }
+    const cu = u - 2 < 0 ? -1 : (u - 2) % s, cv = v - 2 < 0 ? -1 : (v - 2) % s;
+    const ci = Math.floor((u - 2) / s), cj = Math.floor((v - 2) / s);
+    const onH = cv < 2 || v > H - 2, onV = cu < 2 || u > W - 2;
+    if (onH || onV) {
+      // a lath: across-coordinate a (0 = top / left face .. 2), the horizontal laths lie over the verticals
+      if (onH) {
+        const j = v > H - 2 ? rows : Math.max(0, cj), a = v > H - 2 ? v - (H - 2) : cv < 0 ? v : cv;
+        let t = 4.6 + (a < 0.55 ? 1.6 : a > 1.45 ? -1.4 : 0) + gh[Math.min(rows, j)].at(u, a, e) * 0.8;
+        if (a > 2 - e) t = 1;
+        px.set(X, Y, tone(M.wood, t));
+      } else {
+        const i = u > W - 2 ? cols : Math.max(0, ci), a = u > W - 2 ? u - (W - 2) : cu < 0 ? u : cu;
+        let t = 4 + (a < 0.55 ? 1.4 : a > 1.45 ? -1.4 : 0) + gv[Math.min(cols, i)].at(v, a, e) * 0.8;
+        // occluded where it runs under a horizontal lath
+        const dh = Math.min(cv < 0 ? 9 : cv - 2, cv < 0 ? 9 : s - cv);
+        if (dh >= 0 && dh < 0.8) t -= 1.4;
+        if (a > 2 - e) t = 1;
+        px.set(X, Y, tone(M.wood, t));
+      }
+      continue;
+    }
+    // the compartment floor
+    const iu = cu - 2, iv = cv - 2, iw = s - 2;
+    let t = 2.9 + Math.min(1, (iv + iu * 0.4) / (iw * 1.1)) * 0.9;
+    // the walls' shadow down the top and left, the far walls' faces catching light
+    if (iv < 0.6) t = 0.4; else if (iv < 1.6) t = 1.4; else if (iv < 2.8) t = 2.3;
+    if (iu < 0.5) t = Math.min(t, 0.8); else if (iu < 1.3) t = Math.min(t, 1.8);
+    if (iw - iv < 0.6 || iw - iu < 0.6) t = 4.6;
+    // the sand heap in the far corner: a quarter-ellipse mound, its slope lit up-left, a shadow line round its foot
+    const sd = 3.2 + ((ci * 3 + cj * 5) % 3) * 1.1, hx0 = iw - iu, hy0 = iw - iv;
+    const hq = (hx0 / (sd * 1.5)) ** 2 + (hy0 / sd) ** 2;
+    if (hq < 1) { px.set(X, Y, tone(SND, hq > 0.72 ? 4.4 : hq > 0.35 ? 3.4 : 2.6)); continue; }
+    if (hq < 1.25) t -= 1;
+    px.set(X, Y, tone(NV, t));
+  }
+  // nails where the laths cross the rim, a barnacle crusted on the bottom rim
+  for (let i = 1; i < cols; i++) { nailHD(px, d, 2 + i * s + 1, 1, 0.9, 0); nailHD(px, d, 2 + i * s + 1, H - 1, 0.9, 0); }
+  for (let j = 1; j < rows; j++) { nailHD(px, d, 1, 2 + j * s + 1, 0.9, 0); nailHD(px, d, W - 1, 2 + j * s + 1, 0.9, 0); }
+  barnacle(px, d, W - 7, H - 1.2, 1.2, 7, { ok: (X, Y) => (Y + 0.5) / d > H - 2 });
+  return tagUi(px.done(), W, H);
 }

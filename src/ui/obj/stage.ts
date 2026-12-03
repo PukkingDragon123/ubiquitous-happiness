@@ -145,7 +145,7 @@ export class PlanePool {
     if (mat.map !== tex) { const had = !!mat.map; mat.map = tex; if (!had) mat.needsUpdate = true; }
     const a = o.alpha ?? 1;
     mat.opacity = a; mat.color.set(o.tint ?? '#ffffff');
-    const w = o.w ?? cv.width, h = o.h ?? cv.height;
+    const w = o.w ?? (cv as { uiW?: number }).uiW ?? cv.width, h = o.h ?? (cv as { uiH?: number }).uiH ?? cv.height;
     m.scale.set(w, h, 1);
     m.position.set(Math.round(x) + w / 2, -(Math.round(y) + h / 2), (o.z ?? -300) + this.used * 0.05);
     m.visible = a > 0.003;

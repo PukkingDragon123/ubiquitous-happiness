@@ -11,6 +11,8 @@
 //   bar(ui, x, y, w, h, v, ...)  a clean banded fill bar (base / light top row / shadow bottom row, a chip, a flash)
 import type { PixelUI } from '../pixel/ui';
 import { glyphs, FONTS, capH, type FontName } from '../pixel/font';
+import { boardHD, brassBarHD, discHD, wellHD, drumHD } from './platesHd';
+import { uiDensity } from '../pixel/hd';
 import { ramp } from './pixtex';
 
 export const PAL = {
@@ -134,12 +136,25 @@ export interface PlateOpts {
   algae?: boolean;
 }
 const plateCache = new Map<string, HTMLCanvasElement>();
+const HD_PLATE: Partial<Record<PlateKind, (w: number, h: number, d: number, o: PlateOpts & { wood?: string }) => HTMLCanvasElement>> = {
+  lacquer: boardHD, board: boardHD, iron: boardHD, brass: brassBarHD, disc: discHD, well: wellHD, drum: drumHD,
+};
 /** a painted plate canvas of exactly w x h UI px (cached) */
-export function plate(w: number, h: number, kind: PlateKind = 'lacquer', o: PlateOpts = {}): HTMLCanvasElement {
+export function plate(w: number, h: number, kind: PlateKind = 'lacquer', o: PlateOpts = {}, dens = uiDensity()): HTMLCanvasElement {
   w = Math.max(4, Math.round(w)); h = Math.max(4, Math.round(h));
   const key = `${kind}|${w}|${h}|${o.rim ?? ''}|${o.face ?? ''}|${o.corners ?? ''}|${o.rimW ?? ''}|${o.alpha ?? ''}|${o.rope?.join(',') ?? ''}|${o.barnacles ?? ''}|${o.plank ?? ''}|${o.algae ?? ''}`;
   const hit = plateCache.get(key);
   if (hit) return hit;
+  // v8d: the material plates are painted at the UI density with real materials (platesHd.ts)
+  const d = dens, hdP = HD_PLATE[kind];
+  if (d >= 2 && hdP) {
+    const k2 = key + '|d' + d, h2 = plateCache.get(k2);
+    if (h2) return h2;
+    const cv = hdP(w, h, d, kind === 'iron' ? { ...o, face: o.face ?? '#9a3a30', wood: '#6a4a32' } : o);
+    plateCache.set(k2, cv);
+    if (plateCache.size > 600) plateCache.clear();
+    return cv;
+  }
   const p = new Px(w, h);
   const PAINT: Record<PlateKind, () => void> = {
     // v5 ocean + woody: the instrument plates are DRIFTWOOD boards now ('lacquer' kept as the name callers use)

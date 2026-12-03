@@ -167,8 +167,11 @@ export class DungeonHud {
     // under the stand (the seabed's foreground is quiet), a pointer up to it; kept clear of the HUD's top row
     const x = Math.round(Math.max(6, Math.min(ui.w - w - 6, at.x - w / 2)));
     const y = Math.round(Math.max(96, Math.min(ui.h - h - 8, at.y + 16))) + Math.round((1 - pop) * 8);
-    ui.fill(x + 3, y + 3, w, h, '#000000', 0.3 * a);
+    // v8d: seated on the scene and inked round like every other panel, with its own critters (a crab up the side,
+    // barnacles on the rail; a snail along the top only when the card sits clear of the HUD)
+    ui.seat(x, y, w, h, a);
     ui.frame('wood', x, y, w, h, a);
+    ui.ink('shopcard', x, y, w, h, a, { toys: y >= 130 ? ['crab', 'barnacles', 'snail'] : ['crab', 'barnacles'] });
     // the kit's living decorations; only the caustic light when the card sits high (its bubbles would rise into the HUD)
     if (y >= 130) ui.panelFx('wood', x, y, w, h, 'shopcard', a); else ui.caustic(x + 7, y + 7, w - 14, h - 14, 0.11 * a);
     const px = Math.round(Math.max(x + 12, Math.min(x + w - 13, at.x)));
@@ -219,6 +222,8 @@ export class DungeonHud {
     planes.draw(solid(PAL.ink2), 0, 0, { w: ui.w, h: ui.h, alpha: 0.6 * a });
     ui.block(0, 0, ui.w, ui.h);
     planes.draw(skin('wood', W, H, ui.hd), x, y, { w: W, h: H, alpha: a, shadow: 3 });
+    // v8d: the hand-inked rim round it and the UI toys living on it, like every other panel
+    ui.ink('postoffice', x, y, W, H, a, { toys: ['crab', 'snail', 'barnacles', 'star', 'fish', 'kelp', 'bubbles'] });
     planes.drawTiled(caustics(), x + 4, y + 4, W - 8, H - 8, { tile: 128, ox: this.t * 0.012, oy: this.t * 0.008, alpha: 0.06 * a });
     // the header: the title on a brass plaque over the top edge, one line of what this is, the close X
     const title = 'POST OFFICE';

@@ -16,6 +16,8 @@
 //
 // Widgets return their result directly (button -> clicked, slider -> new value, tabs -> index, list -> clicked
 // row). Anything drawn with panel()/block() swallows the mouse: check `ui.overUI` before world interaction.
+import { drawBlade, drawBladder, drawRope, bubbleHD } from '../critters';
+import { uiSize, setUiDensity } from './hd';
 import * as THREE from 'three';
 import { UiToys, type ToyKind } from '../toys';
 import type { Input } from '../../core/input';
@@ -269,6 +271,7 @@ export class PixelUI {
     this.dt = dt;
     this.frameNo++;
     PixelUI.stack.push(this);
+    if (!this.fixed) setUiDensity(this.hd);
     this.ctx.setTransform(this.hd, 0, 0, this.hd, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.globalAlpha = 1;
@@ -471,8 +474,8 @@ export class PixelUI {
       if (p.delay > 0) continue;
       const a = Math.min(1, (p.life - p.t) / 0.25) * Math.min(1, p.t / 0.08);
       if (p.kind === 'drop') { this.ctx.globalAlpha = a; this.ctx.fillStyle = '#bff0ff'; this.ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); this.ctx.globalAlpha = 1; continue; }
-      const b = bubbleArt(p.r), S = b.width;
-      this.ctx.globalAlpha = a; this.ctx.drawImage(b, Math.round(p.x - p.r), Math.round(p.y - p.r), S, S); this.ctx.globalAlpha = 1;
+      const b = bubbleHD(p.r, this.hd), S = uiSize(b)[0];
+      this.ctx.globalAlpha = a; this.ctx.drawImage(b, Math.round(p.x - p.r - 0.5), Math.round(p.y - p.r - 0.5), S, S); this.ctx.globalAlpha = 1;
     }
   }
   /**
@@ -504,44 +507,28 @@ export class PixelUI {
    * shadow, a gas bladder at its stipe, all on whole UI pixels so the motion steps chunkily
    */
   kelp(x: number, y: number, side: -1 | 1, len = 12, phase = 0) {
-    const K = KELP;
-    const rows: [number, number, number][] = [];
-    // the stipe runs out over the edge for 3 px, then the frond hangs
-    for (let i = 0; i < 3; i++) rows.push([Math.round(x + side * i), Math.round(y + (i > 1 ? 1 : 0)), 2]);
+    // v8d: a translucent blade at texel precision (critters.ts drawBlade), its stipe over the edge, a gas bladder
+    const pts: [number, number][] = [[x, y], [x + side * 1.5, y + 0.5], [x + side * 3, y + 1.5]];
     const L = len * 2;
-    for (let i = 0; i < L; i++) {
+    for (let i = 2; i <= L; i += 2) {
       const k = i / L;
       const sway = Math.sin(this.t * 1.6 + phase - i * 0.2) * Math.pow(k, 1.4) * 3.2 + Math.sin(this.t * 0.7 + phase * 1.3) * k * 1.2;
-      const cx = x + side * 3 + side * Math.sin(k * 2.4) * 2 + sway;
-      const w = k > 0.86 ? 1 : k > 0.7 ? 2 : 3 + ((i >> 2) % 2);
-      rows.push([Math.round(cx - w / 2), Math.round(y + 2 + i), w]);
+      pts.push([x + side * 3 + side * Math.sin(k * 2.4) * 2 + sway, y + 2 + i]);
     }
-    for (const [rx, ry, w] of rows) this.fill(rx + 1, ry + 1, w, 1, '#000000', 0.28);
-    for (const [rx, ry, w] of rows) this.fill(rx - 1, ry - 1, w + 2, 3, K[0]);
-    rows.forEach(([rx, ry, w], i) => {
-      if (w === 1) { this.fill(rx, ry, 1, 1, K[4]); return; }
-      this.fill(rx, ry, w, 1, K[3]);
-      this.fill(rx, ry, 1, 1, K[5]);
-      this.fill(rx + w - 1, ry, 1, 1, K[2]);
-      if (w >= 3) this.fill(rx + Math.floor(w / 2), ry, 1, 1, (i >> 1) % 3 === 0 ? K[6] : K[4]);
-    });
-    // a gas bladder where the frond leaves the stipe
-    const [bx, by] = rows[4];
-    this.fill(bx - side * 2 - 1, by - 1, 4, 4, K[0]);
-    this.fill(bx - side * 2, by, 2, 2, '#a08a2c'); this.fill(bx - side * 2, by, 1, 1, '#ecd878'); this.fill(bx - side * 2 + 1, by + 1, 1, 1, '#6e5c1c');
+    const c = this.ctx;
+    c.save(); c.translate(0, this.liftY);
+    drawBlade(c, this.hd, pts, 3.6, { alpha: this.fadeK, seed: phase });
+    drawBladder(c, this.hd, x + side * 2.2, y + 3.2, 1.3, this.fadeK);
+    c.restore();
   }
   /** a loose rope end hanging from (x, y), swaying, its strands twisting, frayed at the tip */
   ropeEnd(x: number, y: number, len = 6, phase = 0) {
-    const P = ROPE;
-    const seg: [number, number][] = [];
-    for (let i = 0; i < len * 2; i++) seg.push([Math.round(x + Math.sin(this.t * 1.3 + phase - i * 0.18) * (i / (len * 2)) * 1.6), y + i]);
-    for (const [qx, qy] of seg) this.fill(qx + 1, qy + 1, 2, 1, '#000000', 0.3);
-    for (const [qx, qy] of seg) this.fill(qx - 1, qy - 1, 4, 3, P[0]);
-    seg.forEach(([qx, qy], i) => { const k = i % 3; this.fill(qx, qy, 1, 1, k === 2 ? P[2] : P[5]); this.fill(qx + 1, qy, 1, 1, k === 0 ? P[2] : k === 1 ? P[3] : P[1]); });
-    // the whipping (a binding of darker twine) and the frayed tip
-    const [ex, ey] = seg[seg.length - 1];
-    this.fill(ex - 1, ey - 3, 4, 2, P[0]); this.fill(ex, ey - 3, 2, 1, P[2]);
-    for (const [dx, h, c] of [[-1, 3, 4], [0, 4, 5], [1, 3, 3], [2, 2, 4]] as const) this.fill(ex + dx, ey + 1, 1, h, P[c]);
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= len * 2; i += 1.5) pts.push([x + 0.5 + Math.sin(this.t * 1.3 + phase - i * 0.18) * (i / (len * 2)) * 1.6, y + i]);
+    const c = this.ctx;
+    c.save(); c.translate(0, this.liftY);
+    drawRope(c, this.hd, pts, 2.4, { alpha: this.fadeK, fray: 2.6 });
+    c.restore();
   }
   /**
    * the living decorations of a panel (called by panel(); call it yourself after ui.frame() for a hand-drawn panel):
@@ -554,7 +541,7 @@ export class PixelUI {
     if (plank || kind === 'dark' || kind === 'inset') {
       const p = PAD[kind];
       const ins = plank ? 7 : kind === 'dark' ? 4 : 1;
-      this.caustic(x + ins, y + ins, w - 2 * ins, h - 2 * ins, (kind === 'cream' ? 0.2 : 0.11) * alpha);
+      this.caustic(x + ins, y + ins, w - 2 * ins, h - 2 * ins, (kind === 'cream' ? 0.1 : 0.11) * alpha);
       void p;
     }
     const h0 = hashStr(key);
@@ -594,7 +581,7 @@ export class PixelUI {
   frame(kind: SkinKind, x: number, y: number, w: number, h: number, alpha = 1) {
     const c = this.ctx; c.globalAlpha = alpha * this.fadeK;
     w = Math.max(4, Math.round(w)); h = Math.max(4, Math.round(h));
-    c.drawImage(skin(kind, w, h), Math.round(x), Math.round(y + this.liftY), w, h);
+    c.drawImage(skin(kind, w, h, this.hd), Math.round(x), Math.round(y + this.liftY), w, h);
     c.globalAlpha = 1;
   }
   text(str: string, x: number, y: number, o: TextOpts = {}) {
@@ -616,7 +603,8 @@ export class PixelUI {
   img(cv: CanvasImageSource & { width: number; height: number }, x: number, y: number, o: { w?: number; h?: number; alpha?: number; flipX?: boolean } = {}) {
     const c = this.ctx;
     c.globalAlpha = (o.alpha ?? 1) * this.fadeK;
-    const w = o.w ?? cv.width, h = o.h ?? cv.height;
+    const [cw, ch] = uiSize(cv);
+    const w = o.w ?? cw, h = o.h ?? ch;
     y += this.liftY;
     if (o.flipX) { c.save(); c.translate(Math.round(x) + w, Math.round(y)); c.scale(-1, 1); c.drawImage(cv, 0, 0, w, h); c.restore(); }
     else c.drawImage(cv, Math.round(x), Math.round(y), w, h);
@@ -689,11 +677,11 @@ export class PixelUI {
     if (heavy) this.seat(fx, fy, fw, fh, fa);
     if (amp < 0.5) this.frame(kind, fx, fy, fw, fh, fa);
     else {
-      const c = this.ctx, cv = skin(kind, Math.round(w), Math.round(h));
+      const c = this.ctx, W0 = Math.round(w), H0 = Math.round(h), cv = skin(kind, W0, H0, this.hd), k = cv.height / H0;
       c.globalAlpha = fa;
-      for (let sy = 0; sy < cv.height; sy += 2) {
-        const dx = Math.round(Math.sin(sy * 0.19 - pt * 32) * amp), sh = Math.min(2, cv.height - sy);
-        c.drawImage(cv, 0, sy, cv.width, sh, Math.round(fx) + dx, Math.round(fy) + sy, cv.width, sh);
+      for (let sy = 0; sy < H0; sy += 2) {
+        const dx = Math.round(Math.sin(sy * 0.19 - pt * 32) * amp), sh = Math.min(2, H0 - sy);
+        c.drawImage(cv, 0, Math.round(sy * k), cv.width, Math.round(sh * k), Math.round(fx) + dx, Math.round(fy) + sy, W0, sh);
       }
       c.globalAlpha = 1;
     }
@@ -756,7 +744,7 @@ export class PixelUI {
     const state: BtnState = o.state ?? (o.disabled ? 'disabled' : held ? 'down' : o.on ? 'on' : over ? 'hover' : 'normal');
     // a soft cast shadow on whatever it rests on (1 px under the lip and down the right edge; none while pressed)
     if (state !== 'down') { this.fill(x + 2, y + h, w - 2, 1, '#000000', 0.32); this.fill(x + w, y + 3, 1, h - 2, '#000000', 0.24); }
-    this.img(btnSkin(st, state, w, h), x, y, { w: Math.max(6, Math.round(w)), h: Math.max(8, Math.round(h)) });
+    this.img(btnSkin(st, state, w, h, this.hd), x, y, { w: Math.max(6, Math.round(w)), h: Math.max(8, Math.round(h)) });
     const P = BTN[st];
     const [ft, fh] = btnFace(state, h);
     const fy = y + ft;
@@ -1276,11 +1264,7 @@ export function inkRim(w: number, h: number, seed: number): HTMLCanvasElement {
   // the corners: the lines cross and run on a little past each other, like a quick sketch
   const tick = (x: number, y: number, dx: number, dy: number) => { for (let i = 0; i < 3; i++) dot(x + dx * i, y, INKC, 1 - i * 0.25); for (let i = 0; i < 3; i++) dot(x, y + dy * i, INKC, 1 - i * 0.25); };
   tick(O + 1, O - 1, -1, -1); tick(O + w - 2, O - 1, 1, -1); tick(O + 1, O + h, -1, 1); tick(O + w - 2, O + h, 1, 1);
-  // painted highlights on the lit rail (top-left): two short dabs of warm light
-  const HL = '#fff6d8';
-  for (let i = 0; i < Math.min(14, w / 5); i++) dot(O + 6 + i, O + 2, HL, i < 2 || i > 11 ? 0.45 : 0.85);
-  for (let i = 0; i < Math.min(4, w / 20); i++) dot(O + 23 + i, O + 2, HL, 0.6);
-  for (let i = 0; i < Math.min(9, h / 6); i++) dot(O + 2, O + 6 + i, HL, i < 2 ? 0.4 : 0.7);
+  // (v8d: the painted highlight dabs are gone: the frames are lit by their own materials now)
   c.globalAlpha = 1;
   inkCache.set(key, cv);
   return cv;

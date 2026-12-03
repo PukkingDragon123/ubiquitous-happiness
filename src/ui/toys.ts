@@ -16,37 +16,15 @@
 // with ui.perch()); each frame the toys are laid out on the perches seen this frame. ui.toys.level: 1 = all, ~0.3 =
 // sparse (combat: the crab and barnacles only, fewer bubbles), 0 = none.
 import type { PixelUI } from './pixel/ui';
-import { bubbleArt } from './pixel/skins';
 import { audio } from '../audio/audio';
+import { uiSize } from './pixel/hd';
+import { drawBlade, drawBladder, crabArt, snailArt, starArt, barnArt, fishArt, bubbleHD, CRAB_W, CRAB_H, SNAIL_W, SNAIL_H, STAR_S, BARN_S, FISH_W, FISH_H } from './critters';
 
 export type ToyKind = 'crab' | 'snail' | 'star' | 'barnacles' | 'fish' | 'kelp' | 'bubbles';
 export interface Perch { key: string; x: number; y: number; w: number; h: number; toys?: ToyKind[]; seen: number; auto: boolean }
 
-// ------------------------------------------------------------------ sprites (1 texel per UI px, auto ink outline)
-type Pal = Record<string, string>;
-const INK = '#1a0b16';
 const sprCache = new Map<string, HTMLCanvasElement>();
-/** paint letter rows (palette, '.' clear) with a 1 px ink outline round the shape (8-neighbour) and a soft 1 px
- *  shadow down-right: the inked, hand-drawn look of the kit's decals */
-function paint(key: string, rows: string[], pal: Pal, o: { outline?: boolean } = {}): HTMLCanvasElement {
-  const hit = sprCache.get(key); if (hit) return hit;
-  const w = Math.max(...rows.map((r) => r.length)), h = rows.length, P = 1;
-  const W = w + P * 2 + 1, H = h + P * 2 + 1;
-  const on = (x: number, y: number) => { const ch = rows[y - P]?.[x - P]; return !!ch && ch !== '.' && !!pal[ch]; };
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const c = cv.getContext('2d')!;
-  const put = (x: number, y: number, col: string, a = 1) => { c.globalAlpha = a; c.fillStyle = col; c.fillRect(x, y, 1, 1); };
-  const edge = (x: number, y: number) => !on(x, y) && [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]].some(([dx, dy]) => on(x + dx, y + dy));
-  const solid = (x: number, y: number) => on(x, y) || (o.outline !== false && edge(x, y));
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!solid(x, y) && solid(x - 1, y - 1)) put(x, y, '#000000', 0.28);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (on(x, y)) put(x, y, pal[rows[y - P][x - P]]);
-    else if (o.outline !== false && edge(x, y)) put(x, y, INK);
-  }
-  c.globalAlpha = 1;
-  sprCache.set(key, cv);
-  return cv;
-}
+const INK = '#160a12';
 /** a canvas turned by quarter turns (pixel exact), cached */
 function turn(key: string, cv: HTMLCanvasElement, q: number): HTMLCanvasElement {
   q = ((q % 4) + 4) % 4;
@@ -56,40 +34,11 @@ function turn(key: string, cv: HTMLCanvasElement, q: number): HTMLCanvasElement 
   o.width = q % 2 ? cv.height : cv.width; o.height = q % 2 ? cv.width : cv.height;
   const c = o.getContext('2d')!; c.imageSmoothingEnabled = false;
   c.translate(o.width / 2, o.height / 2); c.rotate((q * Math.PI) / 2); c.drawImage(cv, -cv.width / 2, -cv.height / 2);
+  const [uw, uh] = uiSize(cv);
+  (o as unknown as { uiW: number; uiH: number }).uiW = q % 2 ? uh : uw; (o as unknown as { uiW: number; uiH: number }).uiH = q % 2 ? uw : uh;
   sprCache.set(k, o);
   return o;
 }
-
-// the hermit crab, top-down, heading up (two leg frames): a coral-red crab under a cream whelk shell with a pink lip
-const CRAB_PAL: Pal = {
-  w: '#ffffff', e: '#140a10', c: '#ffc29a', C: '#ff6a3c', o: '#ff9c6a', r: '#e8402e', R: '#a8202a', l: '#c8302a',
-  p: '#ff8eb0', S: '#fff4d0', s: '#f8c47a', d: '#d8843c', D: '#8a4422',
-};
-const CRAB_TOP = ['..w.......w..', '..e.......e..', '...e.....e...', '.cC.orrro.Cc.', 'cCCCrrrrrCCCc', '.CC.rRRRr.CC.'];
-const CRAB_TAIL = ['...dsdssdD...', '....dddDD....', '.....DDD.....'];
-const CRAB_A = [...CRAB_TOP, 'l...pSSSp...l', '.l.pSSsssp.l.', 'l..SSsDDsd..l', '.l.SsDssDd.l.', 'l..sdsDDsd..l', ...CRAB_TAIL];
-const CRAB_B = [...CRAB_TOP, '.l..pSSSp..l.', 'l..pSSsssp..l', '.l.SSsDDsd.l.', 'l..SsDssDd..l', '.l.sdsDDsd.l.', ...CRAB_TAIL];
-/** claws up (a wave / a fright) */
-const CRAB_WAVE = ['C.w.......w.C', 'CCe.......eCC', '.Cce.....ecC.', '..c.orrro.c..', '....rrrrr....', '....rRRRr....', ...CRAB_A.slice(6)];
-const crabArt = (f: 'a' | 'b' | 'wave') => paint('crab' + f, f === 'a' ? CRAB_A : f === 'b' ? CRAB_B : CRAB_WAVE, CRAB_PAL);
-
-// the snail, side view, crawling right; in its shell (retracted)
-const SNAIL_PAL: Pal = { S: '#fff2b8', s: '#f4b440', d: '#c86a1a', D: '#6e3210', b: '#c4d8a0', B: '#7e9064', t: '#a6ba84', e: '#140a10' };
-const SNAIL = ['...DDDD.....', '..DsSSsD....', '.DsSddSsD..e', '.DSdDDdSD.te', '.DsdSSdsD.t.', '.DDsddsDDbt.', 'bbbbbbbbbbbb', '.BBBBBBBBBB.'];
-const SNAIL_IN = SNAIL.map((r) => r.replace(/[bBte]/g, '.'));
-// the starfish (top-down) and its underside
-const STAR = ['.....O.....', '....oOo....', '....oOo....', 'OoooOOOoooO', '.oOOOyOOOo.', '..oOOOOOo..', '..oOOoOOo..', '.oOo...oOo.', '.oO.....Oo.', 'oO.......Oo', 'o.........o'];
-const STAR_PAL: Pal = { O: '#ff6a2a', o: '#ffae5a', y: '#ffe27a' };
-const STAR_UNDER: Pal = { O: '#ffcf9a', o: '#fff0d4', y: '#d8402a' };
-// barnacles: closed, open (cirri out), popped (an empty crater)
-const BARN_PAL: Pal = { W: '#f6f2e2', g: '#c8bca6', G: '#857868', k: '#1c1418', f: '#ffcf9a', F: '#ff8a5a' };
-const BARN = ['..WW..', '.WggW.', 'WgkkgW', 'WGggGW', 'GGGGGG'];
-const BARN_OPEN = ['F.ff.F', '.fFFf.', 'WffffW', 'WGggGW', 'GGGGGG'];
-const BARN_POP = ['......', '......', 'W.kk.W', 'WGkkGW', 'GGGGGG'];
-// a blue tang, side view facing left
-const FISH_PAL: Pal = { y: '#3a8cff', Y: '#16246e', w: '#c6e4ff', k: '#0c0a14', t: '#ffc22e', T: '#ffd23a', F: '#2a64d8' };
-const FISH = ['....FFF....', '..yyyyyyt.T', '.ywkyYyYyTT', 'yyyyyYyYyTT', '.yyyyyyyyTT', '..wwwwwwt.T', '....FF.....'];
-const FISH_BLINK = FISH.map((r, i) => (i === 2 ? r.replace('wk', 'yY') : r));
 
 // ------------------------------------------------------------------ the toys
 const R = (a: number, b: number) => a + Math.random() * (b - a);
@@ -161,21 +110,23 @@ export class UiToys {
       // ---- barnacles on the bottom rail
       if (ks.includes('barnacles')) {
         s.barn ??= { pops: [0, 0, 0], open: [0, 0, 0] };
-        const b = s.barn, bx = p.x + Math.min(30, Math.round(p.w * 0.18)) + (H % 9), by = p.y + p.h - 8;
+        const b = s.barn, bx = p.x + Math.min(30, Math.round(p.w * 0.18)) + (H % 9), by = p.y + p.h - 11;
         for (let i = 0; i < 3; i++) {
-          const x = bx + i * 7 - (i === 2 ? 2 : 0), y = by - (i === 1 ? 2 : 0);
+          const x = bx + i * 8 - (i === 2 ? 2 : 0), y = by - (i === 1 ? 2 : 0);
           b.pops[i] = Math.max(0, b.pops[i] - dt); b.open[i] = Math.max(0, b.open[i] - dt);
           const st = b.open[i] > 0 ? 'open' : b.pops[i] > 0 ? 'pop' : 'shut';
           const grow = b.pops[i] > 0 && b.pops[i] < 0.6 ? 1 - b.pops[i] / 0.6 : 1;
-          const art = paint('barn' + st, st === 'open' ? BARN_OPEN : st === 'pop' ? BARN_POP : BARN, BARN_PAL);
-          ui.img(art, x - 1, y - 1, { alpha: st === 'pop' && grow < 1 ? 0.6 + grow * 0.4 : 1 });
-          this.where.set(`${p.key}:barn${i}:${st}`, [x, y, 6, 5]);
-          if (st === 'shut' && hitR(x, y, 6, 5)) {
+          const art = barnArt(st, ui.hd, st === 'open' ? Math.floor(ui.t * 10) % 3 : 0);
+          // popped: it grows back from a crater, scaled up from its base
+          const gh = st === 'pop' ? Math.max(3, Math.round(BARN_S * (0.4 + grow * 0.6))) : BARN_S;
+          ui.img(art, x - 1, y - 1 + BARN_S - gh, { h: gh, w: BARN_S, alpha: st === 'pop' && grow < 1 ? 0.6 + grow * 0.4 : 1 });
+          this.where.set(`${p.key}:barn${i}:${st}`, [x, y, BARN_S - 2, BARN_S - 2]);
+          if (st === 'shut' && hitR(x, y, BARN_S - 2, BARN_S - 2)) {
             ui.cursor = 'point';
             if (press && !took) {
               took = true; b.open[i] = 0.35; b.pops[i] = R(9, 15);
               audio.play('pop', { vol: 0.35, dry: true, rate: R(0.9, 1.3) });
-              ui.bubble(x + 3, y - 1, { r: 2, vy: -26 }); ui.bubble(x + 1, y, { r: 1, vy: -18, delay: 0.1 });
+              ui.bubble(x + 4, y + 1, { r: 2, vy: -26 }); ui.bubble(x + 2, y + 2, { r: 1, vy: -18, delay: 0.1 });
             }
           }
         }
@@ -187,12 +138,13 @@ export class UiToys {
         if (n.inT > 0) n.inT -= dt;
         else { n.v += (n.dir * 2.6 * dt) / Math.max(1, hi - lo); if (n.v > 1) { n.v = 1; n.dir = -1; } if (n.v < 0) { n.v = 0; n.dir = 1; } }
         n.wob = Math.max(0, n.wob - dt * 3);
-        const x = Math.round(p.x + lo + n.v * (hi - lo)), y = p.y - 5 + (n.inT > 0 ? 2 : 0);
-        const art = paint(n.inT > 0 ? 'snailIn' : 'snail', n.inT > 0 ? SNAIL_IN : SNAIL, SNAIL_PAL);
+        const x = Math.round(p.x + lo + n.v * (hi - lo)), y = p.y - 12;
+        // a crawl cycle in four frames (the foot ripples forward, the tentacles feel about); withdrawn when poked
+        const art = snailArt(n.inT > 0 ? 'in' : Math.floor(ui.t * 3.2) % 4, ui.hd);
         const jig = n.wob > 0 ? Math.round(Math.sin(n.wob * 30) * 1) : 0;
-        ui.img(art, x - 1 + jig, y - 1, { flipX: n.dir < 0 });
-        this.where.set(`${p.key}:snail`, [x, y, 12, 8]);
-        if (hitR(x, y, 12, 8)) {
+        ui.img(art, x + jig, y, { flipX: n.dir < 0 });
+        this.where.set(`${p.key}:snail`, [x, y, SNAIL_W, SNAIL_H]);
+        if (hitR(x, y + 2, SNAIL_W, SNAIL_H - 2)) {
           ui.cursor = 'point';
           if (press && !took && n.inT <= 0) { took = true; n.inT = R(3, 5); n.wob = 1; audio.play('k_pluck1', { vol: 0.3, dry: true, rate: 0.7 }); audio.play('plop', { vol: 0.25, dry: true }); }
         }
@@ -204,14 +156,14 @@ export class UiToys {
         if (st.flipT <= 0) { st.v += (st.dir * 0.8 * dt) / Math.max(1, hi - lo); if (st.v > 1) { st.v = 1; st.dir = -1; } if (st.v < 0) { st.v = 0; st.dir = 1; } }
         st.flipT = Math.max(0, st.flipT - dt); st.spin = Math.max(0, st.spin - dt * 4); st.hop = Math.max(0, st.hop - dt * 3);
         const under = st.flipT > 0.3 && st.flipT < 3.1;
-        const art = paint(under ? 'starU' : 'star', STAR, under ? STAR_UNDER : STAR_PAL);
-        const x = Math.round(p.x + lo + st.v * (hi - lo)), y = p.y + p.h - 12 - Math.round(Math.sin(st.hop * Math.PI) * 8);
+        const art = starArt(st.flipT > 0 ? 0 : Math.floor(ui.t * 2.2) % 4, ui.hd, under);
+        const x = Math.round(p.x + lo + st.v * (hi - lo)), y = p.y + p.h - STAR_S + 2 - Math.round(Math.sin(st.hop * Math.PI) * 9);
         // the flip: squeezed thin through the turn (a paper-thin edge, then the other face)
-        const sq = st.spin > 0 ? Math.max(0.15, Math.abs(Math.cos(st.spin * Math.PI))) : 1;
-        const aw = Math.max(2, Math.round(art.width * sq));
-        ui.img(art, x - 1 + Math.round((art.width - aw) / 2), y - 1, { w: aw, h: art.height });
-        this.where.set(`${p.key}:star`, [x, y, 11, 11]);
-        if (hitR(x, y, 11, 11)) {
+        const sq = st.spin > 0 ? Math.max(0.12, Math.abs(Math.cos(st.spin * Math.PI))) : 1;
+        const aw = Math.max(2, Math.round(STAR_S * sq));
+        ui.img(art, x + Math.round((STAR_S - aw) / 2), y, { w: aw, h: STAR_S });
+        this.where.set(`${p.key}:star`, [x, y, STAR_S, STAR_S]);
+        if (hitR(x + 2, y + 2, STAR_S - 4, STAR_S - 4)) {
           ui.cursor = 'point';
           if (press && !took && st.flipT <= 0) { took = true; st.flipT = 3.4; st.spin = 1; st.hop = 1; audio.play('squeak', { vol: 0.3, dry: true, rate: R(1, 1.3) }); }
         }
@@ -249,8 +201,8 @@ export class UiToys {
         continue;
       }
       const a = Math.min(1, b.t * 3, (b.life - b.t) * 2);
-      const art = bubbleArt(b.r);
-      ui.img(art, Math.round(b.x - b.r), Math.round(b.y - b.r), { alpha: a });
+      const art = bubbleHD(b.r, ui.hd);
+      ui.img(art, Math.round(b.x - b.r - 0.5), Math.round(b.y - b.r - 0.5), { alpha: a });
     }
     this.prune(f);
     return took;
@@ -270,9 +222,10 @@ export class UiToys {
   /** returns true when it took the press */
   private crab(ui: PixelUI, p: Perch, c: Crab, dt: number, press: boolean, hitR: (x: number, y: number, w: number, h: number) => boolean): boolean {
     c.t += dt; c.squish = Math.max(0, c.squish - dt);
-    const SW = 15, SH = 16; // sprite canvas (13 x 14 + outline)
+    const SW = CRAB_W, SH = CRAB_H;
     const lo = 8, hi = Math.max(lo + 4, p.h - (c.side > 0 ? 30 : 16));
-    const edgeX = c.side < 0 ? p.x + 1 : p.x + p.w - SW + 1;
+    // it clings to the frame's outer edge, half over the rail
+    const edgeX = c.side < 0 ? p.x - 9 : p.x + p.w - SW + 9;
     let took = false;
     if (c.st === 'climb') {
       const d = c.to - c.u, sp = 10;
@@ -300,9 +253,10 @@ export class UiToys {
     }
     if (c.st === 'gone') return false;
     const moving = c.st === 'climb' || c.st === 'walk';
-    const leg = moving && Math.floor(c.t * 9) % 2 ? 'b' : 'a';
-    const f = c.st === 'kicked' || (c.st === 'rest' && c.wave && Math.floor(c.t * 4) % 2) ? 'wave' : leg;
-    let art = crabArt(f as 'a' | 'b' | 'wave');
+    // a four-frame walk cycle while it moves; claws thrown up when it waves or tumbles
+    const leg = moving ? Math.floor(c.t * 11) % 4 : c.st === 'rest' ? Math.floor(c.t * 1.5) % 2 : 0;
+    const f: number | 'wave' = c.st === 'kicked' || (c.st === 'rest' && c.wave && Math.floor(c.t * 4) % 2) ? 'wave' : leg;
+    let art = crabArt(f, ui.hd);
     let x: number, y: number;
     if (c.st === 'kicked') { art = turn('crab' + f, art, Math.floor(c.spin)); x = c.x; y = c.y; }
     else if (c.st === 'walk') { art = turn('crab' + f, art, c.x < edgeX ? 1 : 3); x = c.x; y = c.y; }
@@ -315,13 +269,14 @@ export class UiToys {
       if (moving) x += Math.floor(c.t * 4.5) % 2;
     }
     x = Math.round(x); y = Math.round(y);
-    c.at = [x, y, art.width, art.height];
+    const [aw, ah] = uiSize(art);
+    c.at = [x, y, aw, ah];
     // the squish right after the kick: flattened wide for a moment
     if (c.squish > 0) {
-      const k = c.squish / 0.14, w = Math.round(art.width * (1 + 0.45 * k)), h = Math.round(art.height * (1 - 0.4 * k));
-      ui.img(art, x - Math.round((w - art.width) / 2), y + (art.height - h), { w, h });
+      const k = c.squish / 0.14, w = Math.round(aw * (1 + 0.45 * k)), h = Math.round(ah * (1 - 0.4 * k));
+      ui.img(art, x - Math.round((w - aw) / 2), y + (ah - h), { w, h });
     } else ui.img(art, x, y);
-    if (c.st !== 'kicked' && hitR(x + 1, y + 1, art.width - 2, art.height - 2)) {
+    if (c.st !== 'kicked' && hitR(x + 3, y + 2, aw - 6, ah - 4)) {
       ui.cursor = 'point';
       if (press) {
         took = true;
@@ -331,8 +286,8 @@ export class UiToys {
         audio.play('squish1', { vol: 0.45, dry: true, rate: R(1.1, 1.35) });
         audio.play('crab_click1', { vol: 0.35, dry: true });
         audio.play('swish_a', { vol: 0.2, dry: true, rate: 1.4, delay: 0.05 });
-        ui.splash(x + 7, y + 8, 5);
-        for (let i = 0; i < 3; i++) ui.bubble(x + 3 + i * 4, y + 6, { r: 1 + (i % 2), vy: -20 - i * 6, delay: i * 0.04 });
+        ui.splash(x + 13, y + 14, 6);
+        for (let i = 0; i < 4; i++) ui.bubble(x + 6 + i * 5, y + 10, { r: 1 + (i % 2), vy: -20 - i * 6, delay: i * 0.04 });
       }
     }
     return took;
@@ -347,7 +302,7 @@ export class UiToys {
     const roomR = ui.w - (p.x + p.w), roomL = p.x;
     if (f.st === 'away' && f.t <= 0) f.side = roomR > 26 && (roomL < 26 || f.side > 0) ? 1 : roomL > 26 ? -1 : 0;
     if (!f.side) return;
-    const FW = 13, FH = 9;
+    const FW = FISH_W, FH = FISH_H;
     const ex = f.side > 0 ? p.x + p.w : p.x;
     const y = Math.round(p.y + 14 + f.v * Math.max(0, p.h - 34));
     f.blink = Math.max(0, f.blink - dt);
@@ -357,10 +312,10 @@ export class UiToys {
       return;
     }
     if (f.st === 'peek') {
-      f.e = Math.min(7, f.e + dt * 5);
+      f.e = Math.min(12, f.e + dt * 7);
       if (Math.random() < dt * 0.4) f.blink = 0.15;
       // the cursor comes close: dart!
-      const hx = ex + f.side * f.e, near = Math.hypot(ui.mx - hx, ui.my - (y + 4)) < 34;
+      const hx = ex + f.side * f.e, near = Math.hypot(ui.mx - hx, ui.my - (y + 7)) < 36;
       if (near && f.e > 2) { f.st = 'dart'; f.dx = f.e; audio.play('swish_b', { vol: 0.2, dry: true, rate: 1.6 }); ui.bubble(hx, y + 3, { r: 1, vy: -16 }); }
     } else if (f.st === 'dart') {
       f.dx += dt * 220;
@@ -368,7 +323,7 @@ export class UiToys {
       if (Math.random() < dt * 20) ui.bubble(ex + f.side * (f.dx - 8), y + 4 + R(-2, 2), { r: 1, vy: -10, life: 0.6 });
     }
     const out = f.st === 'dart' ? f.dx : f.e;
-    const art = paint(f.blink > 0 ? 'fishB' : 'fish', f.blink > 0 ? FISH_BLINK : FISH, FISH_PAL);
+    const art = fishArt(Math.floor(ui.t * (f.st === 'dart' ? 16 : 5)) % 4, ui.hd, f.blink > 0);
     const bob = Math.round(Math.sin(ui.t * 2.4 + f.v * 6) * 1);
     // the fish is BEHIND the panel: only what sticks out past its edge is drawn
     const fx = f.side > 0 ? ex - FW + out : ex - out;
@@ -378,7 +333,7 @@ export class UiToys {
     if (f.side > 0) c.rect(ex, 0, ui.w - ex, ui.h); else c.rect(0, 0, ex, ui.h);
     c.clip();
     ui.img(art, Math.round(fx), y + bob, { flipX: f.side > 0 });
-    this.where.set(`${p.key}:fish`, [Math.round(f.side > 0 ? ex + out - 6 : ex - out), y + bob, 6, 9]);
+    this.where.set(`${p.key}:fish`, [Math.round(f.side > 0 ? ex + out - 10 : ex - out), y + bob, 10, FH]);
     c.restore();
     void FH;
   }
@@ -405,23 +360,9 @@ export class UiToys {
         k.vel[i] += Math.max(-3, Math.min(3, mdx * 0.35)) * (0.6 + i / n);
       }
     }
-    // the ink rim first, then the blade (lit left, shaded right), a midrib, little side blades every other joint
-    const K = ['#0a2a10', '#1c5a18', '#2e8a22', '#56b830', '#9ae05a'];
-    for (const pass of [0, 1]) for (let i = 1; i < pts.length; i++) {
-      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
-      const steps = 4, w = i < pts.length - 1 ? 3 : 2;
-      for (let s = 0; s < steps; s++) {
-        const px = Math.round(x0 + ((x1 - x0) * s) / steps), py = Math.round(y0 + ((y1 - y0) * s) / steps);
-        if (!pass) ui.fill(px - 2, py - 1, w + 2, 3, INK, 0.85);
-        else { ui.fill(px - 1, py, 1, 1, K[3]); ui.fill(px, py, 1, 1, K[2]); if (w > 2) ui.fill(px + 1, py, 1, 1, K[1]); if (s === 0) ui.fill(px - 1, py, 1, 1, K[4]); }
-      }
-      if (pass && i % 2 === 0 && i < pts.length - 1) {
-        const sd = i % 4 ? 1 : -1;
-        ui.fill(Math.round(x1) + sd * 2, Math.round(y1) - 1, 2, 1, K[3]); ui.fill(Math.round(x1) + sd * 3, Math.round(y1) - 2, 1, 1, K[4]);
-      }
-    }
-    // a gas bladder at the tip
+    // v8d: a translucent blade drawn at texel precision, a glossy gas bladder at its tip
+    drawBlade(ui.ctx, ui.hd, pts, 3.8, { seed: H % 5 });
     const [tx, ty] = pts[pts.length - 1];
-    ui.fill(Math.round(tx) - 2, Math.round(ty) - 3, 4, 4, INK); ui.fill(Math.round(tx) - 1, Math.round(ty) - 2, 2, 2, '#e8c850'); ui.fill(Math.round(tx) - 1, Math.round(ty) - 2, 1, 1, '#fff2a0');
+    drawBladder(ui.ctx, ui.hd, tx, ty - 1, 1.4);
   }
 }

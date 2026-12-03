@@ -34,6 +34,7 @@
 //   plaque         a salt-bleached driftwood plank sign (dark ink text); brass: an engraved brass plate
 //   blueprint / card / cardSel / tv   unchanged structural looks
 import { Px, R, hx, lerpC, hash, up, stamp, SPR, algae, coralline, kelpBlade, bladePath, holdfast, grass, nail, rivet, type C } from './decor';
+import { frameHD, ropeCardHD, cardHD, insetHD, slotHD, plaqueHD, brassHD, btnHD } from './skinsHd';
 
 export type SkinKind = 'wood' | 'stone' | 'blueprint' | 'paper' | 'tv' | 'dark' | 'slot' | 'slotBlue' | 'slotTv' | 'card' | 'cardSel' | 'plaque'
   | 'cream' | 'inset' | 'insetCream' | 'brass' | 'sail';
@@ -634,9 +635,21 @@ function at(key: string, d: number, paint: () => HTMLCanvasElement) {
   return d <= 1 ? base : cached(key + '|' + d, () => up(base, d));
 }
 
-/** a panel of the given kind at exactly w x h UI px (1 texel per UI px; d > 1 returns it blown up d x d) */
+/** v8d: the kinds painted natively at the UI density (real materials, hd.ts); the rest are 1x art blown up */
+const HD_KINDS: Partial<Record<SkinKind, (w: number, h: number, d: number) => HTMLCanvasElement>> = {
+  wood: (w, h, d) => frameHD(w, h, 'water', d), stone: (w, h, d) => frameHD(w, h, 'water', d), cream: (w, h, d) => frameHD(w, h, 'paper', d),
+  dark: (w, h, d) => ropeCardHD(w, h, 'water', d), sail: (w, h, d) => ropeCardHD(w, h, 'paper', d), paper: cardHD,
+  inset: (w, h, d) => insetHD(w, h, false, d), insetCream: (w, h, d) => insetHD(w, h, true, d), slot: slotHD, plaque: plaqueHD, brass: brassHD,
+};
+/**
+ * a panel of the given kind at exactly w x h UI px. d = the UI canvas density: at d >= 2 the material kinds are painted
+ * natively at d texels per UI px (the canvas is tagged with its UI size, see hd.ts tagUi / uiSize); otherwise 1 texel
+ * per UI px, blown up d x d
+ */
 export function skin(kind: SkinKind, w: number, h: number, d = 1): HTMLCanvasElement {
   w = Math.max(4, Math.round(w)); h = Math.max(4, Math.round(h)); d = clampD(d);
+  const hd = HD_KINDS[kind];
+  if (hd && d >= 2) return cached(`hd|${kind}|${w}|${h}|${d}`, () => hd(w, h, d));
   return at(`${kind}|${w}|${h}`, d, () => {
     switch (kind) {
       case 'wood': case 'stone': return paintFrame(w, h, 'water');
@@ -792,6 +805,15 @@ function paintBtn(style: BtnStyle, state: BtnState, uw: number, uh: number) {
 
 export function btnSkin(style: BtnStyle, state: BtnState, w: number, h: number, d = 1): HTMLCanvasElement {
   w = Math.max(6, Math.round(w)); h = Math.max(8, Math.round(h)); d = clampD(d);
+  if (d >= 2 && style !== 'tv') return cached(`hd|btn|${style}|${state}|${w}|${h}|${d}`, () => {
+    const P = BTN[style], R0 = P.ramp.map(hx);
+    let Q = R0;
+    if (state === 'hover') Q = R0.map((c, i) => (i > 0 ? lerpC(c, R0[Math.min(6, i + 1)], 0.5) : c));
+    if (state === 'down') Q = R0.map((c, i) => (i < 6 ? lerpC(c, R0[Math.max(0, i - 1)], 0.45) : lerpC(c, R0[5], 0.5)));
+    const dis = state === 'disabled';
+    if (dis) Q = R0.map(grey);
+    return btnHD(w, h, d, { ramp: Q, mat: P.mat, out: hx(P.out), face: btnFace(state, h), plate: btnPlate(style, state, w, h), dis, state });
+  });
   return at(`btn|${style}|${state}|${w}|${h}`, d, () => paintBtn(style, state, w, h));
 }
 

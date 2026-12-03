@@ -746,7 +746,7 @@ function layBoard(b: SignBoardSpec): BoardLay {
 }
 /** a board face: the UI kit's driftwood plank (grain, nails, sea-worn paint rim, barnacles, algae) with the carving */
 function paintBoardFace(L: BoardLay): HTMLCanvasElement {
-  const base = plate(L.cw, L.ch, 'board', { algae: true, barnacles: L.cw >= 60, plank: L.ch > 30 ? Math.ceil((L.ch - 4) / 2) : undefined });
+  const base = plate(L.cw, L.ch, 'board', { algae: true, barnacles: L.cw >= 60, plank: L.ch > 30 ? Math.ceil((L.ch - 4) / 2) : undefined }, 1);
   const cv = document.createElement('canvas'); cv.width = L.cw; cv.height = L.ch;
   const x = cv.getContext('2d')!;
   x.imageSmoothingEnabled = false;
