@@ -307,6 +307,7 @@ export function makeMeadow(items: MeadowItem[]): THREE.Mesh {
   });
   const m = new THREE.Mesh(g, mat);
   m.name = 'meadow';
+  m.userData.noInk = true; // thin blades: ink would turn the meadow into a black scribble (src/gfx/ink.ts)
   return m;
 }
 

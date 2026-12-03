@@ -15,6 +15,7 @@
 //
 //   const lvl = new LevelBuild(world, plan);  lvl.bind(world);  each frame lvl.update(dt, camX);  lvl.dispose()
 import * as THREE from 'three';
+import { blendingOf } from '../gfx/ink';
 import type { World, Entity } from '../game/types';
 import type { AreaDef } from '../area/defs';
 import { biomeDef, baseOf, isHadal } from './biomes';
@@ -224,7 +225,7 @@ export class LevelBuild {
     }
     // god-ray sheets (landmark shafts): remembered so the depth can dim them
     // (not the crossroads' own glows and current chevrons: those keep their colour, userData.keep)
-    this.group.traverse((o) => { const m = o as THREE.Mesh; const mt = m.material as THREE.MeshBasicMaterial; if (m.isMesh && mt.blending === THREE.AdditiveBlending && mt.isMeshBasicMaterial && !mt.userData.shared && !mt.userData.keep) this.shafts.push(m); });
+    this.group.traverse((o) => { const m = o as THREE.Mesh; const mt = m.material as THREE.MeshBasicMaterial; if (m.isMesh && blendingOf(mt) === THREE.AdditiveBlending && mt.isMeshBasicMaterial && !mt.userData.shared && !mt.userData.keep) this.shafts.push(m); });
     // gates + lids
     const sandCol = a.pal.sand[2];
     for (const ar of plan.arenas) {

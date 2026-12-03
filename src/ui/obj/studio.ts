@@ -3,14 +3,18 @@
 //
 //   photo(obj, 96, 64, { yaw, pitch, bg })      a lit studio shot of any object (canvas, display-ready sRGB)
 //   modelIcon('copperOre', 32)                   an item icon RENDERED FROM ITS MODEL with a pixel finish:
-//                                                rendered 4x, box-downsampled, lightly posterised, a 1 px ink
-//                                                outline (a deep shade of the edge colour) and a warm rim
+//                                                rendered 4x with an inverted-hull ink line (src/gfx/ink.ts),
+//                                                box-downsampled, lightly posterised, a 1 px black ink outline
 //   diorama(build, 120, 90)                      a card vignette: sea backdrop, god rays, sand, the subject
 //
 // Everything is cached by key; the studio runs in its own GL context so it never disturbs the game's renderer.
 import * as THREE from 'three';
 import { itemModel } from '../../backpack/models';
 import { ITEMS } from '../../game/items';
+import { inkHull, removeHulls } from '../../gfx/ink';
+
+// v8e ink for studio shots: an inverted hull `HULL_PX` px wide at the render's own resolution (scaled with ss)
+const HULL_PX = { value: 3 }, HULL_RES = { value: new THREE.Vector2(256, 256) };
 
 let R: THREE.WebGLRenderer | null = null;
 function renderer(): THREE.WebGLRenderer | null {
@@ -35,7 +39,7 @@ scene.add(key, rim, front, fill);
 
 const _box = new THREE.Box3(), _v = new THREE.Vector3();
 
-export interface PhotoOpts { yaw?: number; pitch?: number; fill?: number; bg?: string | null; ss?: number; fov?: number }
+export interface PhotoOpts { yaw?: number; pitch?: number; fill?: number; bg?: string | null; ss?: number; fov?: number; /** ink hull width in output px (0 = none); default 1.6 */ inkPx?: number }
 
 /** render obj (framed to fill `fill` of the shot) to a w x h canvas */
 export function photo(obj: THREE.Object3D, w: number, h: number, o: PhotoOpts = {}): HTMLCanvasElement {
@@ -57,7 +61,11 @@ export function photo(obj: THREE.Object3D, w: number, h: number, o: PhotoOpts = 
   const dist = need / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) + size.z;
   cam.position.set(c.x, c.y, c.z + dist); cam.lookAt(c); cam.near = dist * 0.1; cam.far = dist * 4; cam.updateProjectionMatrix();
   r.setClearColor(o.bg ?? '#000000', o.bg ? 1 : 0);
+  // bold ink: ~1.6 px of the final picture (the supersampled shot is downsampled to it)
+  HULL_RES.value.set(w * ss, h * ss); HULL_PX.value = (o.inkPx ?? 1.6) * ss;
+  const hulls = o.inkPx === 0 ? [] : inkHull(obj, { px: HULL_PX, res: HULL_RES, key: 'studio' });
   r.render(scene, cam);
+  removeHulls(hulls);
   scene.remove(holder);
   holder.remove(obj);
   out.getContext('2d')!.drawImage(r.domElement, 0, 0, w, h);
@@ -79,7 +87,7 @@ export function modelIcon(id: string, cell = 32, level = 1): HTMLCanvasElement |
   const cw = Math.max(...d.shape.map((c) => c[0])) + 1, ch = Math.max(...d.shape.map((c) => c[1])) + 1;
   const W = cw * cell, H = ch * cell, SS = 4;
   const m = itemModel(id);
-  const big = photo(m, W * SS, H * SS, { yaw: -0.3, pitch: 0.2, fill: 0.86 });
+  const big = photo(m, W * SS, H * SS, { yaw: -0.3, pitch: 0.2, fill: 0.86, inkPx: 1.25 * SS });
   const out = pixelFinish(big, W, H, SS);
   iconCache.set(k, out);
   return out;
@@ -113,8 +121,9 @@ function pixelFinish(src: HTMLCanvasElement, W: number, H: number, SS: number): 
       src2 = yy * W + xx; if (dx < 0 || dy < 0) deep = true;
     }
     if (src2 < 0) continue;
-    const k = deep ? 0.22 : 0.34;
-    put.push([y * W + x, D[src2 * 4] * k + 6, D[src2 * 4 + 1] * k + 4, D[src2 * 4 + 2] * k + 10, 255]);
+    // v8e: bold black ink (a whisper of the edge colour so it isn't a dead hole)
+    const k = deep ? 0.06 : 0.1;
+    put.push([y * W + x, D[src2 * 4] * k + 7, D[src2 * 4 + 1] * k + 6, D[src2 * 4 + 2] * k + 12, 255]);
   }
   for (const [i, r, g, b, a] of put) { D[i * 4] = r; D[i * 4 + 1] = g; D[i * 4 + 2] = b; D[i * 4 + 3] = a; }
   ctx.putImageData(img, 0, 0);
@@ -184,7 +193,10 @@ function photoSet(set: THREE.Object3D, w: number, h: number): HTMLCanvasElement 
   scene.add(set);
   cam.fov = 34; cam.aspect = w / h; cam.position.set(0, 0.2, 3.0); cam.lookAt(0, -0.05, 0); cam.near = 0.1; cam.far = 20; cam.updateProjectionMatrix();
   r.setClearColor('#0a2a4a', 1);
+  HULL_RES.value.set(w * 2, h * 2); HULL_PX.value = 1.4 * 2;
+  const hulls = inkHull(set, { px: HULL_PX, res: HULL_RES, key: 'studio' });
   r.render(scene, cam);
+  removeHulls(hulls);
   scene.remove(set);
   out.getContext('2d')!.drawImage(r.domElement, 0, 0, w, h);
   return out;

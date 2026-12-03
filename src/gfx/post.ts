@@ -1,7 +1,7 @@
 // The retro render pipeline: a CLEAN PS2-style image. Everything 3D renders at a low internal resolution
 // (~440 px tall, exact integer nearest upscale, so every pixel is a crisp k x k block), then:
 //
-//   scene (HDR, depth) -> underwater depth fog / dry fog -> camera MOTION BLUR -> tight bloom
+//   scene (HDR, depth, alpha = ink mask) -> ink outlines + underwater depth fog / dry fog -> camera MOTION BLUR -> tight bloom
 //     -> soft-shoulder tonemap (keeps colours saturated) + light grade + light vignette -> fade -> letterbox
 //     -> (optional subtle 6-bit dither in smooth gradients only) -> nearest upscale -> overlays (UI, crisp)
 //
@@ -30,6 +30,7 @@ import { UW } from './shaders/underwater';
 import { SURF, FRONT_Z } from './water/surface';
 import { NOISE_GLSL } from './sky';
 import { RETRO } from './retro';
+import { INK, INK_GLSL, inkFocus, inkPrepare, inkRadius } from './ink';
 
 const FS_VS = /* glsl */ `out vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -140,6 +141,7 @@ vec3 viewRay(vec2 uv) {
   return normalize(mat3(uCamWorld) * (v.xyz / v.w));
 }
 float linDepth(float d) { float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
+${INK_GLSL}
 float shaft(vec3 p) {
   vec2 q = vec2(p.x - p.y * uSunDir.x / uSunDir.y, p.z - p.y * uSunDir.z / uSunDir.y);
   vec2 sp = vec2(q.x * 0.33 + uTime * 0.035, q.y * 0.12);
@@ -151,12 +153,15 @@ float shaft(vec3 p) {
 void main() {
   vec2 uv = vUv;
   vec3 dir = viewRay(uv);
-  float d = texture(tDepth, uv).r;
+  // ink (src/gfx/ink.ts): silhouette pixels take the depth of the nearer surface they outline, so the line is fogged
+  // with its object, never with the far water behind it
+  float inkA, d; vec3 inkC;
+  inkEval(uv, texture(tDepth, uv).r, inkA, d, inkC);
   float viewZ = linDepth(d);
   vec3 fwd = normalize(mat3(uCamWorld) * vec3(0.0, 0.0, -1.0));
   float tHit = d >= 0.99999 ? 1e4 : viewZ / max(dot(dir, fwd), 1e-3);
   if (uUnderwaterPost < 0.5) {
-    vec3 col = texture(tColor, uv).rgb;
+    vec3 col = inkApply(texture(tColor, uv).rgb, inkA, inkC, viewZ);
     if (uDryFog > 0.0 && d < 0.99999) col = mix(col, uDryFogCol, 1.0 - exp(-uDryFog * tHit));
     fragColor = vec4(col, 1.0); return;
   }
@@ -190,7 +195,7 @@ void main() {
     float k = exitsUp ? 0.01 : 0.0012 * smoothstep(uFogNear, uFogNear + 20.0, path);
     wob = vec2(vnoise(hp.xy * 1.3 + uTime * 0.6) - 0.5, vnoise(hp.yx * 1.1 - uTime * 0.5 + 7.0) - 0.5) * k * uWobble;
   }
-  vec3 col = texture(tColor, uv + wob).rgb;
+  vec3 col = inkApply(texture(tColor, uv + wob).rgb, inkA, inkC, viewZ);
   if (seenThrough) {
     // ---- depth fog toward the clear water colour (nothing before uFogNear: the play plane stays crisp)
     float fd = max(0.0, path - uFogNear);
@@ -437,6 +442,7 @@ export class Post {
       uCamPos: { value: new THREE.Vector3() }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uTime: UW.uTime, uSunDir: UW.uSunDir, uWaterY: UW.uWaterY,
       uFrontZ: { value: FRONT_Z }, uLift: SURF.uLift, uLiftBox: SURF.uLiftBox, uSwell: SURF.uSwell,
       ...POST,
+      uInk: INK.uInk, uCrease: INK.uCrease, uInkCol: INK.uInkCol, uInkR: INK.uInkR, uInkNear: INK.uInkNear, uInkFade: INK.uInkFade, uTexel: { value: new THREE.Vector2(1, 1) },
     });
     this.mbMat = fsMat(MB_FS, {
       tColor: { value: null }, tDepth: { value: null }, tHist: { value: null }, uReproj: { value: new THREE.Matrix4() },
@@ -479,6 +485,11 @@ export class Post {
     this.blitMat.uniforms.uK.value = k;
     this.blitMat.uniforms.uSrcRes.value.set(W, H);
     RETRO.uRes.value.set(W, H);
+    // ink: the world ring radius in internal px, the UI hull width in device px
+    this.uwMat.uniforms.uTexel.value.set(1 / W, 1 / H);
+    INK.uInkR.value = inkRadius(H);
+    INK.uHullRes.value.set(NW, NH);
+    INK.uHullPx.value = Math.max(2, Math.min(5, Math.round(NH / 250)));
     this.histValid = false;
   }
 
@@ -514,6 +525,13 @@ export class Post {
     this.lastT = now;
     if (scene !== this.lastScene || camera !== this.lastCam) { this.histValid = false; this.lastScene = scene; this.lastCam = camera; }
     if (this.anims.length) this.stepAnims(dt);
+    if (INK.uInk.value > 0) {
+      inkPrepare(scene);
+      // line weight and the far fade follow the camera's focus distance (close-ups and the top-down home alike)
+      const f = inkFocus(camera);
+      INK.uInkNear.value = f * 1.1;
+      INK.uInkFade.value.set(Math.max(28, f * 1.6), Math.max(90, f * 4.5));
+    }
     r.setRenderTarget(this.sceneRT);
     r.clear();
     r.render(scene, camera);

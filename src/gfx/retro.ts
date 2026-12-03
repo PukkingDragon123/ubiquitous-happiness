@@ -22,10 +22,17 @@
 //   RETRO.uAffine global multiplier for the per-material affine amount (0 = perspective correct)
 import * as THREE from 'three';
 
+const rq = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 export const RETRO = {
   uRes: { value: new THREE.Vector2(640, 360) },
   uSnap: { value: 1.0 },
   uAffine: { value: 0.0 },
+  /** v8e cel shading 0..1: every direct light's N.L falls into 3 flat tone bands (lit / half / soft shadow) and the
+   *  hemisphere fill into 3 steps, so surfaces read as flat painted tones (URL ?cel=0 turns it off) */
+  uCel: { value: rq.get('cel') === '0' ? 0 : 1 },
+  /** the three direct-light tones: shadow (= cast-shadow level; the coloured ambient keeps it soft, never black),
+   *  half, lit */
+  uCelTones: { value: new THREE.Vector3(0.0, 0.48, 0.95) },
 };
 
 export interface RetroOpts {
@@ -63,8 +70,28 @@ const VERT_SNAP = /* glsl */ `
 `;
 const FRAG_DECL = /* glsl */ `
 uniform float uRetroAffine; uniform float uRetroMatAffine; uniform float uRetroMinRough; uniform float uRetroMaxMetal; uniform float uRetroMaxCoat;
+uniform float uRetroCel; uniform vec3 uRetroCelTones;
 varying vec3 vRetroAff;
+// cel bands for a direct light's N.L: soft shadow / half tone / lit, with a hairline-soft step (no gradients)
+float retroCel(float x) {
+  float b = mix(uRetroCelTones.x, uRetroCelTones.y, smoothstep(0.06, 0.1, x));
+  b = mix(b, uRetroCelTones.z, smoothstep(0.40, 0.44, x));
+  return mix(x, b, uRetroCel);
+}
+// the hemisphere fill in three steps (underside / side / top) instead of a smooth gradient
+float retroCelHemi(float w) {
+  float b = mix(0.2, 0.55, smoothstep(0.3, 0.34, w));
+  b = mix(b, 0.9, smoothstep(0.68, 0.72, w));
+  return mix(w, b, uRetroCel);
+}
 `;
+/** a lights chunk with the DIFFUSE part of every direct light banded (N.L -> 3 tones; the specular keeps the true
+ *  N.L, or back faces would glint) and the hemisphere weight stepped */
+const celChunk = (name: string) => THREE.ShaderChunk[name as keyof typeof THREE.ShaderChunk]
+  .split('reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );').join('reflectedLight.directDiffuse += retroCel( dotNL ) * directLight.color * diffuseBRDF * ( 1.0 - F );')
+  .split('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );').join('reflectedLight.directDiffuse += retroCel( dotNL ) * directLight.color * BRDF_Lambert( material.diffuseColor );')
+  .split('float hemiDiffuseWeight = 0.5 * dotNL + 0.5;').join('float hemiDiffuseWeight = retroCelHemi( 0.5 * dotNL + 0.5 );');
+const CEL_CHUNKS = ['lights_pars_begin', 'lights_physical_pars_fragment', 'lights_lambert_pars_fragment', 'lights_phong_pars_fragment'];
 // after the physical material is set up: no clearcoat / sheen / iridescence layer on matte materials
 const FRAG_COAT = /* glsl */ `
 #ifdef USE_CLEARCOAT
@@ -113,6 +140,8 @@ export function retro<T extends THREE.Material>(mat: T, o: RetroOpts = {}): T {
     sh.uniforms.uRetroRes = RETRO.uRes;
     sh.uniforms.uRetroSnap = RETRO.uSnap;
     sh.uniforms.uRetroAffine = RETRO.uAffine;
+    sh.uniforms.uRetroCel = RETRO.uCel;
+    sh.uniforms.uRetroCelTones = RETRO.uCelTones;
     Object.assign(sh.uniforms, local);
     if (!sh.vertexShader.includes('#include <project_vertex>')) return;
     sh.vertexShader = sh.vertexShader
@@ -130,6 +159,8 @@ export function retro<T extends THREE.Material>(mat: T, o: RetroOpts = {}): T {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n      roughnessFactor = max(roughnessFactor, uRetroMinRough);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n      metalnessFactor = min(metalnessFactor, uRetroMaxMetal);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_COAT);
+    // v8e cel shading (2-3 flat tone bands per light, src/gfx/ink.ts draws the ink lines in post)
+    for (const c of CEL_CHUNKS) sh.fragmentShader = sh.fragmentShader.replace(`#include <${c}>`, celChunk(c));
   };
   mat.customProgramCacheKey = chainKey(mat, prev, '|retro');
   mat.needsUpdate = true;

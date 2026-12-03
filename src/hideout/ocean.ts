@@ -87,6 +87,7 @@ function waterDome(): THREE.Mesh {
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
   mesh.renderOrder = -10;
+  m.userData.noInk = true; // the water all around is never outlined (src/gfx/ink.ts)
   return mesh;
 }
 

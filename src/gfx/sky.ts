@@ -58,5 +58,6 @@ export function makeSky(): THREE.Mesh {
   m.frustumCulled = false;
   m.renderOrder = -1000;
   m.name = 'sky';
+  mat.userData.noInk = true;
   return m;
 }

@@ -10,6 +10,7 @@
 // reads like a lit object on a tabletop. The PixelUI canvas quad draws over the models (text sits on top).
 import * as THREE from 'three';
 import type { PixelUI } from '../pixel/ui';
+import { inkHull } from '../../gfx/ink';
 
 export class UiStage {
   /** device-space root (scaled by ui.scale, flipped to y down) */
@@ -61,7 +62,8 @@ export class UiStage {
 
   /** place an object at UI px (x, y down), z toward the viewer */
   put(o: THREE.Object3D, x: number, y: number, z = 0) {
-    if (o.parent !== this.ui) { this.ui.add(o); noSnap(o); }
+    // v8e: the stage renders after post (no screen-space ink), so its solid miniatures get an inverted-hull ink line
+    if (o.parent !== this.ui) { this.ui.add(o); noSnap(o); if (!o.userData.noInk) inkHull(o); }
     o.position.set(x, -y, z);
     return o;
   }
