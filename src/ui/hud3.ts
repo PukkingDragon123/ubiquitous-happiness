@@ -447,6 +447,8 @@ export class Hud {
    */
   banner(title: string, sub = '', style: 'danger' | 'gold' = 'gold', life = 2.8) {
     this.toasts = this.toasts.filter((c) => !c.banner);
+    // a floor's area card still up bows out (fades now) so the two never stack
+    for (const c of this.toasts) if (c.area) c.life = Math.min(c.life, c.t + 0.45);
     this.toasts.push({ title: clean(title).toUpperCase(), sub: clean(sub).toUpperCase(), t: 0, life, color: style === 'danger' ? '#ffd8c8' : PAL.cream, banner: style });
   }
   /** a creature met for the first time: a journal note slides into the right-hand lane, under the pickup cards,
@@ -974,6 +976,8 @@ export class Hud {
   private cdPrev: number[] = [0, 0, 0, 0];
 
   // ---------------------------------------------------------------- right: pickup cards
+  /** the right margin of the toast column: on a touch screen it clears the PAUSE / BAG keys down the right edge */
+  private rightM(ui: DUi) { return M + (PixelUI.touch ? 46 / ui.k : 0); }
   private pickups(ui: DUi, dt: number) {
     for (const c of this.picks) c.t += dt;
     for (const c of this.picks) if (c.t >= c.life) c.model.removeFromParent();
@@ -989,7 +993,7 @@ export class Hud {
       if (sub !== c.sub && !sub.endsWith('.')) sub = sub.replace(/[ .,]*$/, '') + '...';
       const cw = Math.round(Math.max(136, Math.min(maxW, Math.max(nw, kw, ui.bigW(sub, 4.5)) + 48))), ch = 37;
       const inK = easeOutBack(c.t * 3.2), outK = clamp01((c.t - c.life + 0.35) / 0.35) ** 2;
-      const x = ui.w - M - cw + (1 - inK) * (cw + 24) + outK * (cw + 24);
+      const x = ui.w - this.rightM(ui) - cw + (1 - inK) * (cw + 24) + outK * (cw + 24);
       const y = c.y;
       const a = 1 - outK;
       const R = ramp(c.color);
@@ -1024,7 +1028,7 @@ export class Hud {
     const head = 'NEW IN THE CODEX';
     const cw = Math.round(Math.max(134, Math.max(ui.bigW(n.name, 7), ui.bigW(head, 4.5) + 12) + 50)), ch = 33;
     const inK = easeOutBack(n.t * 3.2), outK = clamp01((n.t - life + 0.35) / 0.35) ** 2;
-    const x = ui.w - M - cw + (1 - inK) * (cw + 24) + outK * (cw + 24), y = n.y, a = 1 - outK;
+    const x = ui.w - this.rightM(ui) - cw + (1 - inK) * (cw + 24) + outK * (cw + 24), y = n.y, a = 1 - outK;
     this.planes.draw(skin('paper', ui.p(cw), ui.p(ch), ui.ui.hd), ui.p(x), ui.p(y), { w: ui.p(cw), h: ui.p(ch), alpha: a, shadow: 2 });
     this.planes.draw(plate(ui.p(27), ui.p(27), 'disc', { face: '#b8d4cc', rim: PAL.brass }), ui.p(x + 4), ui.p(y + 3), { alpha: a });
     if (n.model) {

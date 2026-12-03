@@ -118,15 +118,16 @@ export class SettingsPanel {
   }
 }
 
-const LINES: [string, string, 'head' | 'big' | 'body' | 'small' | 'gap'][] = [
+/** the credits (the title's CREDITS page and the ending's roll) */
+export const LINES: [string, string, 'head' | 'big' | 'body' | 'small' | 'gap'][] = [
   ['BLOBFISH', KIT.brass[3], 'big'], ['REEL REBELLION', KIT.cream[2], 'head'], ['', '', 'gap'],
-  ['A revenge story, 30 metres down', W, 'body'], ['Made with three.js', W, 'body'], ['', '', 'gap'],
+  ['A story from 30 metres down', W, 'body'], ['Made with three.js', W, 'body'], ['', '', 'gap'],
   ['FONT', LABEL, 'head'], ['Alagard - Hewett Tsoi', W, 'body'], ['', '', 'gap'],
   ['SOUND & MUSIC', LABEL, 'head'], ['CC0 / public domain recordings', W, 'body'], ['Kenney, rubberduck, Memoraphile', W, 'body'], ['cynicmusic, joth, TAD, umplix', W, 'body'], ['OpenGameArt.org contributors', W, 'body'], ['US National Park Service', W, 'body'], ['', '', 'gap'],
   ['ALSO', LABEL, 'head'], ['Water from FISHTOP', W, 'body'], ['People from Limbophobia', W, 'body'], ['Every texture painted in code', W, 'body'], ['Every hat woven by hand', W, 'body'], ['', '', 'gap'],
   ['Full list in CREDITS.md', D, 'small'], ['', '', 'gap'], ['thanks for playing', KIT.brass[3], 'head'], ['', '', 'gap'], ['', '', 'gap'],
 ];
-const LH: Record<string, number> = { big: 30, head: 21, body: 15, small: 13, gap: 10 };
+export const LH: Record<string, number> = { big: 30, head: 21, body: 15, small: 13, gap: 10 };
 
 export class CreditsPanel {
   private t = 0;
@@ -185,7 +186,8 @@ export class PausePanel {
     let y = Math.round((ui.h - blockH) / 2);
     // the card: a lacquered frame seated on the scene
     const subW = o.sub ? ui.measure(o.sub, 'body') : 0, itW = Math.max(0, ...o.items.map((q) => ui.measure(q.label, 'big')));
-    const PW = Math.min(ui.w - 16, Math.round(Math.max(tw + 80, subW + 44, itW + 90, 250))), PH = blockH + 34, PX = Math.round((ui.w - PW) / 2), PY = y - 18;
+    const noteW = o.note ? ui.measure(o.note, 'small') : 0;
+    const PW = Math.min(ui.w - 16, Math.round(Math.max(tw + 80, subW + 44, itW + 90, noteW + 36, 250))), PH = blockH + 34, PX = Math.round((ui.w - PW) / 2), PY = y - 18;
     ui.panel('wood', PX, PY, PW, PH, undefined, { id: 'pause:slab' });
     ui.text(title, ui.w / 2, y + 2, { ...LUX_TEXT.heading, align: 'center', alpha: a });
     const dw = Math.min(PW - 40, Math.max(tw + 60, 150));

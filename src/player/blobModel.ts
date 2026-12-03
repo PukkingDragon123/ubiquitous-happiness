@@ -381,6 +381,14 @@ export class BlobModel {
   onAnimDone?: (a: BlobAnim) => void;
   private sbTmp = { x: 0, y: 0 };
   private tmpV = new THREE.Vector3();
+  /**
+   * v8e: the camera this blobfish was last drawn with (caught by the body's onBeforeRender). Seen from high above
+   * (the hideout's near-isometric camera) the wide straw kasa slings back off the head on its cord, so the brim
+   * stops hiding the whole blobfish; the side-on run camera keeps it worn. Owners may set it themselves.
+   */
+  viewCam: THREE.Camera | null = null;
+  private sling = 0;
+  private tmpC = new THREE.Vector3();
 
   constructor(gear: BlobGear = {}) {
     const pg = paintPage();
@@ -391,6 +399,7 @@ export class BlobModel {
     const body = new THREE.Mesh(bodyGeo, this.bodyMat);
     body.castShadow = true; body.receiveShadow = true;
     body.name = 'blobBody';
+    body.onBeforeRender = (_r, _s, cam) => { if ((cam as THREE.PerspectiveCamera).isPerspectiveCamera) this.viewCam = cam; };
     this.body.add(body);
     this.animG.add(this.body);
     this.root.add(this.animG);
@@ -565,6 +574,35 @@ export class BlobModel {
   }
 
   // ---------------------------------------------------------------- per frame
+  /**
+   * the wide kasa seen from high above (see viewCam): it tips away from the camera until its brim is seen nearly
+   * edge-on and slides to the far side of the head, so the blobfish's face and body read under it
+   */
+  private slingHat(name: string, rig: THREE.Object3D, dt: number) {
+    let want = 0;
+    const cam = this.viewCam, d = this.tmpC;
+    if ((name === 'hat:kasa' || name === 'hat:roninKasa') && cam && rig.parent) {
+      this.root.getWorldPosition(this.tmpV);
+      cam.getWorldPosition(d);
+      const elevW = Math.atan2(d.y - this.tmpV.y, Math.hypot(d.x - this.tmpV.x, d.z - this.tmpV.z));
+      want = Math.min(1, Math.max(0, (elevW - 0.3) / 0.25));
+      want = want * want * (3 - 2 * want);
+      rig.parent.worldToLocal(d).sub(rig.position);
+    }
+    this.sling += (want - this.sling) * (1 - Math.exp(-dt * 6));
+    const k = this.sling;
+    if (k < 0.002) { rig.quaternion.identity(); rig.scale.setScalar(1); return; }
+    // the camera's direction in the hat's frame: tip the apex away from it by the view's elevation (+ a little, so a
+    // sliver of the woven top still shows)
+    const hl = Math.hypot(d.x, d.z) || 1, hx = d.x / hl, hz = d.z / hl;
+    const elev = Math.atan2(d.y, hl);
+    this.hatAxis.set(-hz, 0, hx);
+    rig.quaternion.setFromAxisAngle(this.hatAxis, (elev + 0.12) * k);
+    rig.position.x -= hx * 0.3 * k; rig.position.z -= hz * 0.3 * k; rig.position.y -= 0.06 * k;
+    rig.scale.setScalar(1 - 0.15 * k);
+  }
+  private hatAxis = new THREE.Vector3();
+
   update(dt: number, o: { sb: { disp(a: number, out: { x: number; y: number }): { x: number; y: number } }; swim: number; time: number; worldMatrix?: THREE.Matrix4; vel: THREE.Vector2 }) {
     const disp = this.sbTmp;
     for (let i = 0; i < SB_N; i++) {
@@ -598,6 +636,7 @@ export class BlobModel {
         const anchor = slot === 'hat' ? this.headAnchor : this.backAnchor;
         o.sb.disp(slot === 'hat' ? this.headAng : this.backAng, disp);
         rig.position.set(anchor.x + disp.x * 0.9, anchor.y + disp.y * 0.9, anchor.z);
+        if (slot === 'hat') this.slingHat(part.root.name, rig, dt);
       }
     }
     // expression: blink + gaze

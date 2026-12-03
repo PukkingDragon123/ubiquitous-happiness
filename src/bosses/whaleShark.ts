@@ -966,7 +966,7 @@ export class WhaleShark extends BossBase {
     if (this.st >= 2.2) {
       w.game.timeScale = 1;
       const cx = (this.arena.x0 + this.arena.x1) / 2;
-      w.text.pop('THE GENTLE GIANT IS FREE', cx, this.arena.floor + (this.arena.top - this.arena.floor) * 0.66, 'gold', { size: 0.95, life: 4, vy: 0.05 });
+      w.text.pop('THE GENTLE GIANT IS FREE', cx, this.arena.floor + (this.arena.top - this.arena.floor) * 0.3, 'gold', { size: 0.8, life: 3.6, vy: 0.05 });
       w.sfx('whale', this.x, 1, 0.55); w.sfx('jin_epic', this.x, 0.7);
       w.game.flash('#ffffff', 0.3);
       w.run.kills++;

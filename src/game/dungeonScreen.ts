@@ -253,6 +253,8 @@ export class DungeonScreen implements Screen {
   private perks = new Set<string>();
   private mail: MailState | null = null;
   private heartbeat = 0;
+  /** run.hp as last synced from the blobfish (item heals raise run.hp; the difference goes to the blobfish) */
+  private hpSync: number | null = null;
   private wakeT = 0;
   private ambience: ReturnType<typeof audio.loop> | null = null;
   private v = new THREE.Vector3();
@@ -455,6 +457,7 @@ export class DungeonScreen implements Screen {
     this.checkY = typeof s.checkY === 'number' ? s.checkY : null;
     this.startFloor(s.floorIdx, s, s.plan.depth0, s.plan.far0 ?? 0);
     this.player.hp = Math.max(1, Math.min(this.player.maxHp, s.hp));
+    this.hpSync = null;
   }
 
   /** the pack's item system + hideout station perks + the dungeon's rules (no surface weakness) */
@@ -479,6 +482,7 @@ export class DungeonScreen implements Screen {
     p.skillLv = skillLevels(this.run);
     p.abilityLv = abilityLevels(this.run);
     p.hp = Math.min(hp, p.maxHp);
+    this.hpSync = null;
     this.world.magnet = st.magnet;
   }
 
@@ -570,6 +574,8 @@ export class DungeonScreen implements Screen {
     if (!save) {
       (this.player as unknown as { combat?: { refill?: () => void } }).combat?.refill?.();
       if (i > 0) this.player.hp = Math.min(this.player.maxHp, this.player.hp + 2);
+      // item heals on a new floor (the Lucky Starfish) land on run.hp: sync first so the frame loop carries them over
+      this.run.hp = this.hpSync = this.player.hp;
       this.world.emit('enterNode', { type: 'floor', n: i });
     }
     // the area card (the HUD's big title, stamped in letter by letter): the place, then the stage of the voyage, how far
@@ -795,6 +801,8 @@ export class DungeonScreen implements Screen {
         const hpK = this.scal.enemyHp * (1 + Math.max(0, depthOf(this.plan, a.floor) - 60) / 400);
         if (b.hp !== undefined) { b.hp *= hpK; if (b.maxHp) b.maxHp *= hpK; }
         b.onDefeated = () => this.bossDown();
+        // the dungeon's own boss card below names it: no second set of floating words
+        if ('introWords' in b) (b as { introWords: boolean }).introWords = false;
         f.ents.push(b);
         const info = b.bar?.();
         this.title3d(info?.name ?? 'THE BOSS', info?.title ?? '', T3D.danger, 3.2, { x: (a.x0 + a.x1) / 2, y: a.floor + 8 });
@@ -1794,7 +1802,10 @@ export class DungeonScreen implements Screen {
     if (low && this.heartbeat <= 0) { this.heartbeat = 1.0; audio.play('heartbeat1', { vol: 0.5 }); POST.uPulse.value = 1; }
     POST.uPulse.value *= Math.exp(-dt * 3);
     if (this.phase !== 'dead') POST.uDesat.value = damp(POST.uDesat.value, 0, 3, dt);
-    this.run.hp = p.hp;
+    // item hooks (src/game/items.ts heal()) raise run.hp mid-frame: carry that onto the blobfish before syncing back,
+    // or the next line would overwrite every item heal
+    if (this.hpSync !== null && this.run.hp > this.hpSync + 1e-6 && p.alive) p.heal(this.run.hp - this.hpSync, w);
+    this.run.hp = p.hp; this.hpSync = p.hp;
     // ---- HUD (+ the dialogue bubbles on the same layer)
     this.dlg.update(dt, this.mail ? null : inp);
     this.updateSignTag(dt, prompt);

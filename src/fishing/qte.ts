@@ -169,9 +169,13 @@ export class QTE {
       if (this.needle > 1.02 || this.t > this.dur) this.finish(false, 0);
     } else if (k === 'push') {
       const want = this.seq[this.seqI];
+      // touch: the stick flicks the arrows, and a flick on the diagonal presses two at once: the wanted one counts,
+      // a stray one is forgiven (only a wrong flick on its own fails, and only on a keyboard)
+      const wantHit = input.keyHit(want) || (KEY_ALT[want] ? input.keyHit(KEY_ALT[want]!) : false);
       for (const code of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD']) {
         if (!input.keyHit(code)) continue;
-        if (code === want || KEY_ALT[want] === code) {
+        if (input.touchMode && !wantHit) { this.pulse = 0.4; continue; }
+        if (code === want || KEY_ALT[want] === code || (input.touchMode && wantHit)) {
           this.seqI++; this.pulse = 1;
           audio.play('pop', { vol: 0.45, rate: 1 + this.seqI * 0.12 });
           if (this.seqI >= this.seq.length) this.finish(true, 1 - this.t / this.dur);
@@ -188,14 +192,16 @@ export class QTE {
     const cx = ax, cy = ay + 1.15 + bob;
     if (k === 'push') {
       const n = this.seq.length;
+      // touch: bigger arrow caps (a phone shows the sea small; these are the stick directions to flick)
+      const tk = this.touch ? 1.6 : 1;
       for (const s of this.sprites) {
         const i = s.userData.i as number;
-        const x = cx + (i - (n - 1) / 2) * 0.62;
+        const x = cx + (i - (n - 1) / 2) * 0.62 * tk;
         const popped = i < this.seqI;
         const cur = i === this.seqI;
         const sc = popped ? 0 : intro * (cur ? 1.15 + this.pulse * 0.2 + Math.sin(time * 12) * 0.04 : 0.9);
         s.position.set(x, cy + (cur ? 0.08 : 0) + Math.sin(time * 4 + i) * 0.03, 2);
-        const base = s.material.map === bubble() ? 0.56 : 0.36;
+        const base = (s.material.map === bubble() ? 0.56 : 0.36) * tk;
         s.scale.set(base * sc, base * sc, 1);
       }
     } else {

@@ -342,6 +342,9 @@ export class TouchLayer implements TouchHook {
       // a small dead zone, then the full range
       const v = m < 0.16 ? 0 : Math.min(1, (m - 0.16) / 0.7);
       this.input.stick = { x: Math.cos(a) * v, y: -Math.sin(a) * v };
+      // the arrow keys go down here, between frames: pressed in update() (after the screen ran, right before
+      // Input.endFrame) the screens never saw the key-hit, so stick flicks did nothing in the QTE and menus
+      this.stickKeys();
       return true;
     }
     return this.held.has(e.pointerId);

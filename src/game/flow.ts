@@ -10,6 +10,8 @@
 //            -> game.go('dungeon', { cfg }) (agent J's screen; until it exists the v2 'run' screen)
 //   RUN    flow.runEnded(result) -> home: the dungeon already showed its summary card (summaryShown), so home only
 //          reacts (Mr. Crab, the goal board); a result without one gets the old result card. Quitting -> home.
+//          The FIRST victory (surfacing past the last boss) plays the ENDING over the home (src/story/ending.ts):
+//          epilogue pages, THE END, the credits, then back to the title.
 //
 // Every function here is stable API: the run screens (J) and the story (G) call into it.
 import * as THREE from 'three';
@@ -26,6 +28,7 @@ import { audio } from '../audio/audio';
 import { POST } from '../gfx/post';
 import { IntroScreen } from '../story/intro';
 import { WelcomeHome } from '../story/welcome';
+import { EndingScreen } from '../story/ending';
 import { TitleScreen } from '../title/screen';
 import { installCosmetics } from '../cosmetics';
 import { CosmeticPuppet } from '../cosmetics/rig';
@@ -135,6 +138,9 @@ export function setupFlow(game: Game): Flow {
     },
     continueGame: () => { if (!resume()) home({ arrive: true }); },
     runEnded: (r) => {
+      // v8e: the first run that surfaces past its last boss is the end of the story: the ending + credits over the
+      // home, then the title (the haul already waits in the mailbox for RESUME)
+      if (r.outcome === 'victory' && !META.endingSeen && game.get('ending')) { home({ arrive: true }); hideout.hush(); game.openModal('ending', r); return; }
       // the dungeon already showed its run summary card: no second card, just the home's reaction (Mr. Crab + the goal)
       if ((r as RunResult & { summaryShown?: boolean }).summaryShown) { home({ arrive: true, back: true }); return; }
       home({ arrive: true }); game.openModal('result', r);
@@ -160,6 +166,9 @@ export function setupFlow(game: Game): Flow {
   game.register(card);
   game.register(intro);
   game.register(new WelcomeHome(game, hideout));
+  const ending = new EndingScreen(game, hideout);
+  ending.onDone = () => game.go('title', {});
+  game.register(ending);
   if (!game.get('backpack')) game.register(new BackpackScreen(game));
   // the dungeon (J): registered here once its module exists, unless J registers it first
   for (const m of Object.values(DUNGEON)) if (m.DungeonScreen && !game.get('dungeon')) game.register(new m.DungeonScreen(game));

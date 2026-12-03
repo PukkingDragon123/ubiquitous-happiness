@@ -108,6 +108,8 @@ export class RunScreen implements Screen {
   private pendingGear: ItemInst[] = [];
   private ambience: ReturnType<typeof audio.loop> | null = null;
   private heartbeat = 0;
+  /** run.hp as last synced from the blobfish (item heals raise run.hp; the difference goes to the blobfish) */
+  private hpSync: number | null = null;
   private sailT = 0;
   private wakeT = 0;
   private bossWave = false;
@@ -239,6 +241,7 @@ export class RunScreen implements Screen {
     p.skillLv = skillLevels(this.run);
     p.abilityLv = abilityLevels(this.run);
     p.hp = Math.min(hp, p.maxHp);
+    this.hpSync = null;
     this.world.magnet = st.magnet;
   }
 
@@ -292,6 +295,7 @@ export class RunScreen implements Screen {
     this.wire();
     this.applyStats();
     this.run.hp = this.player.hp = Math.min(this.player.maxHp, Math.max(1, this.run.hp));
+    this.hpSync = null;
     // camera snap
     this.camLook.set(sp.x, sp.y + 1, 0);
     this.camDist = 16;
@@ -666,7 +670,10 @@ export class RunScreen implements Screen {
     if (low && this.heartbeat <= 0) { this.heartbeat = 1.0; audio.play('heartbeat1', { vol: 0.5 }); POST.uPulse.value = 1; }
     POST.uPulse.value *= Math.exp(-dt * 3);
     if (this.phase !== 'dead') POST.uDesat.value = damp(POST.uDesat.value, 0, 3, dt);
-    this.run.hp = p.hp;
+    // item hooks (src/game/items.ts heal()) raise run.hp mid-frame: carry that onto the blobfish before syncing back,
+    // or the next line would overwrite every item heal
+    if (this.hpSync !== null && this.run.hp > this.hpSync + 1e-6 && p.alive) p.heal(this.run.hp - this.hpSync, w);
+    this.run.hp = p.hp; this.hpSync = p.hp;
     // ---- HUD
     this.hud.draw(dt, this.hudState(prompt), inp);
     this.bar.visible = this.phase !== 'dead' && this.phase !== 'fade' && this.phase !== 'sailing';

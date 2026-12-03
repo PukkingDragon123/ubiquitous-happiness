@@ -152,7 +152,7 @@ void inkEval(vec2 uv, float d, out float a, out float dOut, out vec3 nc) {
   float g = max(min(abs(zc - zl), abs(zr - zc)), min(abs(zc - zd), abs(zu - zc)));
   g = d >= 0.99999 ? 0.0 : g;
   float tol0 = 0.03 + zc * 0.006;
-  float best = 1e9, bestD = d;
+  float best = 1e9, bestD = d; bool bestThin = false;
   // ---- silhouettes: the nearest clearly-nearer inked surface in the ring (8 directions, 1..R px)
   const vec2 DIRS[8] = vec2[8](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0),
                                vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071), vec2(0.7071, -0.7071), vec2(-0.7071, -0.7071));
@@ -168,7 +168,13 @@ void inkEval(vec2 uv, float d, out float a, out float dOut, out vec3 nc) {
       if (s > 1 && zn * float(s) > uInkNear * uInkR * 1.15) continue;
       if (zc - zn > tol && zn < best) {
         vec4 cn = texture(tColor, o);
-        if (cn.a > 0.5) { best = zn; bestD = dn; nc = cn.rgb; }
+        if (cn.a > 0.5) {
+          best = zn; bestD = dn; nc = cn.rgb;
+          // is that surface a hair-thin strand here (the next pixel on is far again)? distant twigs, kelp threads
+          // and net cords are only a pixel or two wide: full ink on both sides would turn them into black scribbles
+          float z2 = linDepth(texture(tDepth, uv + DIRS[i] * (float(s) + 1.0) * uTexel).r);
+          bestThin = z2 - zn > tol;
+        }
       }
     }
   }
@@ -176,13 +182,16 @@ void inkEval(vec2 uv, float d, out float a, out float dOut, out vec3 nc) {
     a = 1.0; dOut = bestD;
     // far lines soften into a dark shade of the thing they outline (they never draw a hard black web on the horizon)
     a *= 1.0 - 0.75 * smoothstep(uInkFade.x, uInkFade.y, best);
+    // thin strands away from the focus get a soft line in a dark shade of their own colour, not solid ink
+    if (bestThin) a *= 1.0 - 0.6 * smoothstep(uInkNear * 0.5, uInkNear * 1.2, best);
     return;
   }
   if (c0.a < 0.5 || d >= 0.99999) return;
   // ---- the inner rim: an inked pixel right on its own silhouette (a much farther neighbour) is ink too, so the
   // line straddles the edge (R + 1 px) and reads bold
   float tolIn = tol0 + g * 1.6;
-  if (zc < uInkNear * 1.15 && (zl - zc > tolIn || zr - zc > tolIn || zd - zc > tolIn || zu - zc > tolIn)) {
+  bool thinPx = (zl - zc > tolIn && zr - zc > tolIn) || (zd - zc > tolIn && zu - zc > tolIn);
+  if (zc < uInkNear * 1.15 && !thinPx && (zl - zc > tolIn || zr - zc > tolIn || zd - zc > tolIn || zu - zc > tolIn)) {
     a = 1.0 - 0.75 * smoothstep(uInkFade.x, uInkFade.y, zc); nc = c0.rgb; return;
   }
   // ---- creases: one-sided tangents bend sharply (only inside inked surfaces, not on their silhouettes)
@@ -248,12 +257,68 @@ function hullGeometry(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return h;
 }
 
+const rimGeos = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry | null>();
+/**
+ * the RIM hull of an open surface (a shell fan, a fin, a blade, a label): its boundary edges (used by one triangle
+ * only) push out in the surface's own plane, every other vertex stays put. An open sheet seen face-on has no fold
+ * for the back-face hull to show, so without this its outer edge had no ink at all. null: a closed mesh.
+ */
+function rimGeometry(g: THREE.BufferGeometry): THREE.BufferGeometry | null {
+  if (rimGeos.has(g)) return rimGeos.get(g)!;
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const n = pos.count, idx = g.index, tri = idx ? idx.count / 3 : n / 3;
+  const keyOf = (i: number) => `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+  const keys: string[] = new Array(n);
+  for (let i = 0; i < n; i++) keys[i] = keyOf(i);
+  const vi = (t: number, k: number) => (idx ? idx.getX(t * 3 + k) : t * 3 + k);
+  // edges by unordered position keys: how many triangles use each
+  const edges = new Map<string, number>();
+  const ek = (a: string, b: string) => (a < b ? a + '|' + b : b + '|' + a);
+  for (let t = 0; t < tri; t++) for (let k = 0; k < 3; k++) { const e = ek(keys[vi(t, k)], keys[vi(t, (k + 1) % 3)]); edges.set(e, (edges.get(e) ?? 0) + 1); }
+  let open = false;
+  for (const c of edges.values()) if (c === 1) { open = true; break; }
+  if (!open) { rimGeos.set(g, null); return null; }
+  // outward in-plane direction at boundary vertices: (edge x face normal), pointing away from the third vertex
+  const acc = new Map<string, [number, number, number]>();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nrm = new THREE.Vector3(), out = new THREE.Vector3(), mid = new THREE.Vector3();
+  for (let t = 0; t < tri; t++) {
+    const ids = [vi(t, 0), vi(t, 1), vi(t, 2)];
+    a.fromBufferAttribute(pos, ids[0]); b.fromBufferAttribute(pos, ids[1]); c.fromBufferAttribute(pos, ids[2]);
+    nrm.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)).normalize();
+    const P = [a.clone(), b.clone(), c.clone()];
+    for (let k = 0; k < 3; k++) {
+      const i0 = ids[k], i1 = ids[(k + 1) % 3];
+      if (edges.get(ek(keys[i0], keys[i1])) !== 1) continue;
+      const p0 = P[k], p1 = P[(k + 1) % 3], p2 = P[(k + 2) % 3];
+      out.subVectors(p1, p0).cross(nrm).normalize();
+      mid.addVectors(p0, p1).multiplyScalar(0.5);
+      if (out.dot(mid.sub(p2)) < 0) out.negate();
+      for (const kk of [keys[i0], keys[i1]]) { const v = acc.get(kk); if (v) { v[0] += out.x; v[1] += out.y; v[2] += out.z; } else acc.set(kk, [out.x, out.y, out.z]); }
+    }
+  }
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = acc.get(keys[i]); if (!v) continue;
+    const l = Math.hypot(v[0], v[1], v[2]); if (l < 1e-6) continue;
+    arr[i * 3] = v[0] / l; arr[i * 3 + 1] = v[1] / l; arr[i * 3 + 2] = v[2] / l;
+  }
+  const h = new THREE.BufferGeometry();
+  h.setAttribute('position', pos);
+  h.setAttribute('inkN', new THREE.BufferAttribute(arr, 3));
+  if (idx) h.setIndex(idx);
+  h.boundingSphere = g.boundingSphere; h.boundingBox = g.boundingBox;
+  if (!h.boundingSphere) h.computeBoundingSphere();
+  rimGeos.set(g, h);
+  return h;
+}
+
 const hullMats = new Map<string, THREE.MeshBasicMaterial>();
 /** the hull material: back faces in ink, pushed out `px` pixels (of a `res`-sized target) in clip space */
-export function hullMaterial(px: { value: number }, res: { value: THREE.Vector2 }, key = 'ui'): THREE.MeshBasicMaterial {
-  let m = hullMats.get(key);
+export function hullMaterial(px: { value: number }, res: { value: THREE.Vector2 }, key = 'ui', side: THREE.Side = THREE.BackSide): THREE.MeshBasicMaterial {
+  const mk = side === THREE.BackSide ? key : `${key}:${side}`;
+  let m = hullMats.get(mk);
   if (m) return m;
-  m = new THREE.MeshBasicMaterial({ color: INK.uInkCol.value, side: THREE.BackSide, toneMapped: false });
+  m = new THREE.MeshBasicMaterial({ color: INK.uInkCol.value, side, toneMapped: false });
   m.userData.inkHull = true;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uHullPx = px; sh.uniforms.uHullRes = res;
@@ -261,26 +326,27 @@ export function hullMaterial(px: { value: number }, res: { value: THREE.Vector2 
       .replace('#include <common>', '#include <common>\nattribute vec3 inkN; uniform float uHullPx; uniform vec2 uHullRes;')
       .replace('#include <project_vertex>', `#include <project_vertex>
       {
-        vec3 hn = normalize(normalMatrix * inkN);
-        vec2 dc = (projectionMatrix * vec4(hn, 0.0)).xy;
+        vec3 hn = normalMatrix * inkN;
+        // (a rim hull leaves inner vertices at inkN = 0: they stay put, hidden behind the mesh)
+        vec2 dc = dot(hn, hn) > 1e-10 ? (projectionMatrix * vec4(normalize(hn), 0.0)).xy : vec2(0.0);
         float l = length(dc);
         if (l > 1e-5) gl_Position.xy += dc / l * (uHullPx * 2.0 / uHullRes) * gl_Position.w;
         gl_Position.z += 1e-4 * gl_Position.w;
       }`);
   };
   m.customProgramCacheKey = () => 'inkHull';
-  hullMats.set(key, m);
+  hullMats.set(mk, m);
   return m;
 }
 
-/** may this mesh carry a hull? (solid, single-sided, not a flat card / plate / shadow) */
+/** may this mesh carry a hull? (solid, not a flat card / plate / shadow; open and double-sided parts get a rim hull too) */
 function hullable(me: THREE.Mesh): boolean {
   if (!me.isMesh || (me as THREE.SkinnedMesh).isSkinnedMesh || (me as THREE.InstancedMesh).isInstancedMesh) return false;
   if (me.userData.noInk || me.userData.inkHull) return false;
   const g = me.geometry as THREE.BufferGeometry & { type?: string };
   if (!g?.attributes?.position || g.type === 'PlaneGeometry' || g.morphAttributes?.position) return false;
   for (const m of Array.isArray(me.material) ? me.material : [me.material]) {
-    if (!m || m.transparent || m.side === THREE.DoubleSide || m.userData.noInk || !m.visible || (m as THREE.MeshBasicMaterial).colorWrite === false) return false;
+    if (!m || m.transparent || m.userData.noInk || !m.visible || (m as THREE.MeshBasicMaterial).colorWrite === false) return false;
     if (m instanceof THREE.ShaderMaterial || m instanceof THREE.PointsMaterial || m instanceof THREE.LineBasicMaterial || m instanceof THREE.SpriteMaterial) return false;
   }
   return true;
@@ -306,6 +372,20 @@ export function inkHull(root: THREE.Object3D, o: { px?: { value: number }; res?:
     h.raycast = () => {};
     me.add(h);
     out.push(h);
+    // open / double-sided parts: their edge, drawn from the side(s) the part itself shows
+    const rg = rimGeometry(me.geometry);
+    if (rg) {
+      const sides = (Array.isArray(me.material) ? me.material : [me.material]).map((m) => m.side);
+      const side = sides.includes(THREE.DoubleSide) ? THREE.DoubleSide : sides.includes(THREE.BackSide) ? THREE.BackSide : THREE.FrontSide;
+      const r = new THREE.Mesh(rg, hullMaterial(o.px ?? INK.uHullPx, o.res ?? INK.uHullRes, o.key ?? 'ui', side));
+      r.userData.inkHull = true; r.userData.noInk = true;
+      r.name = 'inkHull';
+      r.renderOrder = me.renderOrder;
+      r.frustumCulled = me.frustumCulled;
+      r.raycast = () => {};
+      me.add(r);
+      out.push(r);
+    }
   }
   return out;
 }

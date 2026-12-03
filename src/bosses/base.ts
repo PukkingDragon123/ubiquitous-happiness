@@ -107,14 +107,17 @@ export abstract class BossBase implements BossEntity {
     this.place(dt, w);
   }
 
+  /** float the name + title over the arena on the intro (off where the host screen shows its own title card) */
+  introWords = true;
+
   protected setState(s: BossState, w: World) {
     const prev = this.state;
     this.state = s; this.st = 0;
     if (s === 'intro') {
       w.emit('bossIntro', { id: this.bossId, name: this.bossName, title: this.title });
       const cx = (this.arena.x0 + this.arena.x1) / 2;
-      w.text.pop(this.bossName, cx, this.arena.floor + (this.arena.top - this.arena.floor) * 0.62, 'title', { size: 1.0, life: 3.4, vy: 0.04 });
-      w.text.pop(this.title, cx, this.arena.floor + (this.arena.top - this.arena.floor) * 0.62 - 1.0, 'magic', { size: 0.5, life: 3.4, vy: 0.04 });
+      if (this.introWords) w.text.pop(this.bossName, cx, this.arena.floor + (this.arena.top - this.arena.floor) * 0.62, 'title', { size: 1.0, life: 3.4, vy: 0.04 });
+      if (this.introWords) w.text.pop(this.title, cx, this.arena.floor + (this.arena.top - this.arena.floor) * 0.62 - 1.0, 'magic', { size: 0.5, life: 3.4, vy: 0.04 });
       w.sfx('boss_growl', this.x, 0.9, 0.8); w.sfx('roar', this.x, 0.6, 0.7);
       w.game.addShake(0.35);
     }

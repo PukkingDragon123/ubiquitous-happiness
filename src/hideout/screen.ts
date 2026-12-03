@@ -144,6 +144,7 @@ export class HideoutScreen implements Screen {
     this.packing = new Packing(this.house);
     this.packing.onClose = () => this.leavePacking();
     this.packing.onDive = (cfg) => this.startSwim(cfg);
+    this.packing.onResume = () => { this.mode = 'free'; this.modeT = 0; this.rig.shot = null; this.opts.onResume(); };
     this.build = new BuildScene(this.house, this.player, this.crab, this.rig, this.dust, this.sparks, this.camera, () => this.game.post.h);
     this.build.onDone = () => { this.mode = 'free'; this.modeT = 0; this.house.sync(); this.makeThings(); this.sayGoal(); };
     this.build.onShake = (k) => this.game.addShake(k);

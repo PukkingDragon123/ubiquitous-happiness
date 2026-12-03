@@ -287,7 +287,10 @@ export class Text3D {
     // the whole word drifts and sways a little, like something hanging in the water
     const t = this.t;
     const driftX = Math.sin(t * 0.8 + this.seed) * 0.8, driftY = Math.sin(t * 1.25 + this.seed * 1.7) * 0.5;
-    const cx = pr.x + driftX, top = pr.y - blockH / 2 + driftY;
+    let cx = pr.x + driftX;
+    const top = pr.y - blockH / 2 + driftY;
+    // keep a word that is on screen wholly on screen (a wide title near an edge slides in, never runs off)
+    if (cx > 0 && cx < ui.w) { const half = Math.max(...this.lineW) / hd / 2 + 6; if (half * 2 < ui.w) cx = Math.min(Math.max(cx, half), ui.w - half); }
     if (cx < -ui.w * 0.5 || cx > ui.w * 1.5 || top > ui.h + 40 || top + blockH < -40) return;
     const bobA = Math.max(0.5, o.bob * capU);
     const shakeQ = Math.floor(t * 30);

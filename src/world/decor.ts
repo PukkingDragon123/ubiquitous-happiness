@@ -8,6 +8,9 @@ import { Voxels, voxelMaterial } from '../gfx/voxel';
 import { Rng } from '../core/rng';
 import { hash2, fbm, smooth, TAU } from '../core/math';
 import type { Biome } from './biomes';
+import { Loft, type V3 } from '../gfx/loft';
+import { psxMat, facet, xf, merge as psxMerge } from '../player/psx';
+import { ctex, tone, rect, rust } from '../skills/texkit';
 
 const cache = new Map<string, unknown>();
 function memo<T>(k: string, f: () => T): T { if (!cache.has(k)) cache.set(k, f()); return cache.get(k) as T; }
@@ -383,15 +386,95 @@ export function junkObject(kind: number, b: Biome): THREE.Object3D {
     m.rotation.set(0.2, 0.6, 0.15);
     return m;
   }
-  // an anchor with a rusty chain stub
+  return anchorModel();
+}
+
+// ------------------------------------------------------------------ the sunken anchor
+// An admiralty anchor lying on the sand: a tapered six-sided shank, curved arms swept from the crown, spade flukes
+// with pointed bills, an iron stock with ball ends across the top, the ring and a stub of three chain links, a few
+// barnacles on the crown. Faceted, flat shaded, over one small painted rust page (deliberate bands, no noise).
+const ANCHOR_IRON = ['#1c1614', '#352824', '#563a2c', '#7a4c30', '#a8683a'];
+const anchorTex = () => ctex('sunkenAnchor', 32, 32, (p) => {
+  // rows 0-23: wrought iron, cylinder-banded across u (it wraps round every tube), rust blooms and runs
+  for (let x = 0; x < 32; x++) {
+    const k = x / 31, t = k < 0.1 ? 1 : k < 0.28 ? 3 : k < 0.4 ? 4 : k < 0.7 ? 2 : k < 0.9 ? 1 : 0;
+    rect(p, x, 0, 1, 24, tone(ANCHOR_IRON, t));
+  }
+  for (const [x, y, l] of [[5, 2, 6], [13, 9, 7], [22, 4, 5], [27, 14, 6], [9, 16, 5], [18, 18, 4]] as [number, number, number][]) rust(p, x, y, l);
+  // pale lime crust in bands where the sand rubbed
+  for (const [x, y, w] of [[2, 21, 9], [16, 22, 7], [24, 20, 6]] as [number, number, number][]) { rect(p, x, y, w, 1, '#8a8068'); rect(p, x + 1, y + 1, w - 2, 1, '#b4a888'); }
+  // rows 24-31: barnacle plates (pale cones with a dark slit)
+  rect(p, 0, 24, 32, 8, '#5e5848');
+  for (let i = 0; i < 4; i++) { const x = 1 + i * 8; rect(p, x, 25, 6, 6, '#a49c84'); rect(p, x + 1, 25, 4, 2, '#d4ccb0'); rect(p, x + 2, 28, 2, 2, '#241e18'); }
+});
+function anchorTube(path: V3[], r: (t: number) => number, sides: number, caps = true, u0 = 0, v0 = 0, uw0 = 1, vh = 0.72) {
+  const L = new Loft();
+  L.tube(path, r, sides, { x: u0, y: v0, w: uw0, h: vh }, 0, { capStart: caps, capEnd: caps });
+  return facet(L.build());
+}
+/** a spade fluke in the xy plane (its bill toward +y), thickness th along z */
+function flukeGeo(w: number, h: number, th: number) {
+  const s = new THREE.Shape();
+  s.moveTo(0, -h * 0.35); s.lineTo(w * 0.5, -h * 0.05); s.lineTo(w * 0.42, h * 0.32); s.lineTo(0, h * 0.62);
+  s.lineTo(-w * 0.42, h * 0.32); s.lineTo(-w * 0.5, -h * 0.05); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: th, bevelEnabled: true, bevelThickness: th * 0.35, bevelSize: th * 0.35, bevelSegments: 1, steps: 1 });
+  g.translate(0, 0, -th / 2);
+  // planar uvs onto the iron rows
+  const pos = g.attributes.position as THREE.BufferAttribute, uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, 0.1 + (pos.getX(i) / w + 0.5) * 0.8, 0.3 + (pos.getY(i) / h + 0.4) * 0.6);
+  return facet(g);
+}
+function anchorModel(): THREE.Object3D {
+  const { geo, mat } = memo('anchorModel', () => {
+    const parts: THREE.BufferGeometry[] = [];
+    // shank (crown at y 0.12 up to the stock at 1.12), slightly swelling at the crown
+    parts.push(anchorTube([[0, 0.1, 0], [0, 0.5, 0], [0, 1.18, 0]], (t) => 0.085 - t * 0.03, 6));
+    // the arms: a U swept from the crown, thick at the middle, tapering to the flukes
+    const arm: V3[] = [];
+    for (let i = 0; i <= 10; i++) { const a = Math.PI * (1.08 + (i / 10) * 0.84); arm.push([Math.cos(a) * 0.5, 0.58 + Math.sin(a) * 0.5, 0]); }
+    parts.push(anchorTube(arm, (t) => 0.072 - Math.abs(t - 0.5) * 0.05, 6));
+    // the flukes on the arm tips, bills pointing up and out
+    for (const sgn of [-1, 1]) {
+      const tip = arm[sgn < 0 ? 0 : arm.length - 1];
+      parts.push(xf(flukeGeo(0.3, 0.34, 0.045), [tip[0] + sgn * 0.02, tip[1] + 0.05, 0], [0, 0, -sgn * 0.5]));
+    }
+    // the stock: an iron bar across (z) below the ring, with ball ends
+    parts.push(anchorTube([[0, 1.02, -0.5], [0, 1.02, 0], [0, 1.02, 0.5]], (t) => 0.04 + (0.5 - Math.abs(t - 0.5)) * 0.03, 6));
+    for (const z of [-0.52, 0.52]) parts.push(xf(new THREE.IcosahedronGeometry(0.07, 0), [0, 1.02, z]));
+    // the ring through the eye of the shank
+    const ring: V3[] = [];
+    for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI * 2; ring.push([Math.sin(a) * 0.13, 1.3 + Math.cos(a) * 0.13 - 0.13, 0]); }
+    parts.push(anchorTube(ring, () => 0.028, 5, false));
+    // a stub of chain: three oval links, each turned a quarter to the last, trailing off the ring along the sand
+    for (let k = 0; k < 3; k++) {
+      const link: V3[] = [];
+      for (let i = 0; i <= 12; i++) {
+        const a = (i / 12) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+        link.push([c * 0.07 + Math.sign(c) * 0.05, sn * 0.06, 0]);
+      }
+      const g = anchorTube(link, () => 0.022, 5, false);
+      parts.push(xf(g, [0.03 * k, 1.5 + k * 0.19, 0], [0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2 + 0.08 * k]));
+    }
+    // barnacles on the crown and the stock (barnacle rows of the page)
+    for (const [x, y, z, r] of [[-0.06, 0.12, 0.07, 0.05], [0.07, 0.1, 0.06, 0.04], [0.02, 0.16, -0.08, 0.045], [0, 1.02, 0.3, 0.04], [0.03, 1.0, -0.2, 0.035]] as [number, number, number, number][]) {
+      const c = new THREE.ConeGeometry(r, r * 1.2, 5, 1, true);
+      const uv = c.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.05 + uv.getX(i) * 0.15, 0.04 + uv.getY(i) * 0.18);
+      parts.push(xf(facet(c), [x, y, z], [Math.sign(z) * 1.2, 0, 0]));
+    }
+    return { geo: mergeAnchor(parts), mat: psxMat(anchorTex(), { rough: 0.85, metal: 0.15 }) };
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = true; m.receiveShadow = true;
   const g = new THREE.Group();
-  const mat = uw(new THREE.MeshStandardMaterial({ color: '#5a3a28', metalness: 0.6, roughness: 0.7 }));
-  const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 8), mat); shank.position.y = 0.55;
-  const arms = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.05, 8, 16, Math.PI), mat); arms.rotation.z = Math.PI; arms.position.y = 0.2;
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 6, 12), mat); ring.position.y = 1.15;
-  g.add(shank, arms, ring);
-  g.rotation.z = 0.9;
+  // lying on its side on the sand, half sunk at the crown
+  m.rotation.set(0.3, 0, 1.22); m.position.set(0.35, 0.1, 0);
+  g.add(m);
   return g;
+}
+function mergeAnchor(gs: THREE.BufferGeometry[]) {
+  const ok = gs.map((g) => { const n = g.index ? g.toNonIndexed() : g; if (!n.attributes.normal) n.computeVertexNormals(); return n; });
+  return psxMerge(ok);
 }
 
 export { smooth };

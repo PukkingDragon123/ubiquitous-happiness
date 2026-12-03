@@ -103,6 +103,8 @@ export class Packing {
   pack: ItemInst[] = [];
   onDive?: (cfg: TableConfig) => void;
   onClose?: () => void;
+  /** v8e: a run saved by QUIT TO HOME waits: RESUME RUN picks it up again (the pause card promises it from home) */
+  onResume?: () => void;
   set = new THREE.Group();
   diving = false;
   phase: Phase = 'off';
@@ -571,7 +573,16 @@ export class Packing {
     const bx = ui.w - SAT.w - 10, bw = SAT.w, bh = 30;
     if (!this.drag) { ui.fill(bx - 3, by - 3, bw + 6, bh + 6, '#8ee06a', 0.1 + 0.12 * kk); ui.rect(bx - 2, by - 2, bw + 4, bh + 4, '#5fae3f'); }
     const canAct = live && !this.drag && this.uiK > 0.6;
-    const dive = canAct && ui.button('pack:swim', 'SWIM OUT', bx, by, bw, bh, { style: 'green', font: 'title', key: 'Enter', keyLabel: 'ENTER' });
+    // a run in progress (quit to home): RESUME RUN over the dive; a new dive would abandon it, so it says so
+    const saved = META.activeRun as unknown as { floorIdx?: number; areaIdx?: number } | null;
+    let resume = false;
+    if (saved && this.onResume) {
+      const ry = by - 30;
+      resume = canAct && ui.button('pack:resume', `RESUME RUN · STAGE ${(saved.floorIdx ?? saved.areaIdx ?? 0) + 1}`, bx, ry, bw, 24, { style: 'gold', font: 'body' });
+      if (!this.drag) ui.text('a new dive abandons it', bx + bw / 2, ry - 11, { font: 'small', color: '#e8c468', align: 'center', shadow: '#000000' });
+    }
+    const dive = canAct && ui.button('pack:swim', saved && this.onResume ? 'NEW DIVE' : 'SWIM OUT', bx, by, bw, bh, { style: 'green', font: 'title', key: 'Enter', keyLabel: 'ENTER' });
+    if (resume && !this.diving) { this.close(); this.onResume?.(); return; }
     const home = canAct && ui.button('pack:home', 'HOME', 10, 8 + Math.round((1 - k) * -40), 78, 22, { style: 'dark', font: 'body', key: 'Escape', keyLabel: 'ESC' });
     if (dive && !this.diving) { this.dive(); return; }
     if (home) { this.onClose?.(); return; }
