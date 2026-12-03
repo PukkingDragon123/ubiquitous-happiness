@@ -52,3 +52,14 @@ Meaning:
 | Step | Area | Owner |
 | 5 | Kit + font + HUD + title/menus/pause + touch buttons | agent U9 |
 | 6 | Sweep every remaining screen/panel onto the new kit | agent V9 |
+
+## v8c (2026-12-03): back to the OLD UI, bolder, more 3D/hand-drawn, playful
+User: "Old UI better, use old UI, just make it more 3D and hand-drawn. Just use old UI but make the colour more bold and
+like cool texture and things you can play with, like a crab climbing up the UI you can click to kick it."
+- Restore the v7/v8 wood/kelp/brass UI (state at commit 60a693c). Keep Alagard as the only UI font (the font fix stays).
+- Make it MORE: bolder, richer colour; more hand-drawn (hand-placed pixel detail, wobbly inked outlines, painted
+  highlights); more 3D (depth, chunky bevels, shadows, the 3D HUD objects in src/ui/obj/* are back).
+- Playful UI toys: critters living on the UI you can poke: a crab climbing up a panel (click/tap to kick it off, it
+  tumbles and scuttles back), a snail/starfish on a frame, barnacles that pop, a fish peeking from behind the HUD,
+  kelp that sways when the cursor brushes it, bubbles you can pop. Small, delightful, never blocking input.
+| 7 | Restore old UI + Alagard + bolder/3D/hand-drawn + UI toys | agent X9 |
