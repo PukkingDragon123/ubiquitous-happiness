@@ -63,3 +63,17 @@ like cool texture and things you can play with, like a crab climbing up the UI y
   tumbles and scuttles back), a snail/starfish on a frame, barnacles that pop, a fish peeking from behind the HUD,
   kelp that sways when the cursor brushes it, bubbles you can pop. Small, delightful, never blocking input.
 | 7 | Restore old UI + Alagard + bolder/3D/hand-drawn + UI toys | agent X9 |
+
+## v8e (2026-12-03)
+User: "UI weird; better with no kelp and critters; menu with no title; make the UI feel more luxury; items feel 2D:
+apply a 2D effect and black outline to the game; lastly make the game polished, a complete game."
+- UI: remove kelp/algae growth and ALL UI critters/toys (src/ui/toys.ts, src/ui/critters.ts) from every screen.
+  Title menu without the BLOBFISH/REEL REBELLION logo. Luxury feel: refined, rich, premium materials (polished dark
+  lacquered wood, gold/brass leaf trim, velvet/leather insets, engraved filigree, elegant corner pieces, restrained
+  ornament), calm symmetry, generous spacing, Alagard text. Not cluttered, not cartoon.
+- Game look: a 2D effect with bold black outlines on the whole game (models, items, characters, props): inked
+  silhouette + crease outlines, flatter cel-style shading so 3D reads like 2D illustration.
+- Polish everything into a complete, finished game: flow from title to ending, no dead ends, bugs fixed, juice.
+| 8 | UI: no kelp/critters, no menu title, luxury | agent L9 |
+| 9 | 2D look + black outlines game-wide | agent K9 |
+| 10 | Complete-game polish pass | agent Z9 |
