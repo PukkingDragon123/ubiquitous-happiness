@@ -712,12 +712,12 @@ export class PixelUI {
     return out;
   }
 
-  /** horizontal slider (a recessed track, a kelp fill, a brass knob); returns the new value. 12 UI px tall */
+  /** horizontal slider (a recessed track, a gold fill, a gold knob); returns the new value. 12 UI px tall */
   slider(id: string, v: number, x: number, y: number, w: number, o: { min?: number; max?: number; step?: number; style?: 'wood' | 'tv' | 'blue' } = {}): number {
     const min = o.min ?? 0, max = o.max ?? 1;
     const { over, held } = this.interact(id, x - 4, y - 3, w + 8, 16);
     const k = Math.max(0, Math.min(1, (v - min) / (max - min || 1)));
-    const fillC = o.style === 'blue' || o.style === 'tv' ? KIT.sea : KIT.kelp;
+    const fillC = KIT.sea;
     // track: a fine groove cut in lacquer, edged in gold; the filled part a gold (or sea-blue) inlay
     const ty = y + 4;
     this.fill(x - 1, ty - 1, w + 2, 6, '#120604');
@@ -745,7 +745,7 @@ export class PixelUI {
     return v;
   }
 
-  /** a labelled checkbox (a 13 px cream box, a kelp tick); returns the new state */
+  /** a labelled checkbox (a 13 px ivory box, an emerald tick); returns the new state */
   toggle(id: string, on: boolean, label: string, x: number, y: number, o: { style?: BtnStyle; font?: FontName; color?: string } = {}): boolean {
     const font = o.font ?? 'body';
     const w = 13 + 5 + Math.ceil(this.measure(label, font));
@@ -892,7 +892,7 @@ export class PixelUI {
 
   /**
    * v5: a goal / objective card, the shared language for "what to do next" (home goal board, run goals, tutorials):
-   * a pinned cream card with a checkbox, the text, and either a count / percentage on the right with a kelp progress
+   * a pinned cream card with a checkbox, the text, and either a count / percentage on the right with a gold progress
    * bar along the bottom, or (o.cost) material icons with have/need counts in green / red. When done it ticks the
    * box and turns green (no strike-through); o.ready shows a pulsing READY! stamp (the goal can be completed now).
    *

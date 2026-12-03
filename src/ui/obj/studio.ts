@@ -135,7 +135,7 @@ const dioCache = new Map<string, HTMLCanvasElement>();
 let backdrop: THREE.Mesh | null = null;
 /**
  * photograph a little underwater diorama for card art: a sea-gradient backdrop with god rays, a sandy floor,
- * a few pebbles and kelp, and the subject the builder adds, lit like a stage. Cached by key.
+ * a few pebbles and coral, and the subject the builder adds, lit like a stage. Cached by key.
  */
 export function diorama(key: string, w: number, h: number, build: (set: THREE.Group) => void, o: { tint?: string } = {}): HTMLCanvasElement {
   const hit = dioCache.get(key);
@@ -160,14 +160,7 @@ export function diorama(key: string, w: number, h: number, build: (set: THREE.Gr
     const p = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), new THREE.MeshStandardMaterial({ color: '#5a5462', flatShading: true }));
     p.position.set(x, -0.78, z); set.add(p);
   }
-  // kelp of different heights swaying behind, coral fans and a sea-star in front, bubbles rising
-  const kelpM = new THREE.MeshStandardMaterial({ color: '#4c8a2a', flatShading: true, roughness: 0.8 });
-  for (const [x, z, h] of [[-1.5, -0.7, 1.8], [-1.2, -1.0, 2.4], [1.4, -0.8, 2.0], [1.7, -1.1, 1.4], [0.9, -1.3, 2.6]] as [number, number, number][]) {
-    const k = new THREE.Mesh(new THREE.ConeGeometry(0.07, h, 4), kelpM);
-    k.position.set(x, -0.9 + h / 2, z); k.rotation.z = x * 0.05; set.add(k);
-    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.5), new THREE.MeshStandardMaterial({ color: '#6aa83a', side: THREE.DoubleSide, flatShading: true }));
-    leaf.position.set(x + 0.1, -0.3 + h * 0.3, z); leaf.rotation.z = -0.6; set.add(leaf);
-  }
+  // coral fans and a sea-star in front, bubbles rising (v8f: no kelp in the UI)
   const coralM = new THREE.MeshStandardMaterial({ color: '#e8604a', flatShading: true, roughness: 0.8 });
   for (const [x, s2] of [[-0.95, 0.3], [1.05, 0.24]] as [number, number][]) for (let i = 0; i < 4; i++) {
     const br = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.035, s2 * 1.4, 5), coralM);

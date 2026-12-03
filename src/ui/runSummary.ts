@@ -399,7 +399,7 @@ export class RunSummaryCard {
 }
 
 // ------------------------------------------------------------------ painted pieces
-/** the sea behind: hue-shifted bands with wavy stepped edges, a seabed silhouette (rocks, kelp, a wreck's ribs) */
+/** the sea behind: hue-shifted bands with wavy stepped edges, a seabed silhouette (rocks, a wreck's ribs) */
 const seaCache = new Map<string, HTMLCanvasElement>();
 function seaBackdrop(w: number, h: number, v: Variant): HTMLCanvasElement {
   const key = `${w}|${h}|${v}`;
@@ -413,7 +413,7 @@ function seaBackdrop(w: number, h: number, v: Variant): HTMLCanvasElement {
   }
   // the surface (a win): a glittering wavy line of light along the top
   if (v !== 'lost') for (let x = 0; x < w; x++) { const yy = 4 + Math.round(Math.sin(x * 0.09) * 2 + Math.sin(x * 0.031) * 2); p.set(x, yy, '#ffffff'); p.set(x, yy + 1, ramp(S[0])[4]); if (x % 7 < 3) p.set(x, yy - 1, '#e8fcff'); }
-  // the seabed: a sand profile, rocks with lit tops, kelp silhouettes, and a sunken wreck's ribs on a death
+  // the seabed: a sand profile, rocks with lit tops and a sunken wreck's ribs on a death
   const B = ramp(L.bed), D = ramp(L.bedDark);
   const bedY = (x: number) => Math.round(h - 18 - Math.sin(x * 0.02) * 5 - Math.sin(x * 0.057 + 1) * 3);
   for (let x = 0; x < w; x++) { const by = bedY(x); for (let y = by; y < h; y++) p.set(x, y, y === by ? B[4] : y < by + 3 ? B[3] : (x + y) % 9 === 0 ? B[1] : B[2]); }
@@ -427,11 +427,6 @@ function seaBackdrop(w: number, h: number, v: Variant): HTMLCanvasElement {
       const rx = Math.round(w * 0.55 + r * 16);
       for (let k = 0; k < 40 - r * 4; k++) { const xx = rx + Math.round(Math.sin(k * 0.05) * 10), yy = bedY(rx) + 2 - k; p.set(xx, yy, D[1]); p.set(xx + 1, yy, D[0]); p.set(xx + 2, yy, D[0]); }
     }
-  }
-  const K = v === 'lost' ? ['#0a1a14', '#12281e'] : ['#1f4a16', '#3a7a28'];
-  for (let i = 0; i < 9; i++) {
-    const kx = Math.round((i * 0.113 + 0.04) * w), len = 26 + (i * 13) % 30;
-    for (let k = 0; k < len; k++) { const xx = kx + Math.round(Math.sin(k * 0.18 + i) * 3); p.set(xx, bedY(kx) - k, K[0]); p.set(xx + 1, bedY(kx) - k, K[1]); if (k % 6 === 2) { p.set(xx + 2, bedY(kx) - k, K[1]); p.set(xx - 1, bedY(kx) - k - 1, K[0]); } }
   }
   c = p.done();
   seaCache.set(key, c);

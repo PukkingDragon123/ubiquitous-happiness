@@ -1,16 +1,14 @@
 // v6 SIGNATURE GAUGES: the HUD's bars as objects from the blobfish's sea, painted per frame at ONE texel per UI px
 // (chunky, nearest-filtered) on hue-shifted 4-6 tone ramps, every change juicy:
 //
-//   JellyFloat     HP: a glass fishing float in a rope net, full of living pink jelly. The net's cords and knots mark
-//                  every 10 HP. The jelly wobbles at its front, slow cells drift in it, bubbles rise; a hit flashes
-//                  it, leaves a pale cracked chip that breaks off in chunks falling out of the float, and splashes; a
-//                  heal pours in glowing pink with sparkles and droplets; at low HP it throbs with a heartbeat.
-//   BubbleChain    STAMINA: ten air bubbles strung on a kelp thread, 10% each. Spending POPS them (a star burst and
-//                  droplets); they re-inflate one by one with a wobble; amber while regen waits, red and flickering
-//                  when the guard breaks, white on a parry, gold for a riposte.
-//   GlowKelp       MANA: a bioluminescent kelp frond, lit from its stem up to the mana level: violet-cyan cells, a
-//                  glowing midrib, light pulses travelling along it, plankton twinkling; air bladders at 25 / 50 / 75%
-//                  light up as it fills; spending throws off glowing motes and leaves a dim afterglow.
+//   HpTube         HP: a polished gold tube with a cut-ruby fill (lux kit). Gold ticks mark every 10 HP, a glint
+//                  sweeps along the ruby; a hit flashes it and throws shards, leaves a pale chip that crumbles off;
+//                  a heal pours in rose with sparkles; at low HP the rim throbs red with a heartbeat.
+//   StaminaGems    STAMINA: ten cut gems set in gold bezels on a gold chain, 10% each. Spending pops them (a star
+//                  burst); they grow back into their settings; topaz while regen waits, garnet when the guard breaks,
+//                  white on a parry, gold for a riposte.
+//   ManaRod        MANA: a slim gold-capped rod of cut sapphire, a light pulse running along it, gold studs at
+//                  25 / 50 / 75% lighting up as it fills; spending throws off blue sparks and leaves an afterglow.
 //   HarpoonGauge   BOSS: a carved harpoon: a barbed iron head, a wooden shaft with the health inlaid in red coral
 //                  lacquer in a carved channel, notches every 10%, iron collars at the phase thresholds (cracked once
 //                  passed), a rope-wrapped butt with a red streamer; damage flashes the inlay and chips off chunks of
@@ -24,7 +22,6 @@ type U = number;
 /** '#rrggbb' -> a little-endian RGBA uint32 (opaque) */
 const pk = (hex: string): U => { const n = parseInt(hex.slice(1, 7), 16); return ((255 << 24) | ((n & 255) << 16) | (n & 0xff00) | ((n >> 16) & 255)) >>> 0; };
 const P = (...hex: string[]) => hex.map(pk);
-const hash = (a: number, b: number) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
 
 class Buf {
   w = 0; h = 0;
@@ -70,116 +67,104 @@ class Bits {
 }
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
-// ------------------------------------------------------------------ HP: the jelly float
-const J = P('#3e0616', '#7a1028', '#b82038', '#e0444e', '#ff7a78', '#ffc4b8', '#fff2ee');
-const JHEX = ['#3e0616', '#7a1028', '#b82038', '#e0444e', '#ff7a78', '#ffc4b8'];
-const GLASS = P('#06121a', '#0c1e26', '#12303a', '#1c4a52', '#5a9aa0', '#cfeef0');
-const ROPE = P('#1e1309', '#3e2b12', '#644a22', '#8c6e38', '#b49250', '#d6b874', '#efdba4');
-const CORK = P('#2a1608', '#5a3418', '#8a5a2a', '#b8824a', '#d8a870');
-const INK = pk('#0a0604'), WHITE = pk('#ffffff');
-const CHIP = P('#c88a88', '#f0c8c0', '#ffe8e0'), POUR = P('#c84a8a', '#ff8ac0', '#ffc8e8');
-const isCav = (c: U) => c === GLASS[0] || c === GLASS[1] || c === GLASS[2];
+// ------------------------------------------------------------------ HP: the ruby tube (v8f lux)
+const RB = P('#2a0410', '#5e0a1e', '#9a1430', '#d02a44', '#ff5a6a', '#ffa8b0', '#fff0f0');   // ruby, dark -> light
+const RBHEX = ['#2a0410', '#5e0a1e', '#9a1430', '#d02a44', '#ff5a6a', '#ffa8b0'];
+const GD = P('#2a1606', '#5a3608', '#8f6019', '#c8922e', '#e8c060', '#f3d98e', '#fff6d6');   // gold leaf
+const WELL = P('#08060e', '#120c1a', '#1c1428', '#2a1e3a');                                    // the dark lacquer channel
+const INK = pk('#140806'), WHITE = pk('#ffffff');
+const CHIP = P('#c88a90', '#f0c8cc', '#ffe8ea'), POUR = P('#c84a8a', '#ff8ac0', '#ffc8e8');
+const isCav = (c: U) => c === WELL[0] || c === WELL[1] || c === WELL[2] || c === WELL[3];
 
 export interface JellyState {
   /** 0..1 shown, the pale chip of the last hit (>= v), a heal's ghost target (>= v) */
   v: number; chip: number; gain?: number;
-  /** segments the net marks (HP / 10) */
+  /** segments the gold ticks mark (HP / 10) */
   segs: number;
   crit?: boolean;
   /** 0..1 white hit flash */
   flash?: number;
   t: number; dt: number;
 }
-export class JellyFloat {
+/** HP: a polished gold tube with a cut-ruby fill and a gold finial (the lux kit); API kept from the v6 jelly float */
+export class HpTube {
   private b = new Buf();
   private bits = new Bits();
   private stat: Uint32Array = new Uint32Array(0);
+  private over: number[] = [];
   private key = '';
   private lastV = -1; private slosh = 0; private lastChip = -1; private chipBreak = 0;
-  /** where the jelly's front is (UI px) this frame: heal sparkles aim here */
+  /** where the fill's front is (UI px) this frame: heal sparkles aim here */
   front = { x: 0, y: 0 };
 
   draw(ui: PixelUI, x: number, y: number, w: number, s: JellyState) {
-    const h = 14, b = this.b;
-    const capW = w - 6; // the float; a cork stopper on the right
+    const h = 12, b = this.b;
+    const capW = w - 6; // the tube; a gold finial on the right
     const key = `${w}|${s.segs}`;
     if (b.size(w, h) || key !== this.key) { this.key = key; this.paintStatic(w, h, capW, s.segs); }
-    const r = h / 2, cw = capW - 4;
+    const cw = capW - 4;
     const fill = Math.round(Math.max(0, Math.min(1, s.v)) * cw), chipPx = Math.round(Math.max(0, Math.min(1, s.chip)) * cw);
     const gainPx = s.gain !== undefined ? Math.round(Math.max(0, Math.min(1, s.gain)) * cw) : 0;
-    // what changed: a hit splashes and throws chunks; the chip then crumbles off its right edge
+    // a hit throws ruby shards; the chip then crumbles off its right edge
     if (this.lastV >= 0) {
       const dv = this.lastV - s.v;
       if (dv > 0.004) {
         this.slosh = 1;
         const n = Math.max(3, Math.min(12, Math.round(dv * cw / 2.5)));
-        for (let i = 0; i < n; i++) this.bits.add({ x: x + 2 + fill + rnd(0, dv * cw), y: y + rnd(3, h - 3), vx: rnd(-25, 30), vy: rnd(-70, -20), c: JHEX[3 + (i % 3)] ?? '#ffc4b8', w: i % 3 ? 2 : 1, h: i % 2 ? 2 : 1, life: rnd(0.5, 0.85) });
-        for (let i = 0; i < 4; i++) this.bits.add({ x: x + 2 + fill, y: y + 3 + i * 2, vx: rnd(-40, -10), vy: rnd(-50, -20), c: '#ffffff', life: 0.35 });
+        for (let i = 0; i < n; i++) this.bits.add({ x: x + 2 + fill + rnd(0, dv * cw), y: y + rnd(3, h - 3), vx: rnd(-25, 30), vy: rnd(-70, -20), c: RBHEX[3 + (i % 3)] ?? '#ffa8b0', w: i % 3 ? 2 : 1, h: i % 2 ? 2 : 1, life: rnd(0.5, 0.85) });
+        for (let i = 0; i < 4; i++) this.bits.add({ x: x + 2 + fill, y: y + 3 + i * 2, vx: rnd(-40, -10), vy: rnd(-50, -20), c: '#fff6d6', life: 0.35 });
       } else if (dv < -0.004) this.slosh = Math.max(this.slosh, 0.6);
     }
     this.lastV = s.v;
     if (this.lastChip >= 0 && chipPx > fill + 1 && s.chip < this.lastChip - 0.001) {
       this.chipBreak += (this.lastChip - s.chip) * cw;
-      while (this.chipBreak > 2) { this.chipBreak -= 2; this.bits.add({ x: x + 2 + chipPx + rnd(-1, 1), y: y + rnd(4, h - 4), vx: rnd(-6, 10), vy: rnd(-10, 10), c: '#ffe0d8', w: 2, h: 1, g: 220, life: 0.6 }); }
+      while (this.chipBreak > 2) { this.chipBreak -= 2; this.bits.add({ x: x + 2 + chipPx + rnd(-1, 1), y: y + rnd(3, h - 3), vx: rnd(-6, 10), vy: rnd(-10, 10), c: '#ffe0e4', w: 2, h: 1, g: 220, life: 0.6 }); }
     }
     this.lastChip = s.chip;
-    // a heal pours in: pink drops fall into the float at the jelly's front and splash
+    // a heal: rose-gold sparkles fall into the tube at the fill's front
     if (gainPx > fill + 1 && Math.random() < s.dt * 22) {
       this.bits.add({ x: x + 2 + fill + rnd(-1, 2), y: y - rnd(4, 9), vx: rnd(-4, 4), vy: rnd(20, 50), c: Math.random() < 0.3 ? '#ffffff' : '#ff9ac8', w: 1, h: 2, g: 320, life: 0.16 });
-      if (Math.random() < 0.5) this.bits.add({ x: x + 2 + fill, y: y + 3, vx: rnd(-30, 30), vy: rnd(-40, -15), c: '#ffc8e8', g: 260, life: 0.3 });
+      if (Math.random() < 0.5) this.bits.add({ x: x + 2 + fill, y: y + 3, vx: rnd(-30, 30), vy: rnd(-40, -15), c: '#fff0b8', g: 260, life: 0.3 });
     }
     this.slosh = Math.max(0, this.slosh - s.dt * 1.6);
     const t = s.t, beat = s.crit ? Math.max(0, Math.sin(t * 7.5)) ** 8 : 0, up = beat > 0.35 ? 1 : 0;
     const flash = s.flash ?? 0;
     b.u.set(this.stat);
-    const amp = 0.4 + this.slosh * 1.7;
+    // a glint sweeping along the ruby every few seconds
+    const sweep = ((t * 0.45) % 1.6) * cw - 10;
     for (let yy = 2; yy < h - 2; yy++) {
-      const ry = (yy - 2) / (h - 4);
-      // the jelly's front wobbles; its top and bottom rows lag a pixel (a rounded meniscus)
-      const lag = yy === 2 || yy === h - 3 ? 1 : 0;
-      const front = 2 + fill + Math.round(Math.sin(yy * 1.1 + t * 7) * amp) - lag;
+      const ry = (yy - 2) / (h - 5);
+      const front = 2 + fill + (yy === 2 || yy === h - 3 ? -1 : 0) + (this.slosh > 0.2 && yy % 2 ? 1 : 0);
       for (let xx = 2; xx < capW - 2; xx++) {
         const i = yy * w + xx;
-        if (!isCav(this.stat[i])) continue; // only the cavity
+        if (!isCav(this.stat[i])) continue;
         if (fill > 0 && xx < front) {
-          let k = ry < 0.12 ? 4 : ry < 0.26 ? ((xx + Math.floor(t * 6)) % 13 < 8 ? 5 : 4) : ry < 0.6 ? 3 : ry < 0.86 ? 2 : 1;
-          // living jelly: lighter cells drifting slowly, a few darker flecks
-          if (ry > 0.25 && ry < 0.86) { if ((xx * 3 + yy * 5 + Math.floor(t * 2)) % 17 === 0) k = 4; else if ((xx * 7 + yy * 3) % 29 === 0) k = 2; }
-          if (xx >= front - 1) k = 5; else if (xx === front - 2) k = Math.max(k, 4);
+          // cut ruby: a lit table band, a bright facet line, the body, a deep pavilion; facets every 6 px
+          let k = ry < 0.15 ? 5 : ry < 0.32 ? 4 : ry < 0.62 ? 3 : ry < 0.85 ? 2 : 1;
+          if ((xx - 2) % 6 === 0 && ry > 0.2 && ry < 0.85) k = Math.max(1, k - 1);
+          if (Math.abs(xx - sweep - yy) < 1.5) k = 6;
+          if (xx >= front - 1) k = 5;
           k = Math.min(6, k + up);
-          b.u[i] = flash > 0.5 ? J[6] : flash > 0.2 ? J[5] : J[k];
+          b.u[i] = flash > 0.5 ? RB[6] : flash > 0.2 ? RB[5] : RB[k];
         } else if (gainPx > fill && xx < 2 + gainPx) {
-          // a heal pouring in: glowing pink with sparkles drifting along it
           const sp = (xx + Math.floor(t * 30) + yy * 3) % 11 === 0;
           b.u[i] = sp ? WHITE : ry < 0.3 ? POUR[2] : ry > 0.8 ? POUR[0] : POUR[1];
         } else if (chipPx > fill && xx < 2 + chipPx) {
-          // the chip: pale bruised jelly, cracked, about to break off
           b.u[i] = (xx + yy * 2) % 5 === 0 ? CHIP[0] : ry < 0.3 ? CHIP[2] : CHIP[1];
         }
       }
     }
-    // bubbles rising through the jelly
-    if (fill > 6) for (let i = 0; i < 4; i++) {
-      const bx = 3 + ((i * 37 + 11) % Math.max(1, fill - 4)), by = h - 3 - Math.floor(((t * (0.45 + 0.13 * i) + i * 0.31) % 1) * (h - 5));
-      if (isCav(this.stat[by * w + bx]) && isCav(this.stat[(by - 1) * w + bx])) { b.set(bx, by, J[5]); if (i % 2 === 0) b.set(bx, by - 1, WHITE); }
-    }
-    // the net over it all (cords, knots, rim ropes) and the glass glints: the static overlay, re-applied
     const ov = this.over;
     for (let i = 0; i < ov.length; i += 2) b.u[ov[i]] = ov[i + 1];
-    // heartbeat: the outline throbs red
+    // heartbeat at low HP: the gold rim throbs red
     if (beat > 0.5) for (let i = 0; i < b.u.length; i++) if (b.u[i] === INK) b.u[i] = pk('#9a1028');
     b.put();
     ui.img(b.shadow(), x + 1, y + 1, { alpha: 0.5 });
     ui.img(b.cv, x, y);
-    this.front = { x: x + 2 + fill, y: y + r };
-    // the cork's rope tail, hanging and swaying
-    const tx = x + w - 3, ty = y + h - 2;
-    for (let k = 0; k < 6; k++) { const sx = tx + Math.round(Math.sin(t * 2.2 + k * 0.5) * (k / 6) * 1.5); ui.fill(sx, ty + k, 1, 1, k % 2 ? '#8c6e38' : '#d6b874'); ui.fill(sx + 1, ty + k, 1, 1, '#3e2b12'); }
-    ui.fill(tx - 1 + Math.round(Math.sin(t * 2.2 + 3) * 1.5), ty + 6, 3, 2, '#b49250');
+    this.front = { x: x + 2 + fill, y: y + h / 2 };
     this.bits.draw(ui, s.dt);
   }
 
-  private over: number[] = [];
   private paintStatic(w: number, h: number, capW: number, segs: number) {
     const b = this.b, r = h / 2, cw = capW - 4;
     b.clear();
@@ -188,49 +173,48 @@ export class JellyFloat {
       const d = dist(x, y);
       if (d > r) continue;
       if (d > r - 1) { b.set(x, y, INK); continue; }
-      if (d > r - 2) { b.set(x, y, y < r ? GLASS[5] : GLASS[3]); continue; } // the glass wall: lit top, shaded bottom
-      // the empty cavity: dark water behind glass, a faint slanted shaft of light
-      const shaft = (x - y * 2 + 400) % 23 < 3;
-      b.set(x, y, y < r - 1 ? (shaft ? GLASS[2] : GLASS[1]) : shaft ? GLASS[1] : GLASS[0]);
+      // the gold rim: lit leaf on top, burnished below
+      if (d > r - 2) { b.set(x, y, y < r - 2 ? GD[5] : y < r ? GD[4] : y < r + 2 ? GD[3] : GD[2]); continue; }
+      // the empty channel: dark lacquer, a faint lit lower lip
+      b.set(x, y, y < 3 ? WELL[0] : y >= h - 3 ? WELL[3] : y < r ? WELL[1] : WELL[2]);
     }
-    // the cork stopper on the right end: pored cork in a darker collar
+    // the finial: a gold collar and a faceted diamond knob on the right end
     const kx = capW - 1;
-    for (let y = 2; y < h - 2; y++) for (let x = kx; x < w - 1; x++) {
-      const e = x === w - 2 || y === 2 || y === h - 3;
-      b.set(x, y, e ? CORK[0] : (x * 5 + y * 3) % 7 === 0 ? CORK[1] : y < r ? CORK[4] : CORK[3]);
+    for (let y = 2; y < h - 2; y++) { b.set(kx, y, y < r ? GD[5] : GD[3]); b.set(kx + 1, y, INK); }
+    const fx = w - 3, fy = Math.floor(r) - 1;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const q = Math.abs(dx) * 1.5 + Math.abs(dy);
+      if (q > 3.6) continue;
+      b.set(fx + dx, fy + dy, q > 2.6 ? INK : dx + dy < 0 ? GD[6] : dx + dy === 0 ? GD[4] : GD[2]);
     }
-    b.set(w - 1, Math.floor(r), INK); b.set(w - 1, Math.floor(r) - 1, INK);
     this.stat = new Uint32Array(b.u);
-    // the overlay: rim ropes, segment cords and knots, glass glints (pairs of index, colour)
+    // the overlay: gold segment ticks top and bottom (every 10 HP) and a glass glint
     const ov: number[] = [];
     const put = (x: number, y: number, c: U) => { if (x >= 0 && y >= 0 && x < w && y < h) ov.push(y * w + x, c); };
-    for (let x = Math.ceil(r) - 1; x < capW - r + 1; x++) { const ph = x % 3; put(x, 0, ph === 0 ? ROPE[5] : ph === 1 ? ROPE[4] : ROPE[2]); put(x, h - 1, ph === 0 ? ROPE[3] : ph === 1 ? ROPE[2] : ROPE[1]); }
     const n = Math.max(1, Math.min(40, segs));
     for (let k = 1; k < n; k++) {
       const bx = 2 + Math.round((k / n) * cw);
-      for (let y = 1; y < h - 1; y++) put(bx, y, y % 2 ? ROPE[4] : ROPE[2]);
-      for (const [dx, dy, c] of [[-1, 0, ROPE[3]], [0, 0, ROPE[6]], [1, 0, ROPE[2]], [-1, 1, ROPE[2]], [0, 1, ROPE[4]], [1, 1, ROPE[1]], [-1, h - 2, ROPE[3]], [0, h - 2, ROPE[5]], [1, h - 2, ROPE[2]], [-1, h - 1, ROPE[1]], [0, h - 1, ROPE[3]], [1, h - 1, ROPE[1]]] as [number, number, U][]) put(bx + dx, dy, c);
+      put(bx, 1, GD[6]); put(bx, 2, GD[4]); put(bx, h - 3, GD[3]); put(bx, h - 2, GD[2]);
+      put(bx, 3, INK); put(bx, h - 4, INK);
     }
-    // glass glints: a broken streak along the top and a short diagonal near the left end
-    for (let x = Math.ceil(r) + 2; x < capW * 0.6; x++) if (x % 9 < 5) put(x, 2, GLASS[5]);
-    for (let k = 0; k < 3; k++) put(4 + k, 9 - k * 2, WHITE);
+    for (let x = Math.ceil(r) + 1; x < capW * 0.5; x++) if (x % 11 < 6) put(x, 2, pk('#ffffff'));
     this.over = ov;
   }
 }
 
-// ------------------------------------------------------------------ STAMINA: the bubble chain
+// ------------------------------------------------------------------ STAMINA: a string of cut gems on a gold chain
 type BState = 'ok' | 'wait' | 'broken' | 'riposte' | 'flash';
-const BPAL: Record<BState, U[]> = {
-  // rim light, rim dark, inside light, inside dark, deep
-  ok: P('#e8fcff', '#4aa0ae', '#7ae0d8', '#2a9a9a', '#16606a'),
-  wait: P('#fff0c0', '#b88a2a', '#f0c858', '#b8841e', '#7a5210'),
-  broken: P('#ffd8d0', '#a83a30', '#ff8a78', '#c83a30', '#7a1a14'),
-  riposte: P('#fff8d0', '#c8913a', '#ffe48a', '#d8a440', '#8a5a1a'),
-  flash: P('#ffffff', '#c8f4ff', '#ffffff', '#e8fcff', '#a8e8f0'),
+/** gem tones per state: [deep, body, light, table, sparkle] */
+const GEM: Record<BState, U[]> = {
+  ok: P('#062a2a', '#0e6a62', '#22a894', '#6ae8c8', '#e8fff4'),        // emerald-teal
+  wait: P('#4a2a04', '#9a5c0c', '#e09a1e', '#ffd060', '#fff6d0'),      // topaz
+  broken: P('#3a0610', '#8a1424', '#d03040', '#ff8a90', '#fff0f0'),    // garnet
+  riposte: P('#4a2c06', '#a8741c', '#e8c060', '#fff0b8', '#ffffff'),   // gold
+  flash: P('#a8e8f0', '#d8f8ff', '#ffffff', '#ffffff', '#ffffff'),
 };
-const THREAD = P('#183a14', '#2e5a1e', '#4a8a2e', '#78b04a');
 export interface BubbleState { v: number; chip: number; state: BState; t: number; dt: number }
-export class BubbleChain {
+/** STAMINA: ten cut gems set in gold bezels along a gold chain (10% each); spent ones leave an empty bezel */
+export class StaminaGems {
   private b = new Buf();
   private bits = new Bits();
   private prevF: number[] = [];
@@ -240,36 +224,40 @@ export class BubbleChain {
   draw(ui: PixelUI, x: number, y: number, w: number, s: BubbleState) {
     const h = 11, b = this.b, n = this.n, sp = w / n, cy = 5, t = s.t;
     b.size(w, h); b.clear();
-    // the kelp thread they are strung on
-    for (let xx = 0; xx < w; xx++) { b.set(xx, cy, (xx >> 1) % 2 ? THREAD[2] : THREAD[1]); if (xx % 5 === 0) b.set(xx, cy, THREAD[3]); b.set(xx, cy + 1, THREAD[0]); }
-    const pal = BPAL[s.state];
+    // the gold chain: alternating lit and burnished links on an ink line
+    for (let xx = 0; xx < w; xx++) { b.set(xx, cy - 1, INK); b.set(xx, cy, (xx >> 1) % 2 ? GD[5] : GD[3]); b.set(xx, cy + 1, INK); }
+    const pal = GEM[s.state];
     for (let i = 0; i < n; i++) {
       const f = Math.max(0, Math.min(1, s.v * n - i)), fc = Math.max(0, Math.min(1, s.chip * n - i));
       const cx = Math.round(sp * (i + 0.5)) - 1;
       const prev = this.prevF[i] ?? f;
-      if (prev > 0.08 && f <= 0.08) { this.pops.push({ x: cx, y: cy, t: 0 }); for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2 + i; this.bits.add({ x: x + cx + Math.cos(a) * 3, y: y + cy + Math.sin(a) * 3, vx: Math.cos(a) * 45, vy: Math.sin(a) * 45 - 20, c: k % 2 ? '#e8fcff' : '#7ae0d8', g: 120, life: 0.35 }); } }
+      if (prev > 0.08 && f <= 0.08) { this.pops.push({ x: cx, y: cy, t: 0 }); for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2 + i; this.bits.add({ x: x + cx + Math.cos(a) * 3, y: y + cy + Math.sin(a) * 3, vx: Math.cos(a) * 45, vy: Math.sin(a) * 45 - 20, c: k % 2 ? '#fff6d6' : '#6ae8c8', g: 120, life: 0.35 }); } }
       if (prev <= 0.08 && f > 0.08) this.wob[i] = 1;
       this.prevF[i] = f;
       this.wob[i] = Math.max(0, (this.wob[i] ?? 0) - s.dt * 2.5);
-      const bob = Math.sin(t * 2.2 + i * 0.9) > 0.75 ? -1 : 0;
+      // the gold bezel: a little diamond setting (always there)
+      const R = 4;
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+        const q = Math.abs(dx) + Math.abs(dy);
+        if (q > R) continue;
+        b.set(cx + dx, cy + dy, q === R ? INK : q === R - 1 ? (dx + dy < 0 ? GD[5] : GD[2]) : WELL[1]);
+      }
       if (f <= 0.08) {
-        // an empty knot on the thread, and (just spent) a cracked ghost ring fading
-        b.set(cx, cy, THREAD[3]); b.set(cx + 1, cy, THREAD[2]); b.set(cx, cy + 1, THREAD[1]);
-        if (fc > 0.08) for (let a = 0; a < 8; a++) if (a % 2 === 0 || Math.sin(t * 30) > 0) b.set(cx + Math.round(Math.cos(a * 0.785) * 3.5), cy + Math.round(Math.sin(a * 0.785) * 3.5), pk('#9ab4b4'));
+        // just spent: the setting flickers
+        if (fc > 0.08 && Math.sin(t * 30) > 0) b.set(cx, cy, GD[4]);
         continue;
       }
-      const rr = (f >= 1 ? 4.2 : 1.6 + 2.6 * f) * (1 + Math.sin(t * 28) * 0.18 * this.wob[i]);
-      const by = cy + bob;
-      for (let yy = Math.floor(by - rr - 1); yy <= by + rr + 1; yy++) for (let xx = Math.floor(cx - rr - 1); xx <= cx + rr + 1; xx++) {
-        const dx = xx + 0.5 - (cx + 0.5), dy = yy + 0.5 - (by + 0.5), d = Math.hypot(dx, dy);
-        if (d > rr) continue;
-        const lit = dx + dy < 0;
-        b.set(xx, yy, d > rr - 1 ? (lit ? pal[0] : pal[1]) : dx + dy < -rr * 0.35 ? pal[2] : dy > rr * 0.35 ? pal[4] : pal[3]);
+      // the gem: grows into its setting as it refills, a wobble when it pops back in
+      const rr = Math.max(1, Math.round((f >= 1 ? 2.6 : 0.8 + 1.8 * f) * (1 + Math.sin(t * 28) * 0.2 * this.wob[i])));
+      for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) {
+        const q = Math.abs(dx) + Math.abs(dy);
+        if (q > rr) continue;
+        b.set(cx + dx, cy + dy, dy < 0 && dx <= 0 ? pal[3] : dy < 0 ? pal[2] : dx <= 0 ? pal[1] : pal[0]);
       }
-      // the glint (two pixels top-left) and the little reflection bottom-right
-      const g = Math.max(1, Math.round(rr * 0.45));
-      b.set(cx - g, by - g, WHITE); if (rr > 3) b.set(cx - g + 1, by - g, WHITE);
-      if (rr > 2.5) b.set(cx + g, by + g - 1, pal[2]);
+      b.set(cx, cy, pal[2]);
+      if (rr >= 2) b.set(cx - 1, cy - 1, pal[4]);
+      // a sparkle runs along the full gems now and then
+      if (f >= 1 && Math.floor(t * 8) % 18 === i) { b.set(cx, cy - rr - 1, WHITE); b.set(cx - rr - 1, cy, WHITE); }
     }
     b.put();
     ui.img(b.shadow(), x + 1, y + 1, { alpha: 0.45 });
@@ -278,75 +266,61 @@ export class BubbleChain {
     for (const p of this.pops) {
       p.t += s.dt;
       const px = x + p.x, py = y + p.y;
-      if (p.t < 0.07) { ui.fill(px - 1, py, 3, 1, '#ffffff'); ui.fill(px, py - 1, 1, 3, '#ffffff'); ui.fill(px - 2, py, 1, 1, '#cfeef0'); ui.fill(px + 2, py, 1, 1, '#cfeef0'); ui.fill(px, py - 2, 1, 1, '#cfeef0'); ui.fill(px, py + 2, 1, 1, '#cfeef0'); }
-      else { const k = (p.t - 0.07) / 0.15, rr = 3 + k * 3; for (let a = 0; a < 4; a++) ui.fill(Math.round(px + Math.cos(a * 1.571 + 0.785) * rr), Math.round(py + Math.sin(a * 1.571 + 0.785) * rr), 1, 1, '#e8fcff', 1 - k); }
+      if (p.t < 0.07) { ui.fill(px - 1, py, 3, 1, '#ffffff'); ui.fill(px, py - 1, 1, 3, '#ffffff'); ui.fill(px - 2, py, 1, 1, '#fff0b8'); ui.fill(px + 2, py, 1, 1, '#fff0b8'); ui.fill(px, py - 2, 1, 1, '#fff0b8'); ui.fill(px, py + 2, 1, 1, '#fff0b8'); }
+      else { const k = (p.t - 0.07) / 0.15, rr = 3 + k * 3; for (let a = 0; a < 4; a++) ui.fill(Math.round(px + Math.cos(a * 1.571 + 0.785) * rr), Math.round(py + Math.sin(a * 1.571 + 0.785) * rr), 1, 1, '#fff6d6', 1 - k); }
     }
     this.pops = this.pops.filter((p) => p.t < 0.22);
     this.bits.draw(ui, s.dt);
   }
 }
 
-// ------------------------------------------------------------------ MANA: the bioluminescent kelp
-const KD = P('#0c1a0a', '#1a3414', '#24461c', '#2e5626', '#3e6a2c', '#56823a');   // dull kelp (unlit), dark -> light
-const GL = P('#160c48', '#2e2a96', '#4446d8', '#5c6af0', '#86b4ff', '#c8f4ff', '#ffffff'); // bioluminescence
-const BLAD = P('#3a3010', '#6e5c1c', '#a08a2c', '#ecd878');
+// ------------------------------------------------------------------ MANA: a sapphire rod in gold
+const SP = P('#0a0a3a', '#18207a', '#2a3cc0', '#4a64f0', '#86a8ff', '#c8dcff', '#ffffff');   // sapphire
 export interface KelpState { v: number; chip: number; t: number; dt: number }
-export class GlowKelp {
+/** MANA: a slim gold-capped rod filled with cut sapphire (a light pulse runs along it, gold studs at 25 / 50 / 75%
+ *  light up as it fills, spending throws off blue sparks and leaves a dim afterglow) */
+export class ManaRod {
   private b = new Buf();
   private bits = new Bits();
   private lastV = -1;
   draw(ui: PixelUI, x: number, y: number, w: number, s: KelpState) {
-    const h = 11, b = this.b, t = s.t, cy = 5;
+    const h = 9, b = this.b, t = s.t, r = h / 2;
     b.size(w, h); b.clear();
-    const x0 = 5, span = w - x0 - 3;
+    const x0 = 4, x1 = w - 4, span = x1 - x0;
     const fill = x0 + Math.round(Math.max(0, Math.min(1, s.v)) * span), chip = x0 + Math.round(Math.max(0, Math.min(1, s.chip)) * span);
-    if (this.lastV >= 0 && s.v < this.lastV - 0.003) for (let i = 0; i < 7; i++) this.bits.add({ x: x + fill + rnd(-2, 2), y: y + rnd(2, 8), vx: rnd(-10, 18), vy: rnd(-45, -15), c: i % 2 ? '#ffffff' : '#86b4ff', g: -10, life: rnd(0.4, 0.8) });
+    if (this.lastV >= 0 && s.v < this.lastV - 0.003) for (let i = 0; i < 7; i++) this.bits.add({ x: x + fill + rnd(-2, 2), y: y + rnd(2, 7), vx: rnd(-10, 18), vy: rnd(-45, -15), c: i % 2 ? '#ffffff' : '#86a8ff', g: -10, life: rnd(0.4, 0.8) });
     this.lastV = s.v;
     const pulse = (t * 46) % Math.max(20, fill + 24) - 12;
-    const glowCols: [number, number, number][] = [];
-    for (let xx = 0; xx < w; xx++) {
-      const lit = xx < fill, after = !lit && xx < chip;
-      if (xx < x0) {
-        // the stipe: a narrow stem from a little holdfast
-        for (const yy of [cy, cy + 1]) b.set(xx, yy, lit ? (yy === cy ? GL[5] : GL[3]) : (yy === cy ? KD[5] : KD[2]));
-        b.set(xx, cy - 1, INK); b.set(xx, cy + 2, INK);
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      // the rod: a pill between two gold end caps
+      if (xx < x0 || xx >= x1) {
+        const ex = xx < x0 ? x0 - 1 - xx : xx - x1, q = ex * 1.2 + Math.abs(yy + 0.5 - r);
+        if (q > r) continue;
+        b.set(xx, yy, q > r - 1 ? INK : yy < r - 1 ? GD[5] : yy < r + 1 ? GD[4] : GD[2]);
         continue;
       }
-      // the blade: tapering in from the stem and out to the tip, its margins ruffled (the frill steps in and out)
-      const taper = Math.min(1, (xx - x0 + 1) / 7) * Math.min(1, (w - 1 - xx) / 10);
-      const hw = 3.4 * taper;
-      const rt = Math.sin(xx * 1.05) > 0.4 ? 1 : 0, rb = Math.sin(xx * 1.05 + 2.4) > 0.4 ? 1 : 0;
-      const top = Math.max(1, Math.round(cy - hw) + rt), bot = Math.min(h - 2, Math.round(cy + 1 + hw) - rb);
-      if (bot < top) continue;
-      b.set(xx, top - 1, INK); b.set(xx, bot + 1, INK);
-      if (lit) glowCols.push([xx, top - 1, bot + 1]);
-      const near = Math.abs(xx - pulse) <= 3;
-      const vein = (xx - x0) % 5 === 0; // the blade's cells, divided by faint veins
-      for (let yy = top; yy <= bot; yy++) {
-        const edge = yy === top || yy === bot, mid = yy === cy, lower = yy > cy;
-        let c: U;
-        if (lit) {
-          c = mid ? (near ? GL[6] : GL[5]) : edge ? (lower ? GL[1] : GL[3]) : vein ? GL[2] : lower ? GL[3] : GL[4];
-          if (near && !mid) c = edge ? GL[4] : GL[5];
-          if (!mid && !edge && hash(xx, yy) < 0.08 && Math.sin(t * 5 + hash(yy, xx) * 30) > 0.55) c = GL[6]; // plankton twinkling
-          if (xx >= fill - 1 && !edge) c = GL[6];                                                            // the glowing front
-        } else if (after) c = mid ? GL[3] : edge ? GL[0] : GL[1];                                           // a dim afterglow
-        else c = mid ? KD[5] : edge ? (lower ? KD[0] : KD[2]) : vein ? KD[1] : lower ? KD[2] : KD[3];
-        b.set(xx, yy, c);
-      }
+      if (yy === 0 || yy === h - 1) { b.set(xx, yy, INK); continue; }
+      if (yy === 1) { b.set(xx, yy, GD[5]); continue; }
+      if (yy === h - 2) { b.set(xx, yy, GD[2]); continue; }
+      const ry = (yy - 2) / (h - 5), lit = xx < fill, after = !lit && xx < chip;
+      let c: U;
+      if (lit) {
+        c = ry < 0.25 ? SP[5] : ry < 0.5 ? SP[4] : ry < 0.8 ? SP[3] : SP[2];
+        if ((xx - x0) % 7 === 0 && ry > 0.2) c = SP[2];                     // the facet joints
+        if (Math.abs(xx - pulse) <= 2) c = ry < 0.5 ? SP[6] : SP[5];         // the light pulse
+        if (xx >= fill - 1) c = SP[6];                                       // the bright front
+      } else if (after) c = ry < 0.5 ? SP[2] : SP[1];
+      else c = ry < 0.5 ? WELL[1] : WELL[2];
+      b.set(xx, yy, c);
     }
-    // air bladders on the midrib at 25 / 50 / 75%: olive-gold when dark, lit white-violet once the mana reaches them
+    // gold studs on the top rim at 25 / 50 / 75%, lit sapphire once the mana reaches them
     for (const k of [0.25, 0.5, 0.75]) {
       const bx = x0 + Math.round(k * span), on = bx < fill;
-      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) b.set(bx + dx, cy + dy, on ? GL[4] : BLAD[1]);
-      b.set(bx, cy, on ? GL[6] : BLAD[3]); b.set(bx - 1, cy - 1, on ? GL[5] : BLAD[2]); b.set(bx + 1, cy + 1, on ? GL[2] : BLAD[0]);
-      for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]]) if (b.get(bx + dx, cy + dy) === INK) b.set(bx + dx, cy + dy, INK);
+      b.set(bx, 1, on ? SP[6] : GD[6]); b.set(bx, 2, on ? SP[4] : GD[3]);
+      b.set(bx, h - 2, on ? SP[3] : GD[3]);
     }
     b.put();
     ui.img(b.shadow(), x + 1, y + 1, { alpha: 0.45 });
-    // the glow: a soft light hugging the lit blade's outline, breathing
-    const ga = 0.16 + 0.08 * Math.sin(t * 2.4);
-    for (const [gx, gt, gb] of glowCols) { ui.fill(x + gx, y + gt - 1, 1, 1, '#86b4ff', ga); ui.fill(x + gx, y + gb + 1, 1, 1, '#86b4ff', ga); }
     ui.img(b.cv, x, y);
     this.bits.draw(ui, s.dt);
   }
@@ -358,6 +332,8 @@ const IR = P('#0c0e14', '#1e2230', '#363c4a', '#56606a', '#848e96', '#bcc4c8');
 const RU = P('#5a2414', '#84391c', '#aa5626');
 const LAC = P('#2a040c', '#6a0c1c', '#a8182a', '#d83440', '#ff6a5a', '#ffb8a0', '#fff0e8');
 const RAW = P('#3a2210', '#5a3a1a', '#7a5228', '#e8c898', '#c8a070');
+/** the harpoon's butt wrap: gold cord (v8f lux) */
+const ROPE = P('#2a1606', '#5a3608', '#8f6019', '#c8922e', '#e8c060', '#f3d98e', '#fff6d6');
 const TWINE = P('#5a3a14', '#c8913a', '#f2c66d', '#fff0b0');
 export interface HarpoonState { v: number; chip: number; flash?: number; phase?: number; phases?: number; poise?: number; t: number; dt: number; alpha?: number }
 export class HarpoonGauge {

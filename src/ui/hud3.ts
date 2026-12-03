@@ -40,7 +40,7 @@ import { BlobAvatar } from './obj/blobAvatar';
 import { HealClam3D } from './obj/clam';
 import { HP_PER, HEAL_ITEM, hpify } from '../combat/types';
 import { AbilityMedallion } from './obj/medallion';
-import { JellyFloat, BubbleChain, GlowKelp, HarpoonGauge } from './obj/gauges';
+import { HpTube, StaminaGems, ManaRod, HarpoonGauge } from './obj/gauges';
 import { hudModel, itemModel } from '../backpack/models';
 import { audio } from '../audio/audio';
 import { drawText } from './pixel/font';
@@ -389,8 +389,8 @@ export class Hud {
   private avatar = new BlobAvatar();
   private port = new Porthole3D(PR);
   private clam = new HealClam3D();
-  /** v6 signature gauges: HP jelly float, stamina bubble chain, mana glow-kelp, the boss's harpoon */
-  private jelly = new JellyFloat(); private bubbleChain = new BubbleChain(); private glowKelp = new GlowKelp(); private harpoon = new HarpoonGauge();
+  /** the lux gauges: HP ruby tube, stamina gem chain, mana sapphire rod, the boss's harpoon */
+  private jelly = new HpTube(); private bubbleChain = new StaminaGems(); private glowKelp = new ManaRod(); private harpoon = new HarpoonGauge();
   /** the HP number as shown (counts up on a heal, drops on a hit) and its floating deltas */
   private hpShown = -1; private hpFlash = 0;
   private hpDeltas: { n: number; t: number }[] = [];
@@ -671,7 +671,7 @@ export class Hud {
       const a = 1 - clamp01((d.t - 0.7) / 0.5), up = easeOut(d.t * 1.5) * 12;
       ui.big((d.n > 0 ? '+' : '') + Math.round(d.n * HP_PER), nx + nw + 30, ty + 3 - up, 7.5, { color: d.n > 0 ? '#ffb8e0' : PAL.coral, alpha: a, align: 'center' });
     }
-    // --- HP: the jelly float in its rope net (a cord every 10 HP), stamina: the bubble chain, mana: the glow-kelp
+    // --- HP: the ruby tube (a gold tick every 10 HP), stamina: the gem chain, mana: the sapphire rod
     let yy = y0 + 18;
     const hf = clamp01(units / maxU);
     this.jelly.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 6), {
