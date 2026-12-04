@@ -92,3 +92,46 @@ bounce on, and more gimmicks; harder bosses, a lot more bosses like Hollow Knigh
 | 11 | Aim dash + bullet time + combos | agent D10 |
 | 12 | Beach stage: land bounce + gimmicks + beach boss | agent B10 |
 | 13 | Harder Hollow-Knight-style bosses, many new | agent H10 |
+
+## v8g (2026-12-04): UI remake, wooden hand-painted, alive; icon remake
+User: "most 2D icons need a big remake first. The UI still looks ugly; remake it, more creative (like Limbophobia).
+Health: show your blobfish floating there big, reacting to health and stamina; health = 5 blobfish at start, a hurt one
+goes black. Stamina = an electric energy thingy. Why so much UI on screen? Inventory is just floating UI; the shell thing
+is too big; the top-right (watch) looks useless. Make it more wooden and hand-painted pixel art. Boss bar: 3D, custom
+per boss, fully animated. More effects and timing in UI, transition VFX, shows clearly what things do. Don't remove
+everything, make it good. Make it feel cool, detailed, everything animated and alive. Think for yourself."
+Lead decisions (defended, not just obeyed):
+- Art direction: hand-painted pixel-art WOOD replaces lacquer/gold: warm painted planks with grain and knots, rope
+  lashings, iron nails/brackets, small brass accents, painted paper/cloth labels, chipped paint, soft painted light.
+  Rich and crafted, Alagard text. Everything has subtle life (sway, breathing, glints) and reacts on change;
+  motion never fights readability during combat.
+- HUD (top-left only, nothing else permanent):
+  - A big floating live 3D BlobModel portrait (current hat), idle bobbing. It reacts: flinch + tears on hit, sweat
+    and panting when energy is low, bruised/pale at 1 HP, sparks when energy is full, drying/cracking on land.
+  - HP becomes real mask HP: 5 blobfish pips at start (items can add more). A hit costs whole pips (normal 1, heavy
+    2); a lost pip turns black with a crack and puff, and a healed pip refills pink with a pop. This replaces the
+    50/60 numbers and pairs with the Hollow-Knight-style bosses. Rebalance damage, heals and +HP items to pips.
+  - ENERGY is an electric coil/arc meter by the portrait, crackling (stamina + bullet-time focus merged into one).
+  - Mana bar is gone: abilities show readiness on their medallions.
+  - The DRY meter is only shown on land, and lives on the portrait.
+  - The heal clam is a small live clam by the portrait; pearls show charges and it opens and snaps on use.
+- Inventory and pickup counters are not permanent: a wooden satchel tag slides in on a pickup, ticks up, then
+  tucks away. Full view is in pause/bag.
+- Top-right pocket watch, depth and distance readouts are cut (no decision depends on them). Replace them with a small
+  hanging painted sign: area name + floor-progress pips + a boss mark, swaying, swapped with a VFX on area change.
+  Keep any number that drives a real decision (e.g. extraction) on that sign, in context only.
+- Boss bars: 3D, custom per boss (built from the boss's own motif/material), with:
+  - an intro build-in animation
+  - a chip-damage trail
+  - phase notches that crack on transition
+  - a stagger flash
+  - a death shatter
+- Transitions: every screen/panel open/close has VFX (wood slam with dust, ink/bubble wipe, page flip), with
+  clear hover/press feedback and tooltips/labels that say what each thing does.
+- Icons: big remake into consistent, crisp pixel art (about 32 to 48 px), not blurry renders:
+  - a 3D-to-pixel pipeline (low-res render, hand-tuned palette ramps, 1 px selective dark outline, rim highlight,
+    contact shadow, per-item camera/pose), with hand fixes where it reads poorly
+  - a subtle idle animation in the bag
+| 14 | Icon remake | agent I10 |
+| 15 | Wooden hand-painted kit + every screen + transitions | agent W10 |
+| 16 | HUD remake (blob portrait, mask HP, energy coil) + 3D boss bars + satchel + sign | agent U10 |
