@@ -9,7 +9,8 @@
 //
 // The book closes with Esc, its close button, or a click outside it. Progress is saved in localStorage
 // ('blobfish.codex.v1'), separate from the meta save so any screen can record sightings.
-import { luxCached, luxFrame, luxWell } from './pixel/lux';
+import { woodCached, woodFrame, woodWell } from './pixel/wood';
+import { audio } from '../audio/audio';
 import * as THREE from 'three';
 import type { PixelUI } from './pixel/ui';
 import { photo } from './obj/studio';
@@ -138,7 +139,9 @@ export class CodexBook {
   private sel = '';
   private scroll = 0;
   get isOpen() { return this.on; }
-  open(tab: CodexKind = this.tab) { this.on = true; this.t = 0; this.tab = tab; }
+  /** page turns: the left page (a new tab) and the right page (a new entry), seconds since they started */
+  private flipR = 9;
+  open(tab: CodexKind = this.tab) { this.on = true; this.t = 0; this.tab = tab; this.flipR = 9; }
   close() { this.on = false; }
 
   /** draw inside ui.begin()/end(); returns false once closed */
@@ -146,18 +149,21 @@ export class CodexBook {
     if (!this.on) return false;
     this.t += dt;
     const W = Math.min(ui.w - 24, 520), H = Math.min(ui.h - 30, 300);
-    const x = Math.round((ui.w - W) / 2), y = Math.round((ui.h - H) / 2) + Math.round((1 - Math.min(1, this.t * 6)) ** 2 * 30);
+    const x = Math.round((ui.w - W) / 2), y0 = Math.round((ui.h - H) / 2);
+    // the book slams down onto the table (ui.arrive: a thunk, dust, a nudge); everything rides with it
+    const y = y0 + ui.arrive('codex:book', x - 8, y0 - 8, W + 16, H + 16, 'slam');
+    this.flipR += dt;
     ui.fill(0, 0, ui.w, ui.h, '#02060c', 0.55 * Math.min(1, this.t * 6));
     // close: Esc, the button, a click outside the book
     if (ui.input?.keyHit('Escape') || (ui.pressed && !ui.hover(x - 8, y - 16, W + 20, H + 24))) { this.close(); return false; }
     ui.block(0, 0, ui.w, ui.h);
-    // the book: a lacquered cover with a gold rule and cast corners, a leather lining, two parchment pages, the spine
+    // the book: oak boards for covers, iron-strapped, two parchment pages and a rope-stitched spine
     ui.seat(x - 8, y - 8, W + 16, H + 16);
-    const D = Math.max(1, Math.min(6, Math.round(ui.hd)));
-    ui.img(luxCached(`codexCover|${W}|${H}|${D}`, () => luxFrame(W + 16, H + 16, D, { inset: 'velvet', tone: 'leather', pad: [8, 8, 8, 8] })), x - 8, y - 8);
+    ui.img(woodCached(`codexCover|${W}|${H}`, () => woodFrame(W + 16, H + 16, { inset: 'walnut', pad: [8, 8, 8, 8], seed: 71 })), x - 8, y - 8);
     const half = Math.floor(W / 2);
     ui.frame('paper', x, y, half - 2, H); ui.frame('paper', x + half + 2, y, W - half - 2, H);
-    ui.fill(x + half - 2, y, 4, H, '#3a1c0a'); ui.fill(x + half - 1, y, 1, H, '#7a4a20');
+    ui.fill(x + half - 2, y, 4, H, '#321b22'); ui.fill(x + half - 1, y, 1, H, '#7f4a36');
+    for (let sy = y + 6; sy < y + H - 6; sy += 10) { ui.fill(x + half - 3, sy, 6, 2, '#b6853a'); ui.fill(x + half - 3, sy + 1, 6, 1, '#674218'); }
     // header + tabs
     const cnt = codexCount();
     ui.text('CODEX', x + 12, y + 10, { font: 'title', color: '#3a2008', shadow: null });
@@ -168,7 +174,7 @@ export class CodexBook {
     const tw = Math.min(92, Math.floor((half - 24) / tabs.length) - 3);
     for (const [k, label] of tabs) {
       const c = codexCount(k);
-      if (ui.button('codex:tab:' + k, tw >= 80 ? `${label} ${c.known}/${c.total}` : label, tx, y + 26, tw, 16, { style: this.tab === k ? 'gold' : 'wood', font: 'small', on: this.tab === k })) { this.tab = k; this.scroll = 0; this.sel = ''; }
+      if (ui.button('codex:tab:' + k, tw >= 80 ? `${label} ${c.known}/${c.total}` : label, tx, y + 26, tw, 16, { style: this.tab === k ? 'gold' : 'wood', font: 'small', on: this.tab === k })) { this.tab = k; this.scroll = 0; this.sel = ''; this.flipR = 0; audio.play('page2', { vol: 0.4, dry: true }); }
       tx += tw + 3;
     }
     if (ui.closeButton('codex:close', x + W - 12, y - 14, { size: 20, key: null })) { this.close(); return false; }
@@ -184,16 +190,16 @@ export class CodexBook {
       const known = !!seen[e.id];
       const hov = ui.hover(cx, cy, cell - 4, cell - 4) && ui.hover(gx, gy, cols * cell, viewH);
       const selNow = this.sel === e.id;
-      // a photo print on the page: a white border, a little shadow, red ink round the one you're reading
-      // v8f lux: each entry is an ivory parchment well in a fine gold rim (lit gold round the one you're reading)
+      // v8g: each entry a cubby cut into the page's board: sea-stained when met, bare parchment when not, a painted
+      // ochre rim round the one you're reading
       const st = selNow ? 'on' : hov ? 'hover' : 'off';
-      ui.img(luxCached(`codex:cell:${cell}:${known}:${st}`, () => luxWell(cell - 4, cell - 4, 1, known ? 'velvet' : 'parch', 'navy', st)), cx, cy);
+      ui.img(woodCached(`codex:cell:${cell}:${known}:${st}`, () => woodWell(cell - 4, cell - 4, known ? 'sea' : 'parch', st)), cx, cy);
       const pw0 = cell - 8, ph0 = Math.round((cell - 8) * 0.66);
       const pic = known ? photoOf(e, pw0, ph0) : silhouetteOf(e, pw0, ph0);
       if (pic) ui.img(pic, cx + 2, cy + 6, { w: pw0, h: ph0, alpha: known ? 1 : 0.8 });
       else ui.text('?', cx + (cell - 4) / 2, cy + 12, { font: 'title', color: '#6a5a4a', shadow: null, align: 'center' });
       if (!known) ui.text('?', cx + cell - 12, cy + cell - 16, { font: 'small', color: '#8a7a6a', shadow: null });
-      if (hov) { ui.cursor = 'point'; if (ui.pressed) this.sel = e.id; }
+      if (hov) { ui.cursor = 'point'; if (ui.pressed && this.sel !== e.id) { this.sel = e.id; this.flipR = 0; audio.play('page1', { vol: 0.3, dry: true, rate: 1.1 }); } }
     });
     ui.unclip();
     if (!this.sel && list.length) this.sel = (list.find((e) => seen[e.id]) ?? list[0]).id;
@@ -204,10 +210,10 @@ export class CodexBook {
       const known = !!seen[e.id], s = seen[e.id];
       const ph = Math.round(pw * 0.62);
       const pic = known ? photoOf(e, pw - 4, ph - 4) : silhouetteOf(e, pw - 4, ph - 4);
-      ui.img(luxCached(`codex:pic:${pw}x${ph}:${known}`, () => luxWell(pw, ph, 1, known ? 'velvet' : 'parch', 'navy')), px, y + 12);
+      ui.img(woodCached(`codex:pic:${pw}x${ph}:${known}`, () => woodWell(pw, ph, known ? 'sea' : 'parch')), px, y + 12);
       if (pic) ui.img(pic, px + 2, y + 14, { w: pw - 4, h: ph - 4 });
       let yy = y + 20 + ph;
-      ui.text(known ? e.name : '???', px, yy, { font: 'title', color: '#2a1408', shadow: null }); yy += 16;
+      ui.text(known ? e.name : '???', px, yy, { font: 'title', color: '#2a1408', shadow: null }); yy += 20;
       if (e.habitat || known) { ui.text(known ? (e.habitat ?? (e.kind === 'fish' ? 'open water' : '')) : 'not yet met', px, yy, { font: 'small', color: '#7a5a3a', shadow: null }); yy += 12; }
       const dg = e.danger ?? 1;
       for (let i = 0; i < 5; i++) { const on = i < dg; ui.fill(px + i * 10, yy + 1, 7, 6, on ? '#7a1a10' : '#c8b088'); ui.fill(px + i * 10 + 1, yy + 2, 2, 2, on ? '#f0e0c0' : '#d8c49a'); ui.fill(px + i * 10 + 4, yy + 2, 2, 2, on ? '#f0e0c0' : '#d8c49a'); }
@@ -215,6 +221,8 @@ export class CodexBook {
       yy += ui.textBox(known ? e.desc : 'Meet it out there and the page fills itself in.', px, yy, pw, { font: 'small', color: '#3a2810', shadow: null }) + 6;
       if (known && s) ui.text(`met ${s.n}  ·  beaten ${s.beaten}  ·  first at -${s.depth} m`, px, Math.min(yy, y + H - 16), { font: 'small', color: '#5a3a1c', shadow: null });
     }
+    // a new tab or entry: the right page turns over onto the left (hinged at the spine)
+    if (this.flipR < 0.3) ui.pageTurn(x + half + 2, y, W - half - 2, H, this.flipR / 0.3);
     return true;
   }
 }

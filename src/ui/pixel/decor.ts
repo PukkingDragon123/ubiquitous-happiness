@@ -1,17 +1,11 @@
-// v6 "chunky + detailed": the shared 1x pixel-art toolbox of the UI kit. Every UI surface is painted at ONE texel per
+// v6 "chunky + detailed": the shared 1x pixel buffer + ramps (v8g: the decal sprites are gone; the wood kit,
+// src/ui/pixel/wood.ts, paints the UI). Every UI surface is painted at ONE texel per
 // UI pixel (the kit scales it up 2x / 3x with nearest filtering, so it reads as true chunky pixel art) and gets its
 // richness from hand-placed detail, never from noise or dither:
 //
 //   Px                       a 1x canvas you paint per pixel (set / get / shade / mix), then done()
 //   R.*                      hue-shifted ramps (dark -> light): wood, salt-bleached wood, sea-worn paint, iron, rust,
 //                            rope, barnacle, limpet, coralline, kelp, algae, holdfast, water, sand, seaweed paper ...
-//   stamp(px, SPR.barnacleL, x, y)    a hand-drawn sprite decal with a cast shadow down-right onto what is under it
-//   algae(px, cx, cy, rx, ry, seed)   an algae film over painted wood: the grain shows through, a diatom fringe edge
-//   coralline(px, cx, cy, r, seed)    a lumpy coralline crust (pink, lit top-left, pale growing rims)
-//   kelpBlade(px, pts, w)             a kelp frond ribbon (lit edge, midrib, ruffled margin, ink rim)
-//   holdfast(px, x, y, dir)           a kelp holdfast clamped to a frame (branching haptera)
-//   grass(px, x, y, n, seed)          a sea-grass tuft growing up from (x, y)
-//   nail(px, x, y, rust)             a square iron nail head with a rust run
 //   up(cv, d)                        a 1x canvas blown up d x d with nearest pixels (API callers that ask for density)
 //
 // Light comes from the top-left everywhere; every decal casts a 1 px shadow down-right.
@@ -100,183 +94,10 @@ export class Px {
   done() { this.ctx.putImageData(this.img, 0, 0); return this.cv; }
 }
 
-/** every sprite stamped on a strip of plank (the style guide zooms it) */
-export function spriteSheet(): HTMLCanvasElement {
-  const names = Object.keys(SPR) as (keyof typeof SPR)[];
-  const W = names.reduce((a, n) => a + SPR[n].w + 3, 3), H = 12;
-  const px = new Px(W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) px.set(x, y, R.wood[y < 2 ? 7 : y < 5 ? 5 : y < 9 ? 4 : 3]);
-  let x = 2;
-  for (const n of names) { const s = SPR[n]; stamp(px, s, x, Math.round((H - s.h) / 2)); x += s.w + 3; }
-  return px.done();
-}
-
 /** a 1x canvas blown up d x d (nearest): for API callers that still ask for a density */
 export function up(cv: HTMLCanvasElement, d: number): HTMLCanvasElement {
   if (d <= 1) return cv;
   const o = document.createElement('canvas'); o.width = cv.width * d; o.height = cv.height * d;
   const x = o.getContext('2d')!; x.imageSmoothingEnabled = false; x.drawImage(cv, 0, 0, o.width, o.height);
   return o;
-}
-
-// ------------------------------------------------------------------ sprites
-/** a hand-drawn sprite: rows of palette letters ('.' clear) */
-export interface Spr { w: number; h: number; px: (C | null)[] }
-function spr(rows: string[], pal: Record<string, C>): Spr {
-  const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
-  const px: (C | null)[] = [];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const ch = rows[y][x] ?? '.'; px.push(ch === '.' || ch === ' ' ? null : pal[ch] ?? null); }
-  return { w, h, px };
-}
-/** a ramp as palette letters '0'..'9' */
-const P = (r: C[], extra: Record<string, C> = {}) => { const o: Record<string, C> = { ...extra }; r.forEach((c, i) => { o[String(i)] = c; }); return o; };
-
-/**
- * stamp a sprite at (x, y): a cast shadow first (each pixel darkens what is 1 px down-right of it, where the sprite
- * itself isn't), then the pixels. `onlyOn` keeps it to pixels already painted (never spills past a rounded corner).
- */
-export function stamp(px: Px, s: Spr, x: number, y: number, o: { flip?: boolean; shadow?: number; onlyOn?: boolean } = {}) {
-  x = Math.round(x); y = Math.round(y);
-  const at = (i: number, j: number) => (i < 0 || j < 0 || i >= s.w || j >= s.h ? null : s.px[j * s.w + (o.flip ? s.w - 1 - i : i)]);
-  const sh = o.shadow ?? 0.6;
-  if (sh < 1) for (let j = 0; j <= s.h; j++) for (let i = 0; i <= s.w; i++) if (!at(i, j) && at(i - 1, j - 1)) px.shade(x + i, y + j, sh);
-  for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
-    const c = at(i, j); if (!c) continue;
-    if (o.onlyOn && !px.a(x + i, y + j)) continue;
-    px.set(x + i, y + j, c);
-  }
-}
-
-const B = R.barn, LI = R.limpet, SN = R.snail, SH = R.shell;
-export const SPR = {
-  /** barnacles: little volcanoes of ridged wall plates, the dark opening on top, lit from the top-left */
-  barnacleL: spr([
-    '.354.',
-    '46k42',
-    '45432',
-    '.332.',
-  ], P(B, { k: hx('#1a1418') })),
-  barnacleM: spr([
-    '.54.',
-    '4k42',
-    '.32.',
-  ], P(B, { k: hx('#1a1418') })),
-  barnacleS: spr([
-    '5k3',
-    '.2.',
-  ], P(B, { k: hx('#1a1418') })),
-  /** a limpet: a low cone with radial ribs */
-  limpet: spr([
-    '...44...',
-    '..5643..',
-    '.54r432.',
-    '54r4r321',
-  ], P(LI, { r: hx('#6a4e3c') })),
-  /** a little whelk snail creeping right: an amber shell with its dark spiral, a grey foot, eye stalks up */
-  snail: spr([
-    '..2442..',
-    '.24k542.',
-    '.4k33k3.',
-    '.3k3k32e',
-    '.233322e',
-    'ffgggggg',
-  ], P(SN, { k: hx('#3a1a0c'), e: hx('#3a3a30'), f: hx('#4c4a3c'), g: hx('#8e8a72') })),
-  /** a five-armed sea star, lit top-left */
-  star: spr([
-    '...4...',
-    '..354..',
-    '4455432',
-    '.35543.',
-    '..443..',
-    '.33.32.',
-    '.2...2.',
-  ], P(ramp('#3a1206', '#7a2a10', '#b4461a', '#dc6a2a', '#f08c3c', '#ffb466', '#ffdca0'))),
-  /** a small scallop shell (hinge down): ribs fanning out, its own dark tones for an edge */
-  scallop: spr([
-    '.23432.',
-    '2565652',
-    '2454542',
-    '.24342.',
-    '..232..',
-    '.12221.',
-  ], P(SH)),
-  /** a sea-glass pebble */
-  glass: spr([
-    '.0000.',
-    '034420',
-    '032210',
-    '.0000.',
-  ], P(R.glass)),
-  /** a rope knot (corners of the rope-trimmed cards) */
-  knot: spr([
-    '.0000.',
-    '056540',
-    '054320',
-    '064310',
-    '043210',
-    '.0000.',
-  ], P(R.rope)),
-  /** a tuft of the seaweed paper's pressed sprig (a small leafy frond) */
-  sprig: spr([
-    '......1.',
-    '..1..12.',
-    '.121.1..',
-    '..1211..',
-    '...21.1.',
-    '..1.212.',
-    '.12.1...',
-    '..1.....',
-  ], { 1: R.leaf[1], 2: R.leaf[3] }),
-};
-
-// ------------------------------------------------------------------ procedural growth (deterministic shapes)
-/**
- * a kelp frond ribbon along a centre line (points in px), `w` px wide at its widest: an ink rim, a lit left margin,
- * a darker right margin, a paler midrib, a ruffled edge (the width steps every few pixels), a tapered tip
- */
-export function kelpBlade(px: Px, pts: [number, number][], w: number, o: { inside?: (x: number, y: number) => boolean; K?: C[]; free?: boolean } = {}) {
-  const K = o.K ?? R.kelp;
-  const on = (x: number, y: number) => (o.free ? px.in(x, y) : px.a(x, y) > 0) && (!o.inside || o.inside(x, y));
-  const n = pts.length;
-  const cells = new Map<number, number>(); // key -> tone
-  const key = (x: number, y: number) => y * 4096 + x;
-  for (let i = 0; i < n; i++) {
-    const [x, y] = pts[i];
-    const k = i / Math.max(1, n - 1);
-    const ww = Math.max(1, Math.round(w * Math.min(1, k * 4 + 0.35) * (k > 0.75 ? (1 - k) / 0.25 * 0.8 + 0.2 : 1) + ((i >> 1) % 3 === 0 ? 1 : 0) - 0.4));
-    const x0 = Math.round(x - ww / 2);
-    for (let j = 0; j < ww; j++) {
-      const t = ww === 1 ? 3 : j === 0 ? 5 : j === ww - 1 ? 2 : j === Math.floor(ww / 2) ? 4 : 3;
-      const kk = key(x0 + j, Math.round(y));
-      cells.set(kk, Math.max(cells.get(kk) ?? 0, t));
-    }
-  }
-  const has = (x: number, y: number) => cells.has(key(x, y));
-  // rim + cast shadow
-  for (const kk of cells.keys()) {
-    const x = kk % 4096, y = Math.floor(kk / 4096);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!has(x + dx, y + dy) && on(x + dx, y + dy)) px.set(x + dx, y + dy, K[0]);
-    if (!has(x + 1, y + 1) && !has(x + 2, y + 1) && px.a(x + 2, y + 1) && (!o.inside || o.inside(x + 2, y + 1))) px.shade(x + 2, y + 1, 0.7);
-  }
-  for (const [kk, t] of cells) { const x = kk % 4096, y = Math.floor(kk / 4096); if (on(x, y)) px.set(x, y, K[t]); }
-}
-
-/** points along a wavy kelp blade from (x, y) running (dx, dy) for len px */
-export function bladePath(x: number, y: number, dx: number, dy: number, len: number, amp: number, ph: number): [number, number][] {
-  const out: [number, number][] = [];
-  const nx = -dy, ny = dx;
-  for (let i = 0; i < len; i++) {
-    const s = Math.sin(i * 0.32 + ph) * amp * Math.min(1, i / 5);
-    out.push([x + dx * i + nx * s, y + dy * i + ny * s]);
-  }
-  return out;
-}
-
-/** a domed brass rivet (3 x 3), lit top-left */
-export function rivet(px: Px, x: number, y: number, Br: C[] = R.brass) {
-  x = Math.round(x); y = Math.round(y);
-  const m = [[6, 5, 3], [5, 4, 2], [3, 2, 1]];
-  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) if (!((i === 0 || i === 2) && (j === 0 || j === 2)) || (i + j) < 3) px.set(x + i, y + j, Br[m[j][i]]);
-  px.set(x + 2, y + 2, Br[0]); px.set(x, y, Br[7]);
-  px.shade(x + 3, y + 2, 0.6); px.shade(x + 2, y + 3, 0.6);
 }

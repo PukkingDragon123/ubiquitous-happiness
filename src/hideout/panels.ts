@@ -27,9 +27,9 @@ export const STASH_SIZE: [number, number] = [580, 292];
 export function stashRect(ui: PixelUI) { return panelRect(ui, STASH_SIZE[0], STASH_SIZE[1]); }
 export const WORK_SIZE: [number, number] = [600, 310];
 
-/** the panel rect easing up into place (a short, calm rise) */
+/** the panel rect slamming into place (v8g: ui.arrive: a drop, a thunk, dust, a nudge); its contents ride along */
 export function pop(ui: PixelUI, id: string, r: { x: number; y: number; w: number; h: number }) {
-  return { ...r, y: r.y + wobble(ui.anim('pop:' + id)) };
+  return { ...r, y: r.y + ui.arrive('pop:' + id, r.x, r.y, r.w, r.h, 'slam') };
 }
 /** a panel's accents (v8e: calm): only the small gold glints that other code bursts. Call after drawing its content. */
 export function panelLife(ui: PixelUI, fx: SeaFx, r: { x: number; y: number; w: number; h: number }, inner: { x: number; y: number; w: number; h: number }, seed: number, dt: number) {
@@ -106,6 +106,8 @@ function emptyChest(ui: PixelUI, x: number, y: number, w: number, h: number, tab
  * it for. A footer counts what you keep and points at the mailbox when parcels wait there.
  */
 const TRAY_C = 42, TRAY_COLS = 6;
+/** px per item cell so a piece of any shape sits inside a box px cubby (a one-cell piece gets `one`) */
+export const fitCell = (shape: number[][], box: number, one: number) => { const n = Math.max(...shape.map((c) => Math.max(c[0], c[1]))) + 1; return n === 1 ? one : Math.max(8, Math.floor(box / n) - 1); };
 export class StashPanel {
   tab = 0;
   sel: number | null = null;
@@ -159,7 +161,7 @@ export class StashPanel {
         ui.fill(X, Y, S, S, selected ? '#f2c66d' : '#9fe0d0', selected ? 0.12 : 0.08);
         ui.brackets(X, Y, S - 1, S - 1, selected ? K.brass2 : K.seaL, 4, K.ink2);
       }
-      drawLiveIcon(ui, e.id, { x: X + 1, y: Y + bob, w: 38, h: 38, cell: 36, level: e.level, key: `stash${e.id}${e.level}`, hover: over, alpha: a, still: !selected });
+      drawLiveIcon(ui, e.id, { x: X + 1, y: Y + bob, w: 38, h: 38, cell: fitCell(d.shape, 38, 36), level: e.level, key: `stash${e.id}${e.level}`, hover: over, alpha: a, still: !selected });
       // the rarity gem in the near corner, the level / stack count
       const g = RARITY_COLOR[d.rarity];
       ui.fill(X + S - 7, Y + S - 7, 5, 5, K.ink2, a); ui.fill(X + S - 6, Y + S - 6, 3, 3, g, a); ui.fill(X + S - 6, Y + S - 6, 1, 1, '#ffffff', 0.6 * a);
@@ -231,7 +233,7 @@ export class WorkshopPanel {
     const row = (x: number, y: number, w: number, sel: boolean, hov: boolean, id: string, level: number, dim: boolean, right: string, rightCol: string, lock: boolean, i: number) => {
       // a driftwood plank row with an icon cubby (brass-trimmed when selected)
       ui.img(rowArt(w - 3, rowH - 2, sel ? 'sel' : hov ? 'hover' : 'off', i, 18), x + 1, y + 1);
-      drawLiveIcon(ui, id, { x: x + 3, y: y + 3, w: 18, h: 18, cell: 18, level, key: `row${id}${i}`, hover: hov, alpha: dim ? 0.45 : 1, still: true });
+      drawLiveIcon(ui, id, { x: x + 3, y: y + 3, w: 18, h: 18, cell: fitCell(getItem(id).shape, 18, 18), level, key: `row${id}${i}`, hover: hov, alpha: dim ? 0.45 : 1, still: true });
       let name = getItem(id).name;
       while (name.length > 4 && ui.measure(name, 'body') > w - 54) name = name.slice(0, -2) + '…';
       ui.text(name, x + 26, y + 6, { font: 'body', color: dim ? '#7a8a88' : K.cream, shadow: K.ink2 });

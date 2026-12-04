@@ -1,5 +1,5 @@
 // v8f: the odometer DRUM for the HUD's depth counters (plates.ts kind 'drum'): an ivory wheel shaded as a cylinder
-// between gold lips, painted at one texel per UI px so it sits on the lux kit's pixel grid.
+// between gold lips, painted at one texel per UI px so it sits on the wood kit's pixel grid.
 import { hx, lerpC, type C } from '../pixel/decor';
 import { M, tone, hdPx, tagUi } from '../pixel/hd';
 import { ramp as ramp6 } from './pixtex';

@@ -1,10 +1,11 @@
 // The small pages shared by the title and the game (v7 polish):
-//   SettingsPanel  SOUND (volume, music), PICTURE (motion blur, low quality), CONTROLS (the keys), RESET SAVE; a kit
-//                  card (v8e luxury): a lacquered frame with its gold name plaque, gold section heads with fine gold
-//                  rules, rows that warm under the pointer, values that count.
-//   CreditsPanel   a slow scroll (gold heads, ivory names) that fades in and out at the edges of the window.
-//   PausePanel     an in-game pause screen in the title's style: the scene dimmed, a gold title over a filigree
-//                  divider, the choices as big words framed by gold diamonds; the caller gives the items.
+//   SettingsPanel  SOUND (volume, music), PICTURE (motion blur, low quality), CONTROLS (the keys), RESET SAVE; a
+//                  v8g wood board lowered on ropes: its painted name sign, section heads on lengths of rope, rows
+//                  that warm under the pointer, values that count.
+//   CreditsPanel   a slow scroll (warm heads, cream names) on a board lowered on ropes, fading at the window edges.
+//   PausePanel     an in-game pause screen in the title's style: the scene dimmed, a big painted heading board
+//                  coming down on ropes from the top of the screen and the choices as a chain of signboards hanging
+//                  under it (TitleMenu); the caller gives the items.
 // draw() returns true (Settings / Credits) when the page wants to close; they fill exactly SETTINGS_W x SETTINGS_H /
 // CREDITS_W x CREDITS_H UI px from (x, y).
 //
@@ -16,22 +17,20 @@ import { KIT } from '../ui/pixel/skins';
 import { META, saveMeta, resetMeta } from '../meta/meta';
 import { audio } from '../audio/audio';
 import { clamp01 } from '../core/math';
-import { TitleMenu, type MenuItem } from './menu2d';
-import { luxDivider, LUX_TEXT } from '../ui/pixel/lux';
+import { TitleMenu, MENU_ROW, signArt, hangSign, ropeSeg, type MenuItem } from './menu2d';
+import { ropeDivider, WOOD_TEXT } from '../ui/pixel/wood';
 
 export const SETTINGS_W = 268, SETTINGS_H = 276;
 export const CREDITS_W = 260, CREDITS_H = 214;
-const LABEL = '#e8c468', W = KIT.text, D = KIT.textDim;
+const LABEL = WOOD_TEXT.label.color, W = KIT.text, D = KIT.textDim;
 const BLUR = ['OFF', 'LOW', 'MID', 'HIGH', 'MAX'];
 
-/** a section head: a little icon, the word in gold small caps, a fine gold double rule running on to the right edge */
+/** a section head: a little icon, the word in warm small caps, a length of rope running on to the right edge */
 function sectionHead(ui: PixelUI, label: string, icon: string, x: number, y: number, w: number) {
   const iw = ui.icon(icon, x, y - 2);
   const tw = ui.text(label, x + iw + 4, y, { font: 'small', color: LABEL, shadow: '#0a0402' });
-  const rx = Math.round(x + iw + 4 + tw + 6), ry = y + Math.round(ui.cap('small') / 2) - 1;
-  ui.fill(rx, ry, x + w - rx, 1, '#d8b058', 0.85);
-  ui.fill(rx, ry + 2, x + w - rx - 12, 1, '#a07a34', 0.6);
-  ui.fill(rx, ry + 1, x + w - rx, 1, '#000000', 0.3);
+  const rx = Math.round(x + iw + 4 + tw + 6), ry = y + Math.round(ui.cap('small') / 2) - 3;
+  ui.img(ropeDivider(x + w - rx), rx, ry);
 }
 
 /** a row that warms under the pointer: a soft band of lamplight and a fine gold tick at its left */
@@ -40,7 +39,8 @@ function rowGlow(ui: PixelUI, id: string, x: number, y: number, w: number, h: nu
   const k = ui.ease('rowglow:' + id, over ? 1 : 0, 16);
   if (k > 0.02) {
     ui.fill(x, y, w, h, '#ffe0a0', 0.06 * k);
-    ui.fill(x, y + 3, 1, h - 6, '#f0c860', k);
+    ui.fill(x, y + 3, 1, h - 6, '#ecc25a', k);
+    ui.fill(x + 1, y + 3, 1, h - 6, '#925a14', k);
   }
   return k;
 }
@@ -52,7 +52,7 @@ export class SettingsPanel {
   draw(ui: PixelUI, x: number, y: number, dt: number): boolean {
     const w = SETTINGS_W, h = SETTINGS_H;
     ui.fill(0, 0, ui.w, ui.h, '#000000', 0.25);
-    ui.panel('wood', x, y, w, h, this.confirm ? 'ERASE?' : 'SETTINGS', { id: 'settings' });
+    ui.panel('wood', x, y, w, h, this.confirm ? 'ERASE?' : 'SETTINGS', { id: 'settings', enter: 'rope' });
     let close = ui.closeButton('set:x', x + w - 15, y - 6, { size: 18 });
     if (this.confirm) {
       this.arm = Math.max(0, this.arm - dt);
@@ -141,7 +141,7 @@ export class CreditsPanel {
   draw(ui: PixelUI, x: number, y: number, dt: number): boolean {
     this.t += dt;
     const w = CREDITS_W, h = CREDITS_H;
-    ui.panel('wood', x, y, w, h, 'CREDITS', { id: 'credits' });
+    ui.panel('wood', x, y, w, h, 'CREDITS', { id: 'credits', enter: 'rope' });
     const close = ui.closeButton('cred:x', x + w - 15, y - 6, { size: 18, key: null });
     // the scroll window (inside the frame, above the button)
     const wy0 = y + 12, wy1 = y + h - 40, cx = x + w / 2;
@@ -155,15 +155,15 @@ export class CreditsPanel {
         if (l && yy > wy0 - 30 && yy < wy1 + 4) {
           // fade in from the bottom edge, out at the top
           const a = clamp01((yy - wy0) / 14) * clamp01((wy1 - (yy + lh)) / 14);
-          if (f === 'big') ui.text(l, cx, yy, { ...LUX_TEXT.heading, align: 'center', alpha: a });
+          if (f === 'big') ui.text(l, cx, yy, { ...WOOD_TEXT.heading, align: 'center', alpha: a });
           else ui.text(l, cx, yy, { font: f === 'head' ? 'title' : f === 'small' ? 'small' : 'body', color: c || W, align: 'center', outline: f === 'head' ? KIT.ink : undefined, shadow: f === 'head' ? undefined : '#06141a', alpha: a });
         }
         yy += lh;
       }
     }
     ui.unclip();
-    // a gold filigree divider over the button
-    ui.img(luxDivider(w - 40, ui.hd), x + 20, wy1 + 1);
+    // a length of knotted rope over the button
+    ui.img(ropeDivider(w - 40), x + 20, wy1 + 1);
     return ui.button('cred:back', 'BACK', x + (w - 90) / 2, y + h - 32, 90, 22, { style: 'green', key: 'Escape', keyLabel: 'ESC' }) || close;
   }
 }
@@ -177,7 +177,8 @@ export interface PauseItem { id: string; label: string; desc?: string; danger?: 
 export class PausePanel {
   private menu = new TitleMenu<string>();
   private t = 0;
-  open(first?: string) { this.t = 0; this.menu.reset(); if (first) this.menu.select(first); }
+  private landed = false;
+  open(first?: string) { this.t = 0; this.landed = false; this.menu.reset(); if (first) this.menu.select(first); }
   draw(ui: PixelUI, dt: number, o: { title?: string; sub?: string; items: PauseItem[]; escClose?: boolean; keys?: Record<string, string>; note?: string }): string | null {
     this.t += dt;
     const a = clamp01(this.t * 5);
@@ -186,24 +187,33 @@ export class PausePanel {
     for (let i = 0; i < 6; i++) { ui.fill(0, i * 6, ui.w, 6, '#02080e', 0.07 * (6 - i) * a); ui.fill(0, ui.h - (i + 1) * 6, ui.w, 6, '#02080e', 0.07 * (6 - i) * a); }
     ui.block(0, 0, ui.w, ui.h);
     const title = o.title ?? 'PAUSED';
-    const tw = Math.ceil(ui.measure(title, 'big')), th = Math.round(ui.cap('big')) + 14;
     const n = o.items.length;
-    const blockH = th + (o.sub ? 16 : 6) + 12 + n * 30 + (o.note ? 14 : 0);
-    let y = Math.round((ui.h - blockH) / 2);
-    // the card: a lacquered frame seated on the scene
-    const subW = o.sub ? ui.measure(o.sub, 'body') : 0, itW = Math.max(0, ...o.items.map((q) => ui.measure(q.label, 'big')));
-    const noteW = o.note ? ui.measure(o.note, 'small') : 0;
-    const PW = Math.min(ui.w - 16, Math.round(Math.max(tw + 80, subW + 44, itW + 90, noteW + 36, 250))), PH = blockH + 34, PX = Math.round((ui.w - PW) / 2), PY = y - 18;
-    ui.panel('wood', PX, PY, PW, PH, undefined, { id: 'pause:slab' });
-    ui.text(title, ui.w / 2, y + 2, { ...LUX_TEXT.heading, align: 'center', alpha: a });
-    const dw = Math.min(PW - 40, Math.max(tw + 60, 150));
-    ui.img(luxDivider(dw, ui.hd), Math.round((ui.w - dw) / 2), y + th - 9, { alpha: a });
-    y += th + 4;
-    if (o.sub) { ui.text(o.sub, ui.w / 2, y, { font: 'body', color: '#e8c468', shadow: '#000000', align: 'center', alpha: clamp01(this.t * 4 - 0.6) }); y += 16; }
-    y += 12;
+    // the heading: a big cream board coming down on ropes from the top of the screen, a paper tag of where you are
+    // pinned under it, then the choices hanging below as a chain of signboards
+    const tw = Math.ceil(ui.measure(title, 'big')), HH = Math.round(ui.cap('big')) + 18;
+    const HW = Math.min(ui.w - 24, Math.max(tw + 64, 200));
+    const subW = o.sub ? Math.ceil(ui.measure(o.sub, 'small')) + 16 : 0, subH = o.sub ? 15 : 0;
+    const blockH = HH + (o.sub ? subH + 4 : 0) + 14 + n * MENU_ROW + (o.note ? 14 : 0);
+    const y = Math.max(8, Math.round((ui.h - blockH) / 2) - 8);
+    const k = clamp01(this.t / 0.26), ke = 1 - Math.pow(1 - k, 3);
+    const bx = Math.round((ui.w - HW) / 2), by = y - Math.round((1 - ke) * (y + HH + 12));
+    if (k >= 1 && !this.landed) { this.landed = true; audio.play('wood_knock1', { vol: 0.3, dry: true, rate: 0.9 }); ui.dust(bx + 6, by + HH, 3); ui.dust(bx + HW - 6, by + HH, 3); }
+    const theta = Math.sin(this.t * 1.1) * 0.008 + (k >= 1 ? Math.exp(-(this.t - 0.26) * 5) * Math.sin((this.t - 0.26) * 16) * 0.035 : 0);
+    const le = Math.round(HW * 0.16) + 1, re = Math.round(HW * 0.84) - 1;
+    ropeSeg(ui, bx + le, -2, bx + le, by + 2); ropeSeg(ui, bx + re, -2, bx + re, by + 2);
+    ui.fill(bx + 3, by + HH, HW - 3, 2, '#05030a', 0.35 * a);
+    hangSign(ui, signArt(ui, title, 'big', HW, HH, 'cream', false, 5), bx, by, HW, HH, theta);
+    const subY = by + HH + 2;
+    const chainY = Math.max(subY + (o.sub ? subH + 4 : 0) + 12, y + HH + (o.sub ? subH + 4 : 0) + 14);
     const items: MenuItem<string>[] = o.items.map((it) => ({ id: it.id, label: it.label, desc: it.desc ?? '', danger: it.danger }));
-    const r = this.menu.draw(ui, Math.round(ui.w / 2), y, { items, t: this.t, appear: this.t * 1.6, live: this.t > 0.15, align: 'center', idPrefix: 'pause:' });
-    if (o.note) ui.text(o.note, ui.w / 2, y + n * 30 + 4, { font: 'small', color: KIT.textDim, align: 'center', shadow: '#000000', alpha: a });
+    const r = this.menu.draw(ui, Math.round(ui.w / 2), chainY, { items, t: this.t, appear: Math.max(0, this.t - 0.16), live: this.t > 0.15, align: 'center', idPrefix: 'pause:', hangFrom: by + HH - 4 });
+    // the paper tag of where you are, pinned over the ropes (drawn after the chain so they run behind it)
+    if (o.sub) {
+      const sx = Math.round((ui.w - subW) / 2);
+      ui.frame('paper', sx, subY, subW, subH, a);
+      ui.text(o.sub, ui.w / 2, subY + 3, { font: 'small', color: KIT.textInk, align: 'center', alpha: a });
+    }
+    if (o.note) ui.text(o.note, ui.w / 2, chainY + n * MENU_ROW + 2, { font: 'small', color: KIT.textDim, align: 'center', shadow: '#000000', alpha: a });
     // the chosen item's line, and the hints
     const it = o.items.find((q) => q.id === this.menu.sel);
     const hy = ui.h - 22;

@@ -1,16 +1,15 @@
-// The RUN SUMMARY (v6 scene, v8e "luxury" board): the end of every journey as a SCENE, then an elegant board.
+// The RUN SUMMARY (v6 scene, v8g wood board): the end of every journey as a SCENE, then an elegant board.
 //
 //   LOST AT SEA   the death moment: deep water in hue-shifted bands, light shafts that fade away as the blobfish SINKS
 //                 into the dark, eyes shut, its straw hat drifting off; marine snow falls. The board rises out of the
-//                 silt beside it: polished lacquer, a gold double rule, cast gold corners, a midnight velvet lining,
-//                 the title in silvered leaf.
-//   SURFACED      celebratory: sunlit shallows and dancing shafts; the blobfish rises, the board (teal velvet, the
-//                 title in gold leaf) drops in on two slim gold cords, gold flecks fly
-//   SENT HOME     celebratory, postal: twilight teal; the board in bottle-green velvet
-//   (BACK HOME    the quit variant: a leather-lined board)
+//                 silt beside it: an oak frame round sea-stained boards, the title in cream paint.
+//   SURFACED      celebratory: sunlit shallows and dancing shafts; the blobfish rises, the board (sea-stained boards,
+//                 the title in ochre paint) drops in on two ropes, flecks fly
+//   SENT HOME     celebratory, postal: twilight teal; the board on walnut
+//   (BACK HOME    the quit variant: walnut too)
 //
-// Every variant: the stats count up in velvet wells, the loot that made it home sits on a lacquered shelf in a velvet
-// window (real 3D models; an empty clam shell and one friendly line when nothing came home), then a big CONTINUE.
+// Every variant: the stats count up in sunk wells, the loot that made it home sits on oak display shelves (two when
+// there is room) in a dark window (real 3D models; an empty clam shell and one friendly line when nothing came home), then a big CONTINUE.
 //
 //   const card = new RunSummaryCard({ result: 'lost', depth: 182, distance: 940, time: 412, floors: 3,
 //                                     kills: { fish: 31, giants: 2 }, loot: ['amethyst'], pearls: 37, record: true });
@@ -26,7 +25,7 @@ import { UiStage, PlanePool } from './obj/stage';
 import { itemModel } from '../backpack/models';
 import { pixelize, ramp } from './obj/pixtex';
 import { PAL, plate, bigText, bigMeasure, GLYPH, solid, caustics, Px, hash } from './obj/plates';
-import { luxFrame, luxWell, luxCached, luxGem, LUX, type VelvetTone } from './pixel/lux';
+import { woodFrame, woodWell, woodCached, stud, type Inset } from './pixel/wood';
 import { uiDensity } from './pixel/hd';
 import { clamProp } from './obj/clam';
 import { hudArt } from './hudArt';
@@ -212,7 +211,7 @@ export class RunSummaryCard {
     this.chips = this.chips.filter((c) => c.t < (lost ? 0.6 : 1.4));
     // sea-glass gems / gold studs either side of the title once it is cut
     const titleEnd = T0 + 0.1 + letters.length * 0.06, titleDone = t - titleEnd;
-    if (titleDone > 0) for (const gx of [bx + W / 2 - tw / 2 - 18, lx + 10]) ui.img(luxGem(7, ui.hd, !lost), gx - 4, tyy + cap / 2 - 5, { alpha: Math.min(1, titleDone * 4) });
+    if (titleDone > 0) for (const gx of [bx + W / 2 - tw / 2 - 18, lx + 10]) ui.img(stud(7, !lost), gx - 4, tyy + cap / 2 - 5, { alpha: Math.min(1, titleDone * 4) });
     // the cause / the line under it, carved small
     const la = Math.min(1, Math.max(0, (titleDone - 0.05) * 4));
     carvedLine(ui, s.cause ?? L.line, bx + W / 2, by + 52, la, L);
@@ -262,39 +261,55 @@ export class RunSummaryCard {
     const sa = Math.min(1, Math.max(0, (t - T2) * 4));
     planes.draw(plate(rx0 - lx0 + 8, wh + 8, 'brass'), lx0 - 4, wy - 4, { alpha: sa });
     planes.draw(plate(rx0 - lx0, wh, 'well', { face: '#123a44' }), lx0, wy, { alpha: sa });
-    // a lacquered display shelf with a gold edge along the window's floor
-    planes.draw(solid(LUX.lacq[3]), lx0 + 2, wy + wh - 9, { w: rx0 - lx0 - 4, h: 7, alpha: sa });
-    planes.draw(solid('#d8b060'), lx0 + 2, wy + wh - 9, { w: rx0 - lx0 - 4, h: 1, alpha: sa });
-    planes.draw(solid(LUX.lacq[1]), lx0 + 2, wy + wh - 4, { w: rx0 - lx0 - 4, h: 1, alpha: sa });
+    // oak display shelves across the window (two when it is tall enough: a little cabinet), each lit along its
+    // front edge, with a dark gap under it where the next shelf's shadow falls
     const loot = this.loot;
+    const shelves = loot.length > 1 && wh >= 100 ? 2 : 1, rowH = Math.floor(wh / shelves);
+    const shelfY = (r: number) => (r === shelves - 1 ? wy + wh : wy + (r + 1) * rowH) - 9;
+    for (let r = 0; r < shelves; r++) {
+      const sy = shelfY(r);
+      planes.draw(solid('#7f4a36'), lx0 + 2, sy, { w: rx0 - lx0 - 4, h: 7, alpha: sa });
+      planes.draw(solid('#e1b674'), lx0 + 2, sy, { w: rx0 - lx0 - 4, h: 1, alpha: sa });
+      planes.draw(solid('#4a2729'), lx0 + 2, sy + 5, { w: rx0 - lx0 - 4, h: 1, alpha: sa });
+      if (r < shelves - 1) planes.draw(solid('#0b1a22'), lx0 + 2, sy + 7, { w: rx0 - lx0 - 4, h: 2, alpha: sa * 0.6 });
+      // iron brackets under each end
+      for (const bxk of [lx0 + 10, rx0 - 14]) { planes.draw(solid('#2b1d22'), bxk, sy + 7, { w: 4, h: 2, alpha: sa }); planes.draw(solid('#2b1d22'), bxk + 1, sy + 9, { w: 2, h: 1, alpha: sa }); }
+    }
     const lbl = loot.length ? `MADE IT HOME - ${loot.length} THING${loot.length > 1 ? 'S' : ''}` : 'MADE IT HOME';
     const pw = ui.measure(lbl, 'small') + 28;
     planes.draw(plate(pw, 18, 'brass'), lx0 + 10, wy - 13, { alpha: sa });
     ui.text(lbl, lx0 + 24, wy - 13 + Math.round((18 - ui.cap('small')) / 2), { font: 'small', color: '#2a1608', shadow: null, alpha: sa });
     const floorY = wy + wh - 8;
     if (loot.length) {
-      const slot = 56, per = Math.max(1, Math.floor((rx0 - lx0 - 10) / slot));
-      const shown = loot.slice(0, loot.length > per ? per - 1 : per);
+      const slot = 56, per = Math.max(1, Math.floor((rx0 - lx0 - 10) / slot)), cap = per * shelves;
+      const shown = loot.slice(0, loot.length > cap ? cap - 1 : cap);
       while (this.models.length < shown.length) { const m = itemModel(shown[this.models.length]); stage.ui.add(m); this.models.push(m); }
-      const rowW = shown.length * slot;
-      const x0 = (lx0 + rx0) / 2 - rowW / 2 + slot / 2;
+      // fill the shelves evenly, top first
+      const perRow = Math.ceil((shown.length + (loot.length > shown.length ? 1 : 0)) / shelves);
+      const size = Math.min(slot - 12, rowH - 18);
       shown.forEach((id, i) => {
         const m = this.models[i];
+        const r = Math.floor(i / perRow), c = i % perRow, nRow = Math.min(perRow, shown.length - r * perRow + (loot.length > shown.length && r === shelves - 1 ? 1 : 0));
+        const fy = shelfY(r) + 1;
+        const x0 = (lx0 + rx0) / 2 - (nRow * slot) / 2 + slot / 2;
         const k3 = Math.min(1, Math.max(0, (t - T2 - 0.15 - i * 0.07) * 4));
         m.visible = k3 > 0;
         if (!m.visible) return;
         const d = getItem(id);
-        const cw = Math.max(...d.shape.map((c) => c[0])) + 1, ch = Math.max(...d.shape.map((c) => c[1])) + 1;
-        const size = Math.min(slot - 12, wh - 18);
-        const sink = (1 - k3) ** 2 * (wh * 0.6), bob = Math.sin(t * 1.4 + i * 0.9) * 2;
+        const cw = Math.max(...d.shape.map((cc) => cc[0])) + 1, ch = Math.max(...d.shape.map((cc) => cc[1])) + 1;
+        const sink = (1 - k3) ** 2 * (rowH * 0.6), bob = Math.sin(t * 1.4 + i * 0.9) * 2;
         m.scale.setScalar((size / Math.max(cw, ch) / kk) * (0.75 + 0.25 * k3));
         m.rotation.set(0.15, -0.5 + Math.sin(t * 0.7 + i) * 0.5, Math.sin(t * 1.1 + i) * 0.08);
-        stage.put(m, (x0 + i * slot) / kk, (floorY - size / 2 - 3 - sink + bob) / kk, 60);
-        if (k3 > 0.9) seaGlass(ui, x0 + i * slot - 3, floorY - 1, RARITY_COLOR[d.rarity], true);
+        stage.put(m, (x0 + c * slot) / kk, (fy - size / 2 - 3 - sink + bob) / kk, 60);
+        if (k3 > 0.9) seaGlass(ui, x0 + c * slot - 3, fy - 1, RARITY_COLOR[d.rarity], true);
         if (k3 > 0 && k3 < 0.25 && !this.ticked['m' + i]) { this.ticked['m' + i] = 1; audio.play('k_drop2', { vol: 0.2, dry: true, rate: 0.9 + i * 0.03 }); }
       });
       for (let i = shown.length; i < this.models.length; i++) this.models[i].visible = false;
-      if (loot.length > shown.length) bigText(ui, `+${loot.length - shown.length}`, x0 + shown.length * slot - 14, floorY - 26, { cap: 12, color: PAL.cream, alpha: sa });
+      if (loot.length > shown.length) {
+        const r = shelves - 1, nRow = shown.length - r * perRow + 1;
+        const x0 = (lx0 + rx0) / 2 - (nRow * slot) / 2 + slot / 2;
+        bigText(ui, `+${loot.length - shown.length}`, x0 + (nRow - 1) * slot, shelfY(r) - 25, { cap: 12, color: PAL.cream, alpha: sa, align: 'center' });
+      }
     } else {
       // the empty state: an empty clam shell on the sand and one friendly line
       if (!this.emptyProp) { this.emptyProp = clampEmpty(); stage.ui.add(this.emptyProp); }
@@ -482,15 +497,13 @@ function seaGlass(ui: PixelUI, x: number, y: number, col: string, small = false)
 }
 function clampEmpty() { const g = clamProp('empty'); return g; }
 
-/** a stat's recess: a velvet well in a fine gold rim, in the board's lining */
+/** a stat's recess: a cubby cut into the board, in the board's boards */
 function recess(w: number, h: number, v: Variant): HTMLCanvasElement {
-  const d = uiDensity();
-  return luxCached(`rsRecess|${w}|${h}|${v}|${d}`, () => luxWell(w, h, d, 'velvet', LINING[v]));
+  return woodCached(`rsRecess|${w}|${h}|${v}`, () => woodWell(w, h, LINING[v] === 'sea' ? 'sea' : 'walnut'));
 }
 
-const LINING: Record<Variant, VelvetTone> = { lost: 'navy', surfaced: 'teal', mail: 'green', quit: 'leather' };
-/** the summary's board: polished lacquer, a gold double rule, cast gold corners, a velvet lining per outcome */
+const LINING: Record<Variant, Inset> = { lost: 'sea', surfaced: 'sea', mail: 'walnut', quit: 'walnut' };
+/** the summary's board: oak beams with iron straps round stained boards (sea-stained for a voyage at sea) */
 function nameboard(w: number, h: number, v: Variant): HTMLCanvasElement {
-  const d = uiDensity();
-  return luxCached(`rsBoard|${w}|${h}|${v}|${d}`, () => luxFrame(w, h, d, { inset: 'velvet', tone: LINING[v], pad: [10, 10, 10, 10] }));
+  return woodCached(`rsBoard|${w}|${h}|${v}`, () => woodFrame(w, h, { inset: LINING[v], pad: [10, 10, 10, 10], seed: v.length * 17 + 3, lash: v === 'surfaced' }));
 }

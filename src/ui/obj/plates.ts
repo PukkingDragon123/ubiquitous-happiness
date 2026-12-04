@@ -1,10 +1,10 @@
 // v5 "diver's kit" pieces shared by the in-run UI (HUD, run summary, post office, pause card, prompts):
 //
 //   PAL                          the one palette (ink, lacquered teal, brass, cream, kelp, coral, sea blue)
-//   plate(w, h, 'lacquer')       a painted plate canvas at exact UI px (cached): a dark lacquered-teal face in a
-//                                brass rim with corner pieces and rivets, a crisp lit top / left edge and an ink
-//                                outline. Kinds: lacquer | brass | well (a recessed window) | cream (flat paper) |
-//                                ribbon (a title banner). Clean flat tones only: no noise.
+//   plate(w, h, 'lacquer')       a plate canvas at exact UI px (cached). v8g: every kind is a piece of the WOOD kit
+//                                (src/ui/pixel/wood.ts): 'lacquer' / 'board' a sea-stained or walnut board, 'brass'
+//                                an ochre painted plaque, 'well' a sunk window, 'cream' parchment, 'ribbon' a painted
+//                                ribbon (the kind names are kept from v5 for the callers). Clean flat tones: no noise.
 //   bigText(ui, '-34 M', x, y, { cap: 18 })   big pixel numerals / titles in Jersey at any size: the Jersey cut and
 //                                the integer blow-up that best match the asked cap height (UI px), 1 font px outline
 //                                and drop shadow scaled with it, so a numeral is as crisp at 720p as at 4K
@@ -12,7 +12,7 @@
 import type { PixelUI } from '../pixel/ui';
 import { glyphs, FONTS, capH, type FontName } from '../pixel/font';
 import { drumHD } from './platesHd';
-import { luxBoard, luxPlaque, luxWell, luxDisc, luxRibbon, luxPaper, mix, LUX, type VelvetTone } from '../pixel/lux';
+import { woodBoard, woodPlaque, woodWell, woodDisc, woodRibbon, woodPaper, W as WD, type Ramp } from '../pixel/wood';
 import { ramp } from './pixtex';
 
 export const PAL = {
@@ -135,31 +135,35 @@ export interface PlateOpts {
   algae?: boolean;
 }
 const plateCache = new Map<string, HTMLCanvasElement>();
-/** v8e: a velvet tone for a well's face colour (callers pass the old flat face tones) */
-function wellTone(face?: string): VelvetTone {
-  if (!face) return 'teal';
-  const f = face.toLowerCase();
-  if (f === '#2a1a0c') return 'leather';
-  if (f === PAL.ink || f === PAL.ink2) return 'navy';
-  return 'teal';
+/** v8g: sea-stained boards for a cool (blue / teal) face colour, walnut otherwise (callers pass the old flat faces) */
+function cool(face?: string): boolean {
+  if (!face) return true;
+  const v = parseInt(face.slice(1, 7), 16), r = (v >> 16) & 255, b = v & 255;
+  return b > r;
 }
-/** a lacquer face tone from an old face colour: kept dark and rich (light text sits on it) */
-const lacqFace = (face?: string) => face ? mix(face, LUX.lacq[1], 0.6) : undefined;
-/** v8e "luxury": every UI plate is painted with the kit's luxury materials (src/ui/pixel/lux.ts) at the UI density */
+/** a paint for a ribbon from an old rim colour: the nearest of the kit's paints by hue */
+function paintFor(rim?: string): Ramp {
+  if (!rim) return WD.red;
+  const v = parseInt(rim.slice(1, 7), 16), r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
+  if (r > g && r > b) return g > b * 1.4 && g > r * 0.6 ? WD.ochre : WD.red;
+  if (g >= r && g >= b) return WD.green;
+  return WD.teal;
+}
+/** v8g: every UI plate is a piece of the wood kit (src/ui/pixel/wood.ts) at one texel per UI px */
 const HD_PLATE: Record<PlateKind, (w: number, h: number, d: number, o: PlateOpts & { wood?: string }) => HTMLCanvasElement> = {
-  lacquer: (w, h, d, o) => luxBoard(w, h, d, { face: lacqFace(o.face), corners: o.corners }),
-  board: (w, h, d, o) => luxBoard(w, h, d, { face: lacqFace(o.face), corners: o.corners }),
-  iron: (w, h, d, o) => luxBoard(w, h, d, { face: lacqFace(o.face), corners: o.corners }),
-  sign: (w, h, d, o) => luxBoard(w, h, d, { face: lacqFace(o.face), corners: true }),
-  glass: (w, h, d, o) => luxWell(w, h, d, 'velvet', wellTone(o.face)),
-  alcove: (w, h, d) => luxWell(w, h, d, 'velvet', 'teal'),
-  brass: (w, h, d) => luxPlaque(w, h, d, h < 13),
-  well: (w, h, d, o) => luxWell(w, h, d, 'velvet', wellTone(o.face)),
-  cream: (w, h, d) => luxWell(w, h, d, 'parch'),
-  logbook: (w, h, d) => luxPaper(w, h, d),
-  disc: (w, h, d, o) => luxDisc(w, h, d, { face: o.face ? mix(o.face, '#000000', 0.25) : undefined }),
-  ribbon: (w, h, d, o) => luxRibbon(w, h, d, o.rim ? mix(o.rim, '#140806', 0.45) : undefined),
-  nameplate: (w, h, d) => luxRibbon(w, h, d, '#5e161c'),
+  lacquer: (w, h, _d, o) => woodBoard(w, h, { face: cool(o.face) ? WD.sea : WD.walnut, straps: !!o.corners }),
+  board: (w, h, _d, o) => woodBoard(w, h, { face: cool(o.face) ? WD.sea : WD.walnut, straps: !!o.corners }),
+  iron: (w, h, _d, o) => woodBoard(w, h, { face: cool(o.face) ? WD.sea : WD.walnut, straps: !!o.corners }),
+  sign: (w, h, _d, o) => woodBoard(w, h, { face: cool(o.face) ? WD.sea : WD.walnut, straps: true }),
+  glass: (w, h, _d, o) => woodWell(w, h, cool(o.face) ? 'sea' : 'walnut'),
+  alcove: (w, h) => woodWell(w, h, 'sea'),
+  brass: (w, h) => woodPlaque(w, h, { paint: WD.ochre, base: 5, nails: h >= 13 }),
+  well: (w, h, _d, o) => woodWell(w, h, cool(o.face) ? 'sea' : 'walnut'),
+  cream: (w, h) => woodWell(w, h, 'parch'),
+  logbook: (w, h) => woodPaper(w, h),
+  disc: (w, h, _d, o) => woodDisc(w, h, { face: cool(o.face) ? WD.sea : WD.walnut }),
+  ribbon: (w, h, _d, o) => woodRibbon(w, h, paintFor(o.rim)),
+  nameplate: (w, h) => woodRibbon(w, h, WD.red),
   drum: drumHD,
 };
 /** a painted plate canvas of exactly w x h UI px (cached) */
@@ -168,7 +172,7 @@ export function plate(w: number, h: number, kind: PlateKind = 'lacquer', o: Plat
   const key = `${kind}|${w}|${h}|${o.rim ?? ''}|${o.face ?? ''}|${o.corners ?? ''}|${o.rimW ?? ''}|${o.alpha ?? ''}|${o.rope?.join(',') ?? ''}|${o.barnacles ?? ''}|${o.plank ?? ''}|${o.algae ?? ''}`;
   const hit = plateCache.get(key);
   if (hit) return hit;
-  // v8f: every plate kind is a lux-kit material (src/ui/pixel/lux.ts) at one texel per UI px
+  // v8g: every plate kind is a wood-kit piece at one texel per UI px
   const cv = HD_PLATE[kind](w, h, 1, o);
   plateCache.set(key, cv);
   if (plateCache.size > 600) plateCache.clear();

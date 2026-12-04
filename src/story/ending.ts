@@ -1,6 +1,6 @@
 // The ending (v8e): the first time a run surfaces past its last boss, the voyage is over. A modal over the live home
-// (like the result card): the camera drifts slowly round the lamplit house, four short epilogue pages on lacquered
-// frames with parchment insets fade in one after another, THE END over a gold divider with the voyage in numbers,
+// (like the result card): the camera drifts slowly round the lamplit house, four short epilogue pages on oak
+// frames with parchment insets (each turned over like a page), THE END over a rope divider with the voyage in numbers,
 // then the credits roll over the darkened room, and RETURN TO TITLE. Click / tap / Space / Enter turns a page (they
 // also turn by themselves); Esc skips to the end card. Nothing here can strand the player: every stage times out.
 //
@@ -11,7 +11,7 @@ import type { Game, Screen } from '../game/game';
 import type { HideoutScreen } from '../hideout/screen';
 import type { TouchSpec } from '../ui/touch';
 import { PixelUI } from '../ui/pixel/ui';
-import { luxCached, luxFrame, luxDivider, LUX_TEXT } from '../ui/pixel/lux';
+import { woodCached, woodFrame, ropeDivider, WOOD_TEXT } from '../ui/pixel/wood';
 import { KIT } from '../ui/pixel/skins';
 import { LINES, LH } from '../title/pages';
 import { META, saveMeta } from '../meta/meta';
@@ -112,21 +112,24 @@ export class EndingScreen implements Screen {
     this.veil(0.25);
     const w = Math.min(ui.w - 24, 300), x = Math.round((ui.w - w) / 2);
     const lines = ui.wrap(p.text, 'body', w - 44);
-    const h = 60 + lines.length * ui.lh('body');
+    const h = 68 + lines.length * ui.lh('body');
     // a little above the middle: the achievement toasts rise from the bottom edge
     const y = Math.round(ui.h * 0.46 - h / 2 + (1 - fadeIn) * 8);
-    ui.img(luxCached(`ending:frame:${w}x${h}:${ui.hd}`, () => luxFrame(w, h, ui.hd, { inset: 'parch', pad: [9, 9, 9, 9] })), x, y, { alpha: fadeIn });
+    ui.seat(x, y, w, h, fadeIn);
+    ui.img(woodCached(`ending:frame:${w}x${h}`, () => woodFrame(w, h, { inset: 'parch', pad: [9, 9, 9, 9], seed: 61 })), x, y, { alpha: fadeIn });
+    // the page turns over to the next (a sheet swinging off to the left)
+    if (this.st < 0.32 && this.page > 0) ui.pageTurn(x + 9, y + 9, w - 18, h - 18, this.st / 0.32);
     ui.text(p.head, ui.w / 2, y + 18, { font: 'title', color: INK_HEAD, align: 'center', alpha: fadeIn });
     const dw = Math.min(w - 60, 150);
-    ui.img(luxDivider(dw, ui.hd), Math.round((ui.w - dw) / 2), y + 18 + ui.lh('title') - 3, { alpha: fadeIn });
+    ui.img(ropeDivider(dw), Math.round((ui.w - dw) / 2), y + 18 + ui.lh('title') - 4, { alpha: fadeIn });
     // the words come up one line after another
-    lines.forEach((l, i) => ui.text(l, ui.w / 2, y + 42 + i * ui.lh('body'), { font: 'body', color: INK, align: 'center', alpha: clamp01((this.st - 0.35 - i * 0.35) / 0.5) }));
+    lines.forEach((l, i) => ui.text(l, ui.w / 2, y + 48 + i * ui.lh('body'), { font: 'body', color: INK, align: 'center', alpha: clamp01((this.st - 0.35 - i * 0.35) / 0.5) }));
     // the page count, the way on
     const dots = PAGES.length, dx = Math.round(ui.w / 2 - (dots - 1) * 4);
     for (let i = 0; i < dots; i++) ui.fill(dx + i * 8 - 1, y + h - 15, 3, 3, i === this.page ? '#c8922e' : '#8a6a44', fadeIn);
     if (this.st > 1.5) ui.text(PixelUI.touch ? 'tap to turn the page' : 'click or SPACE to turn the page', ui.w / 2, y + h + 8, { font: 'small', color: KIT.textDim, align: 'center', shadow: '#000000', alpha: clamp01(this.st - 1.5) * 0.8 });
     if (adv || auto) {
-      audio.play('k_tick1', { vol: 0.25, dry: true, rate: 0.8 });
+      audio.play(this.page % 2 ? 'page1' : 'page2', { vol: 0.35, dry: true });
       if (this.page < PAGES.length - 1) { this.page++; this.st = 0; } else this.go('end');
     }
   }
@@ -135,15 +138,15 @@ export class EndingScreen implements Screen {
     const ui = this.ui, a = clamp01(this.st / 1.2);
     this.veil(0.45 * a + 0.25);
     const cy = Math.round(ui.h / 2 - 34);
-    ui.text('THE END', ui.w / 2, cy, { ...LUX_TEXT.heading, align: 'center', alpha: a });
+    ui.text('THE END', ui.w / 2, cy, { ...WOOD_TEXT.heading, align: 'center', alpha: a });
     const dw = 170;
-    ui.img(luxDivider(dw, ui.hd), Math.round((ui.w - dw) / 2), cy + Math.round(ui.cap('big')) + 6, { alpha: a });
-    ui.text('of this voyage, at least', ui.w / 2, cy + Math.round(ui.cap('big')) + 16, { font: 'body', color: '#e8c468', align: 'center', shadow: '#000000', alpha: clamp01(this.st - 0.8) });
+    ui.img(ropeDivider(dw), Math.round((ui.w - dw) / 2), cy + Math.round(ui.cap('big')) + 5, { alpha: a });
+    ui.text('of this voyage, at least', ui.w / 2, cy + Math.round(ui.cap('big')) + 16, { font: 'body', color: '#e1b674', align: 'center', shadow: '#000000', alpha: clamp01(this.st - 0.8) });
     let y = cy + Math.round(ui.cap('big')) + 40;
     for (const [i, [k, v]] of this.stats.entries()) {
       const la = clamp01(this.st - 1.4 - i * 0.4);
-      ui.text(k, ui.w / 2 - 6, y, { ...LUX_TEXT.label, align: 'right', alpha: la });
-      ui.text(v, ui.w / 2 + 6, y, { font: 'small', color: LUX_TEXT.word.color, shadow: '#000000', alpha: la });
+      ui.text(k, ui.w / 2 - 6, y, { ...WOOD_TEXT.label, align: 'right', alpha: la });
+      ui.text(v, ui.w / 2 + 6, y, { font: 'small', color: WOOD_TEXT.text, shadow: '#000000', alpha: la });
       y += 13;
     }
   }
@@ -151,7 +154,7 @@ export class EndingScreen implements Screen {
   private drawRoll(adv: boolean) {
     const ui = this.ui;
     this.veil(0.7);
-    const lines: [string, string, string][] = [...LINES, ['', '', 'gap'], ['THANK YOU FOR PLAYING', '#f3d98e', 'head'], ['', '', 'gap'], ['The sea is never quite finished.', KIT.textDim, 'body'], ['Bubble will be home when you are ready.', KIT.textDim, 'body']];
+    const lines: [string, string, string][] = [...LINES, ['', '', 'gap'], ['THANK YOU FOR PLAYING', '#e1b674', 'head'], ['', '', 'gap'], ['The sea is never quite finished.', KIT.textDim, 'body'], ['Bubble will be home when you are ready.', KIT.textDim, 'body']];
     const total = lines.reduce((s, l) => s + LH[l[2]], 0);
     const off = this.st * 16;
     let yy = ui.h + 6 - off;
@@ -160,7 +163,7 @@ export class EndingScreen implements Screen {
       const lh = LH[f];
       if (l && yy > -30 && yy < ui.h + 4) {
         const a = clamp01((yy - 10) / 24) * clamp01((ui.h - 8 - yy) / 24);
-        if (f === 'big') ui.text(l, cx, yy, { ...LUX_TEXT.heading, align: 'center', alpha: a });
+        if (f === 'big') ui.text(l, cx, yy, { ...WOOD_TEXT.heading, align: 'center', alpha: a });
         else ui.text(l, cx, yy, { font: f === 'head' ? 'title' : f === 'small' ? 'small' : 'body', color: c || KIT.text, align: 'center', outline: f === 'head' ? KIT.ink : undefined, shadow: f === 'head' ? undefined : '#06141a', alpha: a });
       }
       yy += lh;
@@ -175,10 +178,10 @@ export class EndingScreen implements Screen {
     const ui = this.ui, a = clamp01(this.st / 0.8);
     this.veil(0.55);
     const cy = Math.round(ui.h / 2 - 40);
-    ui.text('BLOBFISH', ui.w / 2, cy, { ...LUX_TEXT.heading, align: 'center', alpha: a });
+    ui.text('BLOBFISH', ui.w / 2, cy, { ...WOOD_TEXT.heading, align: 'center', alpha: a });
     ui.text('REEL REBELLION', ui.w / 2, cy + Math.round(ui.cap('big')) + 8, { font: 'title', color: KIT.cream[2], outline: KIT.ink, align: 'center', alpha: a });
     const dw = 150;
-    ui.img(luxDivider(dw, ui.hd), Math.round((ui.w - dw) / 2), cy + Math.round(ui.cap('big')) + 26, { alpha: a });
+    ui.img(ropeDivider(dw), Math.round((ui.w - dw) / 2), cy + Math.round(ui.cap('big')) + 25, { alpha: a });
     const bw = 196, bx = Math.round((ui.w - bw) / 2), by = cy + Math.round(ui.cap('big')) + 42;
     return this.st > 0.6 && ui.button('end:title', 'RETURN TO TITLE', bx, by, bw, 24, { style: 'gold', key: 'Enter' });
   }

@@ -3,6 +3,7 @@
 // Screens (src/game/screens.ts registry): 'menu' -> 'map' -> 'dive' (-> 'map' ...), with the backpack as a
 // modal that pauses whatever is under it. Every screen owns its own THREE.Scene / camera and returns the
 // overlay layers (floating text, diegetic UI) it wants drawn after post.
+import { BubbleWipe } from '../ui/wipe';
 import * as THREE from 'three';
 import { Input } from '../core/input';
 import { Post, POST } from '../gfx/post';
@@ -107,9 +108,13 @@ export class Game {
   register(s: Screen) { this.screens.set(s.name, s); s.resize?.(this.w, this.h); }
   get(name: string) { return this.screens.get(name); }
 
+  /** v8g: the screen change is a bubble wipe (src/ui/wipe.ts; ?wipe=0 turns it off) */
+  readonly wipe = new BubbleWipe();
+  private wipeOn = new URLSearchParams(location.search).get('wipe') !== '0';
   go(name: string, data?: unknown) {
     const next = this.screens.get(name);
     if (!next) throw new Error('no screen ' + name);
+    if (this.screen && this.wipeOn) this.wipe.start();
     this.screen?.exit();
     this.screen = next;
     next.resize?.(this.w, this.h);
@@ -193,7 +198,9 @@ export class Game {
         this.curSprite.scale.set(36, 36, 1);
         this.curSprite.position.set(m.x + (this.cursor === 'aim' ? 0 : 18 - 6), this.h - m.y - (this.cursor === 'aim' ? 0 : 18 - 6), 0);
         void k;
-        this.post.render(view.scene, view.camera, [...(view.overlays ?? []), ...(this.touch.visible ? [this.touch.layer] : []), { scene: this.curScene, camera: this.curCam }]);
+        const pr = this.renderer.getPixelRatio();
+        this.wipe.update(Math.min(0.05, (now - this.lastReal) / 1000), Math.floor(this.w * pr), Math.floor(this.h * pr));
+        this.post.render(view.scene, view.camera, [...(view.overlays ?? []), ...(this.wipe.visible ? [this.wipe.layer] : []), ...(this.touch.visible ? [this.touch.layer] : []), { scene: this.curScene, camera: this.curCam }]);
       }
       this.input.endFrame();
     };

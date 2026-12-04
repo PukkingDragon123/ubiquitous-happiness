@@ -31,7 +31,7 @@ import { damp, clamp01 } from '../core/math';
 import { TravelSet, floorAt } from './travel';
 import type { BoardId } from './sign';
 import { SettingsPanel, SETTINGS_W, SETTINGS_H, CreditsPanel, CREDITS_W, CREDITS_H } from './pages';
-import { TitleMenu, type ItemId, type MenuItem } from './menu2d';
+import { TitleMenu, MENU_ROW, type ItemId, type MenuItem } from './menu2d';
 import { BossGalleryPanel, type GalleryPick } from './gallery';
 
 export interface TitleOpts {
@@ -181,8 +181,8 @@ export class TitleScreen implements Screen {
   itemPoint(id: ItemId): [number, number] | null {
     const i = this.items().indexOf(id);
     if (i < 0) return null;
-    // the middle of the word's first letters (from the layout: right even before the menu has slid in)
-    const ux = this.menuX + 30, uy = this.menuY + i * 30 + 10;
+    // the middle of the board (from the layout: right even before the boards have come down)
+    const ux = this.menuX + 60, uy = this.menuY + i * MENU_ROW + 12;
     const k = this.ui.scale / this.game.renderer.getPixelRatio();
     return [Math.round(ux * k), Math.round(uy * k)];
   }
@@ -281,7 +281,7 @@ export class TitleScreen implements Screen {
     // ---- the 2D layer: the menu (v8e: no logo; the words stand on their own over the scene), caption bar, pages
     const bar = this.barH();
     const nItems = this.menuItems().length;
-    this.menuX = Math.max(44, Math.round(ui.w * 0.09)); this.menuY = Math.round((ui.h - nItems * 30) / 2) - 6;
+    this.menuX = Math.max(44, Math.round(ui.w * 0.09)); this.menuY = Math.round((ui.h - nItems * MENU_ROW) / 2) - 2;
     this.drawShade();
     let chosen: ItemId | null = null;
     const items = this.menuItems();
@@ -357,10 +357,9 @@ export class TitleScreen implements Screen {
   private drawShade() {
     const ui = this.ui, k = this.logoT >= 0 ? clamp01(this.logoT / 0.8) : 0;
     if (k <= 0) return;
-    const c = ui.ctx, W = Math.round(ui.w * 0.5);
-    const g = c.createLinearGradient(0, 0, W, 0);
-    g.addColorStop(0, `rgba(4,10,16,${0.5 * k})`); g.addColorStop(0.45, `rgba(4,10,16,${0.3 * k})`); g.addColorStop(1, 'rgba(4,10,16,0)');
-    c.fillStyle = g; c.fillRect(0, 0, W, ui.h);
+    // stepped bands (no smooth gradient on the pixel layer)
+    const W = Math.round(ui.w * 0.42), n = 8, bw = Math.ceil(W / n);
+    for (let i = 0; i < n; i++) ui.fill(i * bw, 0, bw, ui.h, '#0a0610', 0.42 * k * (1 - i / n));
   }
 
   /** the caption bar: what the chosen item does on the left, the key hints on the right */

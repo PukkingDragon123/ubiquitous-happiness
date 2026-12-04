@@ -7,7 +7,7 @@ import type { Game, Screen } from '../game/game';
 import { PixelUI } from '../ui/pixel/ui';
 import { ICON_NAMES, cursorTex, type CursorName } from '../ui/pixel/art';
 import { KIT, skin, btnSkin, closeArt, keycapBody, type BtnStyle, type BtnState, type SkinKind } from '../ui/pixel/skins';
-import { spriteSheet } from '../ui/pixel/decor';
+import { signBoard, ropeDivider, woodRound, ropeRing, W as WD } from '../ui/pixel/wood';
 import { Dialogue } from '../story/dialogue';
 import { Toasts } from '../achievements/toast';
 import { ACH } from '../achievements';
@@ -66,7 +66,7 @@ export default function make(game: Game): Screen {
       for (let i = 0; i < PAGES.length; i++) if (input.keyHit('Digit' + (i + 1))) page = i;
       ui.begin(input, dt);
       const W = ui.w, H = ui.h;
-      // header: the tabs on a lacquer strip
+      // header: the tabs on a walnut strip
       ui.fill(0, 0, W, 26, KIT.ink, 0.55);
       ui.text('UI KIT', 10, 7, { font: 'title', color: KIT.brass[3], outline: KIT.ink });
       const nt = ui.tabs('pg', PAGES, page, 84, 6, { h: 20 });
@@ -153,20 +153,23 @@ export default function make(game: Game): Screen {
     ui.button('det:b1', 'PLANK', X + 118, Y + 226, 82, 24, { style: 'wood', sfx: '' });
     const wood = skin('wood', pw, ph, d), cream = skin('cream', 200, 76, d), plq = skin('plaque', 110, 24, d);
     const zx = X + 212;
-    zoom(wood, 0, 0, 34, 20, zx, Y, 4, 'LASHING, BARNACLES, GRAIN');
-    zoom(wood, 0, ph - 44, 22, 44, zx + 34 * 4 + 8, Y, 2, 'HOLDFAST');
-    zoom(wood, pw - 66, ph - 20, 66, 20, zx + 34 * 4 + 22 * 2 + 16, Y, 2, 'SNAIL, LIMPET');
+    zoom(wood, 0, 0, 34, 20, zx, Y, 4, 'BEAM, STRAP, GRAIN');
+    zoom(wood, 0, ph - 44, 22, 44, zx + 34 * 4 + 8, Y, 2, 'POST');
+    zoom(wood, pw - 66, ph - 20, 66, 20, zx + 34 * 4 + 22 * 2 + 16, Y, 2, 'RAIL, NAILS');
     const y2 = Y + 20 * 4 + 16;
-    zoom(wood, 30, ph - 16, 64, 16, zx, y2, 3, 'SCALLOP, GRASS, ALGAE FILM');
-    zoom(cream, 200 - 64, 76 - 30, 64, 30, zx + 64 * 3 + 10, y2, 3, 'SEAWEED PAPER');
+    zoom(wood, 30, ph - 16, 64, 16, zx, y2, 3, 'BOARDS, SEAMS');
+    zoom(cream, 200 - 64, 76 - 30, 64, 30, zx + 64 * 3 + 10, y2, 3, 'PARCHMENT');
     const y3 = y2 + 30 * 3 + 16;
     zoom(plq, 0, 0, 30, 24, zx, y3, 2, 'SIGN');
     zoom(btnSkin('wood', 'normal', 82, 24, d), 0, 0, 30, 24, zx + 30 * 2 + 10, y3, 2, 'PLANK');
     zoom(btnSkin('green', 'normal', 82, 24, d), 0, 0, 30, 24, zx + 60 * 2 + 20, y3, 2, 'PAINT');
     zoom(btnSkin('red', 'normal', 82, 24, d), 52, 0, 30, 24, zx + 90 * 2 + 30, y3, 2, 'CHIPS');
     zoom(closeArt(20, 'normal', d), 0, 0, 20, 23, zx + 120 * 2 + 40, y3, 2, 'CLOSE');
-    const sh = spriteSheet();
-    zoom(sh, 0, 0, Math.min(sh.width, 100), sh.height, X, Y + 262, 4, 'SEA LIFE DECALS');
+    const sg = signBoard(60, 26, WD.green, 4, 7);
+    zoom(sg, 0, 0, 60, 26, X, Y + 262, 2, 'SIGNBOARD');
+    zoom(ropeDivider(60), 0, 0, 60, 7, X + 130, Y + 262, 2, 'ROPE');
+    zoom(woodRound(14, WD.red, false), 0, 0, 30, 30, X + 260, Y + 262, 2, 'TOUCH KEY');
+    zoom(ropeRing(24), 0, 0, 50, 50, X + 330, Y + 250, 1, 'STICK RING');
     void keycapBody;
   }
 

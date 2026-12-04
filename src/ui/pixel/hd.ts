@@ -1,7 +1,7 @@
 // UI canvas helpers shared by the kit's painters: canvases tagged with their size in UI px (PixelUI.img and
 // PlanePool.draw draw them at that size), the UI art density (v8f: ONE texel per UI px everywhere, so every painted
 // piece sits on the same pixel grid as the Alagard text) and the brass ramp of the HUD's odometer drums. (The v8d
-// wood / rope / barnacle material painters lived here; the lux kit, src/ui/pixel/lux.ts, replaced all of them.)
+// wood / rope / barnacle material painters lived here; the v8g wood kit, src/ui/pixel/wood.ts, replaced all of them.)
 import { Px, hx, type C } from './decor';
 
 const ramp = (...s: string[]) => s.map(hx);

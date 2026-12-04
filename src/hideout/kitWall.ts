@@ -9,17 +9,17 @@
 //   buildCrate()       the driftwood crate it sits on;  buildLantern() the lantern post (its warm light flickers)
 //   rayCard() / kelpStrip()   additive light shafts, swaying kelp ribbons (foreground framing)
 // 2D (chunky 1x pixel art, the kit's ramps, hand-placed detail, no noise):
-//   satchelArt(bulge)  the satchel panel: a lacquered case, gold rule and corners, a velvet lining and pocket well;
+//   satchelArt(bulge)  the satchel panel (v8g wood kit): an oak frame on walnut, its pocket tray of sunk cubbies;
 //                      folds that bow out as it fills, the oilcloth lining with 8 x 6 stitched pockets, a front pocket
 //                      band with two buckled straps, a kelp frond tucked under a strap, a barnacle on a corner
-import { luxCached, luxCanvas, luxPixel, luxFrame, luxWell } from '../ui/pixel/lux';
+import { frameWithTray } from '../ui/pixel/wood';
 import { uiDensity } from '../ui/pixel/hd';
 import * as THREE from 'three';
 import { Kit } from './kit';
 import { MAT, TEX } from './tex';
 import { retro } from '../gfx/retro';
 import { damp } from '../core/math';
-import { Px, R, hx, hash, stamp, SPR, kelpBlade, bladePath, rivet, type C } from '../ui/pixel/decor';
+import { Px, R, hx, hash, type C } from '../ui/pixel/decor';
 import { GRID_W, GRID_H } from '../game/items';
 
 // ------------------------------------------------------------------ 3D helpers
@@ -306,20 +306,9 @@ const LINING: C[] = ['#050c0f', '#0a171c', '#102229', '#173138', '#21434a', '#2f
 const INK: C = hx('#0b0606');
 const artCache = new Map<string, HTMLCanvasElement>();
 
-/** the satchel panel art (v8e "luxury"): a lacquered case with a gold double rule and cast corners round a teal
- *  velvet lining, the pockets a sunken velvet well marked by fine gold hairlines; its width is SAT.w + 2 * bulge */
+/** the satchel panel art (v8g wood): an oak-beamed case round walnut boards, the pockets a fitted tray of sunk
+ *  cubbies; its width is SAT.w + 2 * bulge */
 export function satchelArt(bulge: number): HTMLCanvasElement {
-  const d = uiDensity();
-  return luxCached(`satchel|${bulge}|${d}`, () => {
-    const b = bulge, W = SAT.w + b * 2, H = SAT.h, gx0 = SAT.gx + b, gy0 = SAT.gy, gw = GRID_W * SAT.cell, gh = GRID_H * SAT.cell, c = SAT.cell;
-    const [cv, x] = luxCanvas(W, H, d);
-    x.drawImage(luxFrame(W, H, d, { inset: 'velvet', tone: 'teal', pad: [9, 20, 9, 9], cartouche: false }), 0, 0, W, H);
-    x.drawImage(luxWell(gw + 4, gh + 4, d, 'velvet', 'navy'), gx0 - 2, gy0 - 2, gw + 4, gh + 4);
-    x.strokeStyle = 'rgba(214,170,90,0.24)'; x.lineWidth = Math.max(1 / d, 0.4);
-    for (let i = 1; i < GRID_W; i++) { x.beginPath(); x.moveTo(gx0 + i * c, gy0 + 1); x.lineTo(gx0 + i * c, gy0 + gh - 1); x.stroke(); }
-    for (let j = 1; j < GRID_H; j++) { x.beginPath(); x.moveTo(gx0 + 1, gy0 + j * c); x.lineTo(gx0 + gw - 1, gy0 + j * c); x.stroke(); }
-    x.fillStyle = 'rgba(240,208,138,0.65)';
-    for (let i = 1; i < GRID_W; i++) for (let j = 1; j < GRID_H; j++) { x.beginPath(); x.arc(gx0 + i * c, gy0 + j * c, 0.6, 0, Math.PI * 2); x.fill(); }
-    return luxPixel(cv);
-  });
+  const b = bulge, W = SAT.w + b * 2, H = SAT.h;
+  return frameWithTray(W, H, { inset: 'walnut', pad: [8, 11, 8, 8], seed: 31 }, GRID_W, GRID_H, SAT.cell, SAT.gx + b, SAT.gy);
 }

@@ -22,6 +22,7 @@
 //   const p = new Packing(house); p.open({ beat, env }); each frame in packing mode: p.update(dt, ui, input, cam, ray, h, live)
 //   swimming out: p.cineUpdate(dt, ui, input, live) -> true when the run should start;  p.door / p.bars / p.look
 //   p.config() -> TableConfig (RunConfig + pack + mats, start area 'reef')
+import { glyph } from '../ui/obj/glyphs';
 import { uiSize } from '../ui/pixel/hd';
 import { hpOf } from '../combat/types';
 import * as THREE from 'three';
@@ -80,12 +81,12 @@ interface Drag { from: 'wall' | 'bag'; it: ItemInst; entry?: Entry; sx: number; 
 type Focus = { area: 'wall'; i: number } | { area: 'bag'; uid: number } | null;
 
 const STAT_ROWS: { k: keyof Stats; label: string; icon: string; mul: number; fmt: (v: number) => string }[] = [
-  { k: 'maxHp', label: 'HP', icon: 'heart', mul: 1, fmt: (v) => String(hpOf(v)) },
+  { k: 'maxHp', label: 'HP', icon: 'hp', mul: 1, fmt: (v) => String(hpOf(v)) },
   { k: 'swordDmg', label: 'ATTACK', icon: 'sword', mul: 10, fmt: (v) => (v / 10).toFixed(1) },
-  { k: 'speed', label: 'SPEED', icon: 'bubble', mul: 10, fmt: (v) => (v / 10).toFixed(1) },
+  { k: 'speed', label: 'SPEED', icon: 'speed', mul: 10, fmt: (v) => (v / 10).toFixed(1) },
   { k: 'maxMana', label: 'MANA', icon: 'mana', mul: 1, fmt: (v) => String(v) },
-  { k: 'crit', label: 'CRIT', icon: 'star', mul: 100, fmt: (v) => `${v}%` },
-  { k: 'luck', label: 'LUCK', icon: 'crown', mul: 10, fmt: (v) => (v >= 0 ? '+' : '') + (v / 10).toFixed(1).replace(/\.0$/, '') },
+  { k: 'crit', label: 'CRIT', icon: 'crit', mul: 100, fmt: (v) => `${v}%` },
+  { k: 'luck', label: 'LUCK', icon: 'luck', mul: 10, fmt: (v) => (v >= 0 ? '+' : '') + (v / 10).toFixed(1).replace(/\.0$/, '') },
 ];
 
 const HITBOX = new THREE.MeshBasicMaterial({ visible: false });
@@ -827,8 +828,10 @@ export class Packing {
       const fl = this.statFlash.get(row.k);
       if (fl) { fl.t -= ui.dt; if (fl.t <= 0) this.statFlash.delete(row.k); }
       if (fl) ui.fill(cx - 3, cy - 1, cw + 6, 13, fl.up ? '#7ef08a' : '#ff7a6a', 0.14 * Math.min(1, fl.t * 2));
-      ui.icon(row.icon, cx, cy + 1);
-      ui.text(row.label, cx + 12, cy + 1, { font: 'small', color: K.dim, shadow: K.ink2 });
+      // v8g: the stat glyphs (src/ui/obj/glyphs.ts), the same hand-placed icons as the bag's stat rows
+      const gl = glyph(row.icon);
+      ui.img(gl, cx - 1, cy + Math.round((12 - gl.height) / 2));
+      ui.text(row.label, cx + 15, cy + 1, { font: 'small', color: K.dim, shadow: K.ink2 });
       const shown = ui.count('pack:st:' + row.k, v, { sfx: false });
       const color = v > b ? K.kelpL : v < b ? K.coralL : K.cream;
       ui.text(row.fmt(shown), cx + cw, cy, { font: 'body', color, outline: K.ink2, align: 'right' });
@@ -871,7 +874,7 @@ export class Packing {
     const ry = ui.h - 66 + y0, x0 = 14, step = 42, n = Math.max(3, this.medals.length);
     const rw = n * step + 10;
     // the label and a slim gold cord (sagging gently between the hang points; never drawn over a medallion)
-    // v8f: the label on a little gold-leaf plaque (the lux kit)
+    // v8g: the label on a little painted ochre plaque (the wood kit)
     const lw = Math.ceil(ui.measure('ABILITIES', 'small')) + 14;
     ui.img(skin('brass', lw, 13), x0, ry - 16);
     ui.text('ABILITIES', x0 + 7, ry - 13, { font: 'small', color: '#2a1606', shadow: '#f8dc8a' });

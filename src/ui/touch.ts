@@ -4,7 +4,7 @@
 //   - a floating MOVE STICK on the left of the screen: its ring appears where the thumb lands and the knob follows it
 //     (the ring trails the thumb if it wanders off); it feeds Input.axis() (analog) and, past half-way, the arrow
 //     keys (menus, the fishing QTE's arrow sequences)
-//   - round brass BUTTONS on the right, thumb-sized, clustered around the big ATTACK: DASH (held = Shift held: tap to
+//   - round wooden BUTTONS (painted faces in oak rims) on the right, thumb-sized, clustered around the big ATTACK: DASH (held = Shift held: tap to
 //     dart; hold for bullet time and DRAG the thumb off the key to aim (no drag: the auto-aimed foe), let go to
 //     dash-strike; v8f), GUARD (ability), SKILL (the selected slot) and the little CYCLE chip
 //     (ability2), USE (interact, with the screen's word on it), HEAL (the clams), BOMB; BAG and PAUSE up top right
@@ -16,8 +16,7 @@
 // Drawn on its own PixelUI over everything (the 640 x 360 UI grid; sizes are picked in CSS px so a thumb always fits).
 //
 //   const t = new TouchLayer(input); each frame: t.update(dt, spec, w, h, pixelRatio); overlays.push(t.layer) when t.visible
-import { luxCached, luxCanvas, luxPixel, goldLeaf, mix, LUX } from './pixel/lux';
-import { uiDensity } from './pixel/hd';
+import { woodRound, ropeRing, paintOf, W as WD } from './pixel/wood';
 import { PixelUI } from './pixel/ui';
 import { Px, hx, R, lerpC, type C } from './pixel/decor';
 import type { Input, TouchHook } from '../core/input';
@@ -62,55 +61,14 @@ const cache = new Map<string, HTMLCanvasElement>();
 const INK = hx('#0b1622');
 const GLASS = R.water, BRASS = R.brass;
 
-/** a round gold-bezelled enamel key (r in UI px): a polished gold bezel with an engraved ring, a deep lacquer or
- *  jewel-tinted enamel face lit from the top left with a glass sheen; sunk and lit up while pressed (UI density) */
+/** a round wooden key (r in UI px): an oak rim round a painted face in the key's colour, sunk while pressed (wood kit) */
 function keyArt(r: number, down: boolean, tint: string | undefined): HTMLCanvasElement {
-  const d = uiDensity();
-  return luxCached(`tkey|${r}|${down ? 1 : 0}|${tint ?? ''}|${d}`, () => {
-    const S = r * 2 + 2, [cv, c] = luxCanvas(S, S, d), m = S / 2;
-    if (tint === '#000000') { c.beginPath(); c.arc(m, m, r, 0, Math.PI * 2); c.fillStyle = '#000000'; c.fill(); return cv; }
-    const bw = Math.max(1.6, r * 0.13);
-    c.beginPath(); c.arc(m, m, r, 0, Math.PI * 2); c.fillStyle = '#140806'; c.fill();
-    c.beginPath(); c.arc(m, m, r - 0.5, 0, Math.PI * 2); c.fillStyle = goldLeaf(c, m - r, m - r, m + r, m + r); c.fill();
-    const rg = c.createRadialGradient(m - r * 0.3, m - r * 0.35, r * 0.2, m, m, r);
-    rg.addColorStop(0.72, 'rgba(255,248,220,0)'); rg.addColorStop(0.88, `rgba(255,248,220,${down ? 0.12 : 0.3})`); rg.addColorStop(1, 'rgba(60,30,4,0.45)');
-    c.fillStyle = rg; c.beginPath(); c.arc(m, m, r - 0.5, 0, Math.PI * 2); c.fill();
-    c.beginPath(); c.arc(m, m, r - bw * 0.55, 0, Math.PI * 2); c.strokeStyle = 'rgba(80,46,8,0.55)'; c.lineWidth = Math.max(1 / d, 0.35); c.stroke();
-    // the enamel face
-    const fr = r - bw;
-    c.beginPath(); c.arc(m, m, fr, 0, Math.PI * 2); c.fillStyle = '#0c0504'; c.fill();
-    const base = tint ? mix(tint, '#120806', down ? 0.35 : 0.58) : (down ? LUX.lacq[5] : LUX.lacq[3]);
-    const fg = c.createRadialGradient(m - fr * 0.25, m - fr * 0.3, 0, m, m, fr);
-    fg.addColorStop(0, mix(base, '#ffffff', down ? 0.22 : 0.12)); fg.addColorStop(0.65, base); fg.addColorStop(1, mix(base, '#000000', 0.55));
-    c.globalAlpha = 0.92; c.beginPath(); c.arc(m, m, fr - 0.4, 0, Math.PI * 2); c.fillStyle = fg; c.fill(); c.globalAlpha = 1;
-    // the inner shadow under the bezel, and a glass sheen arc top left
-    const sh = c.createRadialGradient(m, m, fr * 0.7, m, m, fr);
-    sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, `rgba(0,0,0,${down ? 0.55 : 0.4})`);
-    c.beginPath(); c.arc(m, m, fr - 0.4, 0, Math.PI * 2); c.fillStyle = sh; c.fill();
-    c.beginPath(); c.arc(m, m, fr * 0.74, Math.PI * 1.08, Math.PI * 1.45); c.strokeStyle = `rgba(255,250,235,${down ? 0.1 : 0.2})`; c.lineWidth = Math.max(0.8, fr * 0.1); c.lineCap = 'round'; c.stroke();
-    return luxPixel(cv);
-  });
+  if (tint === '#000000') return woodRound(r, null, false);
+  return woodRound(r, tint ? paintOf(tint) : WD.walnut, down);
 }
 
-/** the stick's ring: a fine gold ring round a faint dark dish, four small gold chevrons pointing out (UI density) */
-function ringArt(r: number): HTMLCanvasElement {
-  const d = uiDensity();
-  return luxCached(`tring|${r}|${d}`, () => {
-    const S = r * 2 + 2, [cv, c] = luxCanvas(S, S, d), m = S / 2;
-    c.beginPath(); c.arc(m, m, r - 1.5, 0, Math.PI * 2); c.fillStyle = 'rgba(10,5,4,0.35)'; c.fill();
-    c.beginPath(); c.arc(m, m, r - 0.6, 0, Math.PI * 2); c.strokeStyle = '#140806'; c.lineWidth = 2.2; c.stroke();
-    c.beginPath(); c.arc(m, m, r - 0.6, 0, Math.PI * 2); c.strokeStyle = goldLeaf(c, m - r, m - r, m + r, m + r); c.lineWidth = 1.3; c.stroke();
-    c.beginPath(); c.arc(m, m, r - 3.2, 0, Math.PI * 2); c.strokeStyle = 'rgba(214,170,90,0.35)'; c.lineWidth = Math.max(1 / d, 0.4); c.stroke();
-    const ch = Math.max(2.5, r * 0.08);
-    c.fillStyle = goldLeaf(c, m - r, m - r, m + r, m + r);
-    for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
-      c.save(); c.translate(m, m); c.rotate(a);
-      c.beginPath(); c.moveTo(r - 6, -ch); c.lineTo(r - 6 + ch, 0); c.lineTo(r - 6, ch); c.lineTo(r - 6 + ch * 0.45, 0); c.closePath(); c.fill();
-      c.restore();
-    }
-    return luxPixel(cv);
-  });
-}
+/** the stick's ring: a ring of twisted rope with four oak pegs pointing out */
+function ringArt(r: number): HTMLCanvasElement { return ropeRing(r); }
 
 /** hand-placed glyphs ('k' ink outline, 'w' cream light, 'm' / 'M' steel, 'y' / 'Y' gold, 'b' / 'B' leather,
  *  'r' / 'R' coral, 'p' pearl, 'c' sea-glass, 'g' kelp) */

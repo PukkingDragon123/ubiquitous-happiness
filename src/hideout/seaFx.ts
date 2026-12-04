@@ -1,12 +1,10 @@
-// v8e home + bag screen accents ("luxury"): calm and restrained. The v5 sea life (kelp, bubbles, caustics, barnacles)
-// is gone from the UI; those helpers stay as no-ops so old call sites keep compiling.
+// v8g home + bag screen accents (wood): the v5 sea life (kelp, bubbles, caustics, barnacles) is gone from the UI;
+// those helpers stay as no-ops so old call sites keep compiling.
 //
-//   rope(ui, x, y, len, vertical)        a slim gold cord (a lashing / hanging line)
-//   wobble(t)                            the entrance offset of a panel: a short ease-out rise (px; 0 once settled)
-//   const fx = new SeaFx(); fx.burst(x, y); fx.draw(ui, dt)   a small glint of gold sparkles (press, drops)
+//   rope(ui, x, y, len, vertical)        a twisted rope (a lashing / hanging line)
+//   const fx = new SeaFx(); fx.burst(x, y); fx.draw(ui, dt)   a knock of wood chips and dust (press, drops)
 import type { PixelUI } from '../ui/pixel/ui';
-import { luxGem } from '../ui/pixel/lux';
-import { uiDensity } from '../ui/pixel/hd';
+import { moteArt, puffArt } from '../ui/pixel/wood';
 
 /** (v8e: no UI bubbles) kept for API compatibility */
 export function bubble(_ui: PixelUI, _x: number, _y: number, _r: number, _a = 1) { /* none */ }
@@ -19,36 +17,38 @@ export function caustics(_ui: PixelUI, _x: number, _y: number, _w: number, _h: n
 /** (v8e: no barnacles on the UI) kept for API compatibility */
 export function barnacles(_ui: PixelUI, _x: number, _y: number, _seed = 1) { /* none */ }
 
-/** a slim gold cord: a dark core line with a lit gold strand, 2 px across */
+/** a twisted rope, 2 px across (a lashing / hanging line) */
 export function rope(ui: PixelUI, x: number, y: number, len: number, vertical = false) {
-  if (vertical) { ui.fill(x + 1, y, 2, len, '#2a1606', 0.9); ui.fill(x + 1, y, 1, len, '#d8a848'); }
-  else { ui.fill(x, y + 1, len, 2, '#2a1606', 0.9); ui.fill(x, y + 1, len, 1, '#d8a848'); }
+  for (let i = 0; i < len; i++) {
+    const tw = i & 3, a = tw < 2 ? '#d5a955' : '#906228', b = tw === 1 || tw === 2 ? '#b6853a' : '#674218';
+    if (vertical) { ui.fill(x + 1, y + i, 1, 1, a); ui.fill(x + 2, y + i, 1, 1, b); }
+    else { ui.fill(x + i, y + 1, 1, 1, a); ui.fill(x + i, y + 2, 1, 1, b); }
+  }
+  if (vertical) ui.fill(x + 3, y, 1, len, '#22130d', 0.6); else ui.fill(x, y + 3, len, 1, '#22130d', 0.6);
 }
 
-/** a panel's entrance: a short, calm ease-out rise (px; 0 once settled). t = seconds since it opened */
-export function wobble(t: number) { return t >= 0.3 ? 0 : Math.round(Math.pow(1 - t / 0.3, 3) * 8); }
+/** (v8g: the arrival is the kit's slam, ui.arrive) kept for API compatibility: always 0 */
+export function wobble(_t: number) { return 0; }
 
-/** a small glint of gold sparkles (press, drops): call burst(), then draw() every frame */
+/** a knock of wood chips and a puff of dust (press, drops): call burst(), then draw() every frame */
 export class SeaFx {
-  private p: { x: number; y: number; vx: number; vy: number; t: number; life: number; s: number }[] = [];
+  private p: { x: number; y: number; vx: number; vy: number; t: number; life: number; k: 0 | 1 }[] = [];
   burst(x: number, y: number, n = 7) {
-    n = Math.min(n, 6);
+    n = Math.min(n, 7);
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + 0.4;
-      const s = 14 + ((i * 37) % 11);
-      this.p.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: 0.4 + ((i * 13) % 5) * 0.04, s: i % 2 ? 3 : 4 });
+      const a = -Math.PI / 2 + ((i / Math.max(1, n - 1)) - 0.5) * 2.4;
+      const s = 30 + ((i * 37) % 17);
+      this.p.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: 0.45 + ((i * 13) % 5) * 0.05, k: i % 3 === 0 ? 0 : 1 });
     }
     if (this.p.length > 60) this.p.splice(0, this.p.length - 60);
   }
   draw(ui: PixelUI, dt: number) {
-    for (const q of this.p) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= Math.exp(-dt * 6); q.vy *= Math.exp(-dt * 6); }
+    for (const q of this.p) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= Math.exp(-dt * 3); q.vy += (q.k ? 160 : -10) * dt; }
     this.p = this.p.filter((q) => q.t < q.life);
-    if (!this.p.length) return;
-    const d = Math.max(1, Math.min(6, Math.round(uiDensity())));
     for (const q of this.p) {
-      const k = q.t / q.life, s = q.s * (1 - k * 0.5);
-      const g = luxGem(q.s, d);
-      ui.img(g, q.x - s / 2, q.y - s / 2, { alpha: 1 - k, w: s, h: s });
+      const k = q.t / q.life;
+      if (q.k) ui.img(moteArt(1), q.x, q.y, { alpha: 1 - k * k });
+      else { const art = puffArt(k < 0.3 ? 0 : k < 0.7 ? 1 : 2); ui.img(art, q.x - 2, q.y - 2, { alpha: 0.85 * (1 - k) }); }
     }
   }
 }

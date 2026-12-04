@@ -80,8 +80,8 @@ export function drawFloat(ui: PixelUI, lines: TagLine[], maxW: number, x: number
   const { rows, w, h } = floatRows(ui, lines, maxW);
   x = Math.round(x); y = Math.round(y);
   const a = alpha;
-  // v8f: the plate is the lux kit's lacquer card (velvet in a gold fillet, gold corner studs) with a cast shadow
-  // and a little gold-rimmed lacquer pointer under it at the thing it names
+  // v8g: the plate is the wood kit's walnut card with a hard cast shadow, and a little brass-rimmed pointer under
+  // it at the thing it names
   ui.fill(x + 2, y + 2, w, h, '#000000', 0.3 * a);
   ui.img(skin('dark', w, h), x, y, { alpha: a });
   if (px !== -1) {

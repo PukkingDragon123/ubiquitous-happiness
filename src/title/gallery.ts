@@ -1,11 +1,11 @@
-// v8f H10 BOSS GALLERY (the title's BOSSES page, lux kit): every boss of the deep, your attempts and best times, a
+// v8f H10 BOSS GALLERY (the title's BOSSES page; v8g wood, lowered on ropes): every boss of the deep, your attempts and best times, a
 // NORMAL / HARD / RADIANT toggle (HARD: faster, harder hitting, tougher; RADIANT: one hit kills you, and any contact),
 // FIGHT (that boss alone, a bare blobfish in its arena) and BOSS RUSH (all of them back to back, your HP carried).
 //   const g = new BossGalleryPanel(); g.open();
 //   const r = g.draw(ui, dt);   // null | 'close' | { ids, mode, rush }
 import { PixelUI } from '../ui/pixel/ui';
 import { KIT } from '../ui/pixel/skins';
-import { luxDivider, LUX_TEXT } from '../ui/pixel/lux';
+import { ropeDivider, WOOD_TEXT } from '../ui/pixel/wood';
 import { clamp01 } from '../core/math';
 import { BOSSES } from '../bosses';
 import { bossRecord } from '../bosses/records';
@@ -29,7 +29,7 @@ export class BossGalleryPanel {
     ui.block(0, 0, ui.w, ui.h);
     const W = Math.min(ui.w - 12, 360), H = Math.min(ui.h - 14, 262);
     const x = Math.round((ui.w - W) / 2), y = Math.round((ui.h - H) / 2) + 4;
-    ui.panel('wood', x, y, W, H, 'BOSSES', { id: 'gallery' });
+    ui.panel('wood', x, y, W, H, 'BOSSES', { id: 'gallery', enter: 'rope' });
     const close = ui.closeButton('gal:x', x + W - 15, y - 6, { size: 18, key: null });
     // the mode tabs
     const tabW = Math.min(84, Math.floor((W - 30) / 3));
@@ -41,7 +41,7 @@ export class BossGalleryPanel {
     const listH = Math.min(rowH * Math.ceil(BOSSES.length / 2), H - (compact ? 108 : 124));
     const clicked = ui.list('gal:list', lx, ly, lw, listH, BOSSES.length, rowH, (i, rx, ry, rw, hov) => {
       const b = BOSSES[i], rec = bossRecord(b.id), on = i === this.sel;
-      if (on) ui.fill(rx + 1, ry + 1, rw - 2, rowH - 2, '#e8c468', 0.22);
+      if (on) { ui.fill(rx + 1, ry + 1, rw - 2, rowH - 2, '#b87a1e', 0.35); ui.fill(rx + 1, ry + 1, 2, rowH - 2, '#ecc25a'); }
       else if (hov) ui.fill(rx + 1, ry + 1, rw - 2, rowH - 2, '#ffffff', 0.08);
       const best = mode === 'hard' ? rec.bestHard : mode === 'radiant' ? rec.bestRadiant : rec.best;
       ui.text(b.name, rx + 5, ry + 2, { font: 'small', color: on ? '#ffeab0' : rec.kills ? '#e8d8b0' : KIT.text, shadow: '#06141a' });
@@ -52,8 +52,8 @@ export class BossGalleryPanel {
     // the chosen boss: name, title, record, blurb
     const b = BOSSES[this.sel], rec = bossRecord(b.id);
     let yy = ly + listH + 6;
-    ui.img(luxDivider(W - 40, ui.hd), x + 20, yy - 3);
-    ui.text(`${b.name}, ${b.title}`, x + W / 2, yy + 2, { ...LUX_TEXT.heading, font: 'body', align: 'center', alpha: a });
+    ui.img(ropeDivider(W - 40), x + 20, yy - 4);
+    ui.text(`${b.name}, ${b.title}`, x + W / 2, yy + 2, { ...WOOD_TEXT.heading, font: 'body', align: 'center', alpha: a });
     yy += 18;
     const best = mode === 'hard' ? rec.bestHard : mode === 'radiant' ? rec.bestRadiant : rec.best;
     ui.text(`DANGER ${b.danger}/5  ATTEMPTS ${rec.attempts}  KILLS ${rec.kills}  BEST ${best !== undefined ? fmtTime(best) : '--:--'}`, x + W / 2, yy, { font: 'small', color: '#e8c468', shadow: '#06141a', align: 'center' });

@@ -1,5 +1,5 @@
-// v6 STAT ROWS: what packed gear adds up to, as lux slots instead of plain text lines. Each row is a velvet well in
-// a gold rim (an emerald / garnet gem keel on the left, a gold stud), a hand-authored pixel GLYPH
+// v6 STAT ROWS: what packed gear adds up to, as wooden slots instead of plain text lines. Each row is a groove cut in
+// walnut (a painted green / red keel on the left, a brass nail), a hand-authored pixel GLYPH
 // for the stat (src/ui/obj/glyphs.ts), the VALUE in big Jersey numerals and the label beside it. Rows pop in one by
 // one and flash when their value changes. Plus the POCKET METER: one stitched pocket per bag cell, filled ones in
 // worn brass leather (coral when the bag is full), the newest one popping.
@@ -10,28 +10,25 @@ import type { PixelUI } from '../pixel/ui';
 import { bigText } from './plates';
 import { hpify } from '../../combat/types';
 import { ramp } from './pixtex';
-import { luxWell } from '../pixel/lux';
+import { woodWell, toPix, nail, W as WD, tone } from '../pixel/wood';
 import { glyph, statGlyph } from './glyphs';
 
-// ------------------------------------------------------------------ the lux strip behind a row
-// v8f: a velvet well in a fine gold rim (src/ui/pixel/lux.ts) with a cut-gem keel down its left edge (emerald for a
-// gain, garnet for a loss) and a gold stud at the right end; the icon sits in a little gold-bezelled porthole
+// ------------------------------------------------------------------ the strip behind a row
+// v8g: a groove cut into walnut with a painted keel down its left edge (green for a gain, red for a loss: chipped
+// paint, lit on its left) and a brass nail at the right end
 const stripCache = new Map<string, HTMLCanvasElement>();
 function strip(w: number, h: number, good: boolean): HTMLCanvasElement {
   const key = `${w}|${h}|${good}`;
   let c = stripCache.get(key);
   if (c) return c;
-  const well = luxWell(w, h, 1, 'velvet', good ? 'teal' : 'oxblood');
-  c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d')!;
-  x.drawImage(well, 0, 0);
-  const f = (px: number, py: number, ww: number, hh: number, col: string) => { x.fillStyle = col; x.fillRect(px, py, ww, hh); };
-  const K = ramp(good ? '#2f9c58' : '#c8343e');
-  // the gem keel: an ink-cut faceted bar, lit on its left, a sparkle at the top
-  f(1, 2, 4, h - 4, '#140806'); f(2, 3, 2, h - 6, K[3]); f(2, 3, 1, h - 6, K[5]); f(3, Math.ceil(h / 2), 1, Math.floor(h / 2) - 3, K[1]);
-  f(2, 3, 1, 1, '#ffffff');
-  // a gold stud at the right end
-  f(w - 5, Math.floor(h / 2) - 1, 3, 3, '#5a3608'); f(w - 5, Math.floor(h / 2) - 1, 2, 2, '#f3d98e'); f(w - 5, Math.floor(h / 2) - 1, 1, 1, '#fff6d6');
+  const p = toPix(woodWell(w, h, 'walnut'));
+  const P = good ? WD.green : WD.red;
+  for (let j = 2; j < h - 2; j++) {
+    p.set(1, j, WD.ink); p.set(2, j, tone(P, j === 2 ? 7 : 5)); p.set(3, j, tone(P, j < h / 2 ? 4 : 3)); p.set(4, j, WD.ink);
+  }
+  if (h > 9) { p.set(3, Math.floor(h / 2) + 1, tone(WD.oak, 7)); p.set(2, h - 4, tone(WD.oak, 6)); }
+  nail(p, w - 6, Math.floor(h / 2) - 1, WD.brass);
+  c = p.done();
   stripCache.set(key, c);
   return c;
 }

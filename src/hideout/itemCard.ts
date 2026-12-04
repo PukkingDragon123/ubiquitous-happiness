@@ -1,7 +1,7 @@
 // v5 "diver's kit" item info, shared by the backpack screen, the stash / workbench panels and the packing scene, so
 // an item reads the same everywhere: a brass-bezelled DISPLAY WINDOW (the caller puts a turning 3D model or the item's
 // live pixel icon in it), the name in its rarity colour, kind + footprint + stack, the stat lines, the flavour line, its SET
-// chips with progress, and what it fuses with. All text is light ink on a dark lacquer card.
+// chips with progress, and what it fuses with. All text is light ink on a dark walnut card.
 //
 //   modelWindow(ui, x, y, size, rarity)                 the recessed window art (draw the model over it)
 //   const h = itemHead(ui, id, x, y, w, { level, n })    name / kind / footprint; returns its height

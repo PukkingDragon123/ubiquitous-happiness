@@ -34,7 +34,7 @@ import { easeOutBack } from '../core/math';
 import { K, modelWindow, itemHead, itemBody, buildLines, setRow, footprint } from '../hideout/itemCard';
 import { statRows, pocketMeter } from '../ui/obj/statRows';
 import { SeaFx } from '../hideout/seaFx';
-import { luxCached, luxCanvas, luxPixel, luxFrame } from '../ui/pixel/lux';
+import { woodCached, woodFrame, frameWithTray } from '../ui/pixel/wood';
 import { uiDensity, uiSize } from '../ui/pixel/hd';
 
 export interface BackpackEnter { run: Run; onClose?: () => void }
@@ -70,30 +70,16 @@ type Fill = (px: number, py: number, w: number, h: number, col: string) => void;
 /** a domed brass rivet (3 x 3) */
 function rivet(f: Fill, x: number, y: number) { f(x - 1, y - 1, 4, 4, BR.out); f(x, y, 3, 3, BR.b); f(x, y, 2, 1, BR.l); f(x, y, 1, 1, BR.w); f(x + 2, y + 2, 1, 1, BR.d); }
 
-/** the bag for an nw x nh grid of c px cells (v8e "luxury"): a lacquered case with a gold double rule and cast
- *  corners round a teal velvet lining, the pockets marked by fine gold hairlines; the grid's top-left is at
- *  (EXT + SIDE, TOP) */
+/** the bag for an nw x nh grid of c px cells (v8g wood): an oak-beamed case round sea-stained boards, the pockets a
+ *  fitted tray of sunk cubbies; the grid's top-left is at (EXT + SIDE, TOP) */
 function packArt(nw: number, nh: number, c: number): HTMLCanvasElement {
-  const d = uiDensity();
-  return luxCached(`bpPack|${nw}x${nh}|${c}|${d}`, () => {
-    const gw = nw * c, gh = nh * c, W = gw + (SIDE + EXT) * 2, H = TOP + gh + BOT + 1;
-    const [cv, x] = luxCanvas(W, H, d);
-    x.drawImage(luxFrame(W, H, d, { inset: 'velvet', tone: 'teal', pad: [EXT + SIDE, TOP, EXT + SIDE, BOT + 1], cartouche: false }), 0, 0, W, H);
-    const gx0 = EXT + SIDE, gy0 = TOP;
-    // the pockets: fine gold hairlines, a tiny gold dot where they cross
-    x.strokeStyle = 'rgba(214,170,90,0.26)'; x.lineWidth = Math.max(1 / d, 0.4);
-    for (let i = 1; i < nw; i++) { x.beginPath(); x.moveTo(gx0 + i * c, gy0 + 1); x.lineTo(gx0 + i * c, gy0 + gh - 1); x.stroke(); }
-    for (let j = 1; j < nh; j++) { x.beginPath(); x.moveTo(gx0 + 1, gy0 + j * c); x.lineTo(gx0 + gw - 1, gy0 + j * c); x.stroke(); }
-    x.fillStyle = 'rgba(240,208,138,0.7)';
-    for (let i = 1; i < nw; i++) for (let j = 1; j < nh; j++) { x.beginPath(); x.arc(gx0 + i * c, gy0 + j * c, 0.7, 0, Math.PI * 2); x.fill(); }
-    return luxPixel(cv);
-  });
+  const gw = nw * c, gh = nh * c, W = gw + (SIDE + EXT) * 2, H = TOP + gh + BOT + 1;
+  return frameWithTray(W, H, { inset: 'sea', pad: [EXT + 6, 11, EXT + 6, 7], seed: 19, lash: true }, nw, nh, c, EXT + SIDE, TOP);
 }
 
-/** the seabed tray (what is left behind): a lacquered tray with a gold rule round a dark leather bed */
+/** the seabed tray (what is left behind): a slim oak rim round walnut boards */
 function trayArt(w: number, h: number): HTMLCanvasElement {
-  const d = uiDensity();
-  return luxCached(`bpTray|${w}|${h}|${d}`, () => luxFrame(w, h, d, { inset: 'velvet', tone: 'leather', pad: [7, 7, 7, 7], cartouche: false }));
+  return woodCached(`bpTray|${w}|${h}`, () => woodFrame(w, h, { inset: 'walnut', pad: [6, 6, 6, 6], straps: false, nails: w >= 100, seed: 29 }));
 }
 
 // ------------------------------------------------------------------ the screen

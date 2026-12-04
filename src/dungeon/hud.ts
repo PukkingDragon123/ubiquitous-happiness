@@ -13,7 +13,7 @@
 //   const hud = new DungeonHud();  overlays: [..., hud.ui.layer];  hud.resize(w, h, pr)
 //   const act = hud.draw(dt, state, input)   -> 'resume' | 'bag' | 'quit' | 'mail:send' | 'mail:close' | 'mail:mats' | 'mail:<uid>' | null
 //   hud.l.title(...) / hud.l.areaCard(...) / hud.l.pickup(id) / hud.l.flash('pack')
-import { luxGem } from '../ui/pixel/lux';
+import { stud } from '../ui/pixel/wood';
 import { PixelUI, keyName } from '../ui/pixel/ui';
 import { Hud, type HudData } from '../ui/hud3';
 import * as THREE from 'three';
@@ -236,7 +236,7 @@ export class DungeonHud {
     for (let i = 0; i < cap0; i++) {
       const on = i < m.used, over = i >= m.capacity;
       const bump = on && i === m.used - 1 ? Math.max(0, 1 - this.lastPick * 5) : 0;
-      ui.img(luxGem(8, ui.hd, on), sx0 + i * step, rowY + 1 - Math.round(bump * 3), { alpha: a * (over ? 0.5 + 0.5 * Math.sin(this.t * 10) : on ? 1 : 0.55) });
+      ui.img(stud(8, on), sx0 + i * step, rowY + 1 - Math.round(bump * 3), { alpha: a * (over ? 0.5 + 0.5 * Math.sin(this.t * 10) : on ? 1 : 0.55) });
     }
     this.lastPick += 1 / 60;
     const left = m.capacity - m.used;

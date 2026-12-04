@@ -16,7 +16,7 @@
 //
 // Widgets return their result directly (button -> clicked, slider -> new value, tabs -> index, list -> clicked
 // row). Anything drawn with panel()/block() swallows the mouse: check `ui.overUI` before world interaction.
-import { luxGem } from './lux';
+import { moteArt, puffArt, glintArt, W as WOOD } from './wood';
 import { uiSize } from './hd';
 import * as THREE from 'three';
 import type { Input } from '../../core/input';
@@ -181,6 +181,7 @@ export class PixelUI {
   private tips: (() => void)[] = [];
   private lists = new Map<string, ListState>();
   private lastHot: string | null = null;
+  private lastCreak = -9;
   t = 0;
   sfx = true;
   /** tint applied to the layer quad (fade the whole UI) */
@@ -312,14 +313,24 @@ export class PixelUI {
     const later = this.laterQ; this.laterQ = [];
     if (!this.fixed) { later.push(...PixelUI.overlay); PixelUI.overlay = []; }
     for (const d of later) d(this);
+    // pieces that stopped being drawn this frame: a puff of dust where they stood
+    for (const [k, sl] of this.slabs) if (sl.last < this.frameNo) { if (sl.last === this.frameNo - 1 && sl.landed && this.pop && sl.style !== 'none') this.leave(sl); this.slabs.delete(k); }
+    this.drawLife();
     this.drawFx();
     for (const t of this.tips) t();
     if (this.drawCursor && this.inside && this.cursorVisible && !PixelUI.touch) {
       const c = cursorTex(this.cursor);
       this.ctx.drawImage(c.cv, this.mx - c.hx, this.my - c.hy, c.w, c.h);
     }
-    if (this.hot && this.hot !== this.lastHot && this.sfx) audio.play('k_tick1', { vol: 0.12, dry: true, rate: 1.3 });
+    // hover: the wood creaks (softly, never more than ~16 a second)
+    if (this.hot && this.hot !== this.lastHot && this.sfx && this.t - this.lastCreak > 0.06) { this.lastCreak = this.t; audio.play('creak3', { vol: 0.07, dry: true, rate: 1.3 + ((this.frameNo * 7) % 5) * 0.09 }); audio.play('k_tick1', { vol: 0.05, dry: true, rate: 1.3 }); }
     this.lastHot = this.hot;
+    // a heavy landing nudges the whole UI down a pixel or two for a moment
+    if (!this.fixed) {
+      const ne = (performance.now() - PixelUI.nudgeAt) / 1000;
+      const nud = ne < 0.05 ? PixelUI.nudgeAmp : ne < 0.12 ? Math.ceil(PixelUI.nudgeAmp / 2) : 0;
+      this.quad.position.y = this.devH - nud * this.scale;
+    }
     (this.quad.material as THREE.MeshBasicMaterial).opacity = this.opacity;
     this.tex.needsUpdate = true;
     if (!this.fixed) PixelUI.lastDrawn.set(this, performance.now());
@@ -433,39 +444,172 @@ export class PixelUI {
     for (const m of [this.animSeen, this.eased, this.bars] as Map<string, { last: number }>[]) for (const [k, v] of m) if (v.last < old) m.delete(k);
   }
 
-  // ---------------------------------------------------------------- motion (v8e: calm; no critters, kelp or rope)
-  /** set false (or &uideco=0) to switch off the small UI particles (bubbles, hover sparkle) */
+  // ---------------------------------------------------------------- motion (v8g: wood that lives)
+  /** set false (or &uideco=0) to switch off the small UI particles (dust, chips, glints, motes) */
   deco = new URLSearchParams(location.search).get('uideco') !== '0';
-  private fx: { x: number; y: number; vx: number; vy: number; t: number; life: number; r: number; kind: 'bubble' | 'drop'; ph: number; delay: number }[] = [];
-  /** release a bubble at (x, y) UI px: it wobbles up and fades (o.r 1..3 UI px, o.vy UI px/s, o.delay s) */
+  private fx: { x: number; y: number; vx: number; vy: number; t: number; life: number; r: number; kind: 'mote' | 'chip' | 'puff'; ph: number; delay: number }[] = [];
+  /** a dust mote at (x, y) UI px that drifts up and fades (the old bubble call: o.r 1..3, o.vy UI px/s, o.delay s) */
   bubble(x: number, y: number, o: { r?: number; vy?: number; life?: number; delay?: number } = {}) {
-    if (!this.deco || this.fx.length > 90) return;
-    this.fx.push({ x, y, vx: 0, vy: o.vy ?? -16, t: 0, life: o.life ?? 1.1 + ((x * 7 + y * 3) % 10) / 20, r: o.r ?? 1, kind: 'bubble', ph: (x * 0.37 + y * 0.11) % 6.28, delay: o.delay ?? 0 });
+    if (!this.deco || this.fx.length > 110) return;
+    this.fx.push({ x, y, vx: 0, vy: o.vy ?? -16, t: 0, life: o.life ?? 1.1 + ((x * 7 + y * 3) % 10) / 20, r: o.r ?? 1, kind: 'mote', ph: (x * 0.37 + y * 0.11) % 6.28, delay: o.delay ?? 0 });
   }
-  /** a little splash: droplets thrown up from (x, y) that fall back, plus a couple of bubbles */
+  /** a knock: wood chips thrown up from (x, y) that fall back, and a puff of dust */
   splash(x: number, y: number, n = 4) {
     if (!this.deco) return;
-    for (let i = 0; i < n; i++) this.fx.push({ x: x + (i - n / 2) * 2, y, vx: (i - (n - 1) / 2) * 12, vy: -34 - (i % 2) * 10, t: 0, life: 0.45, r: 1, kind: 'drop', ph: 0, delay: 0 });
-    this.bubble(x - 3, y, { r: 1, vy: -20 }); this.bubble(x + 4, y, { r: 1, vy: -14, delay: 0.08 });
+    for (let i = 0; i < n; i++) this.fx.push({ x: x + (i - n / 2) * 2, y, vx: (i - (n - 1) / 2) * 14, vy: -38 - (i % 2) * 12, t: 0, life: 0.5, r: 1, kind: 'chip', ph: i, delay: 0 });
+    this.dust(x, y, 2);
+  }
+  /** a puff of dust at (x, y): n small clouds spreading sideways and up a little, settling as they fade */
+  dust(x: number, y: number, n = 3, spread = 1) {
+    if (!this.deco || this.fx.length > 110) return;
+    for (let i = 0; i < n; i++) {
+      const s = ((i * 37 + Math.round(x * 3 + y)) % 7) / 7, dir = i % 2 ? 1 : -1;
+      this.fx.push({ x: x + dir * s * 3, y: y - s * 2, vx: dir * (10 + s * 18) * spread, vy: -6 - s * 10, t: 0, life: 0.34 + s * 0.16, r: 1, kind: 'puff', ph: s * 6, delay: i * 0.015 });
+    }
   }
   private stepFx(dt: number) {
     for (const p of this.fx) {
       if (p.delay > 0) { p.delay -= dt; continue; }
       p.t += dt;
-      if (p.kind === 'drop') { p.vy += 140 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
-      else { p.y += p.vy * 0.45 * dt; }
+      if (p.kind === 'chip') { p.vy += 150 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+      else if (p.kind === 'puff') { const k = Math.exp(-dt * 7); p.vx *= k; p.vy *= k; p.x += p.vx * dt; p.y += p.vy * dt; }
+      else { p.y += p.vy * 0.4 * dt; p.x += Math.sin(p.t * 3 + p.ph) * 4 * dt; }
     }
     this.fx = this.fx.filter((p) => p.t < p.life);
   }
   private drawFx() {
+    const c = this.ctx;
     for (const p of this.fx) {
       if (p.delay > 0) continue;
-      const a = Math.min(1, (p.life - p.t) / 0.25) * Math.min(1, p.t / 0.08);
-      // v8e: calm gold glints (no bubbles): a drop is a fleck of gold, a "bubble" a small twinkling diamond
-      if (p.kind === 'drop') { this.ctx.globalAlpha = a; this.ctx.fillStyle = '#f0d08a'; this.ctx.fillRect(p.x, p.y, 1, 1); this.ctx.globalAlpha = 1; continue; }
-      const tw = 0.75 + 0.25 * Math.sin(p.t * 9 + p.ph), S = (2 + p.r) * tw;
-      const b = luxGem(4, this.hd);
-      this.ctx.globalAlpha = a * 0.9; this.ctx.drawImage(b, p.x - S / 2, p.y - S / 2, S, S); this.ctx.globalAlpha = 1;
+      const a = Math.min(1, (p.life - p.t) / 0.2) * Math.min(1, p.t / 0.05);
+      c.globalAlpha = a;
+      if (p.kind === 'chip') c.drawImage(moteArt(1), Math.round(p.x), Math.round(p.y));
+      else if (p.kind === 'puff') { const k = p.t / p.life, art = puffArt(k < 0.25 ? 0 : k < 0.65 ? 1 : 2); c.globalAlpha = a * 0.85; c.drawImage(art, Math.round(p.x - art.width / 2), Math.round(p.y - art.height / 2)); }
+      else { const tw = 0.6 + 0.4 * Math.sin(p.t * 7 + p.ph); c.globalAlpha = a * tw; c.drawImage(moteArt(p.r > 1 ? 2 : 0), Math.round(p.x), Math.round(p.y)); }
+    }
+    c.globalAlpha = 1;
+  }
+
+  // ---------------------------------------------------------------- arrivals (v8g)
+  /** the whole UI layer's nudge (UI px down) after a heavy landing; decays in ~0.15 s */
+  static nudgeAmp = 0;
+  static nudgeAt = -9;
+  private slabs = new Map<string, { x: number; y: number; w: number; h: number; last: number; landed: boolean; started: boolean; style: 'slam' | 'rope' | 'none'; big: boolean }>();
+  private topSlab: { x: number; y: number; w: number; h: number; big: boolean; t0: number } | null = null;
+  private static lastThud = 0;
+  /**
+   * v8g: a heavy wooden piece arriving at (x, y, w, h). 'slam' drops it 16 px onto its spot (accelerating), where it
+   * lands with a thunk, a puff of dust off its bottom edge and a nudge of the whole UI, then rocks 2 px; 'rope'
+   * lowers it from above the screen (a rope creak), decelerating, and lets it bob 3 px on the ropes; 'none' places
+   * it. Returns this frame's y offset (0 once settled, ~0.25 s). The frame after it stops being drawn, a puff of dust
+   * where it stood and a soft clatter. Call it every frame the piece is drawn, with a stable key.
+   */
+  arrive(key: string, x: number, y: number, w: number, h: number, style: 'slam' | 'rope' | 'none' = 'slam'): number {
+    const t = this.pop && style !== 'none' ? this.anim('arrive:' + key) : 9;
+    let s = this.slabs.get(key);
+    if (!s || s.last < this.frameNo - 1) { s = { x, y, w, h, last: this.frameNo, landed: t > 0.5, started: t > 0.5, style, big: w >= 140 && h >= 90 }; this.slabs.set(key, s); }
+    s.x = x; s.y = y; s.w = w; s.h = h; s.last = this.frameNo; s.style = style; s.big = w >= 140 && h >= 90;
+    if (!this.topSlab || s.big || !this.topSlab.big) this.topSlab = { x, y, w, h, big: s.big, t0: this.t - t };
+    if (!s.started) { s.started = true; if (style === 'rope') this.thud('rope_creak1', 0.14, 1.25); else this.thud('swish_a', 0.12, 0.8); }
+    const T = style === 'rope' ? 0.22 : 0.1;
+    if (t < T) {
+      const k = t / T;
+      return style === 'rope' ? -Math.round(Math.pow(1 - k, 3) * (y + h + 10)) : -Math.round((1 - k * k) * 16);
+    }
+    if (!s.landed) { s.landed = true; this.land(x, y, w, h, style); }
+    const u = t - T;
+    if (style === 'slam' && u < 0.14) return -Math.round(Math.sin(Math.PI * u / 0.14) * 2);
+    if (style === 'rope' && u < 0.3) return Math.round(Math.sin(Math.PI * u / 0.15) * 3 * (1 - u / 0.3));
+    return 0;
+  }
+  private thud(id: string, vol: number, rate = 1) {
+    if (!this.sfx) return;
+    const now = performance.now();
+    if (now - PixelUI.lastThud < 70) return;
+    PixelUI.lastThud = now;
+    audio.play(id, { vol, dry: true, rate });
+  }
+  private land(x: number, y: number, w: number, h: number, style: 'slam' | 'rope' | 'none') {
+    const big = w >= 140 && h >= 90;
+    this.thud(style === 'rope' ? 'wood_knock1' : big ? 'box_thud' : 'wood_knock1', big ? 0.34 : 0.22, big ? 0.85 : 1.15);
+    if (style === 'slam' || big) { PixelUI.nudgeAmp = big ? 2 : 1; PixelUI.nudgeAt = performance.now(); }
+    // dust off the bottom edge (and the corners)
+    const n = Math.max(2, Math.min(6, Math.round(w / 70)));
+    for (let i = 0; i <= n; i++) this.dust(x + 4 + ((w - 8) * i) / n, y + h - 1, i === 0 || i === n ? 3 : 1, 1.2);
+    if (big) { this.dust(x + 1, y + h * 0.6, 1, 0.6); this.dust(x + w - 2, y + h * 0.6, 1, 0.6); }
+  }
+  private leave(s: { x: number; y: number; w: number; h: number; big: boolean }) {
+    this.thud('wood_close2', s.big ? 0.2 : 0.12, 1.1);
+    const n = Math.max(2, Math.min(5, Math.round(s.w / 90)));
+    for (let i = 0; i <= n; i++) this.dust(s.x + 4 + ((s.w - 8) * i) / n, s.y + s.h - 2, 2, 1);
+    for (let i = 1; i < n; i++) this.dust(s.x + ((s.w) * i) / n, s.y + 2, 1, 0.8);
+  }
+  /** shift everything drawn after this by dy (a piece that arrives carries its contents with it) */
+  carry(dy: number) { this.liftY = dy; }
+  /**
+   * two ropes from the top of the screen down to a hanging piece's top corners (x0, x1 at y), swaying a little;
+   * each rope is a 2 px twisted cord with a dark side
+   */
+  ropes(x0: number, x1: number, y: number, sway = 0) {
+    for (const rx of [x0, x1]) {
+      const top = -2, n = Math.max(0, Math.round(y - top));
+      for (let j = 0; j < n; j++) {
+        const k = j / Math.max(1, n), xx = Math.round(rx + sway * Math.sin(k * Math.PI) );
+        const tw = (j + Math.round(this.t * 0)) & 3;
+        this.ctx.fillStyle = tw < 2 ? '#d5a955' : '#906228'; this.ctx.fillRect(xx, top + j, 1, 1);
+        this.ctx.fillStyle = tw === 1 || tw === 2 ? '#b6853a' : '#674218'; this.ctx.fillRect(xx + 1, top + j, 1, 1);
+        this.ctx.fillStyle = '#22130d'; this.ctx.globalAlpha = 0.7; this.ctx.fillRect(xx + 2, top + j, 1, 1); this.ctx.globalAlpha = 1;
+      }
+    }
+  }
+  /**
+   * a page turning over (codex tabs, the ending's pages): a parchment sheet hinged at the left edge of (x, y, w, h)
+   * swinging over to the left, foreshortened, its face shading as it turns and its back darker; k 0 -> 1
+   */
+  pageTurn(x: number, y: number, w: number, h: number, k: number) {
+    if (k <= 0 || k >= 1) return;
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const cw = Math.round(w * Math.cos(Math.PI * e)), lift = Math.round(Math.sin(Math.PI * e) * 4);
+    const front = cw > 0, pw = Math.abs(cw);
+    if (pw < 1) return;
+    const px = front ? x : x - pw, py = y - lift, ph = h + lift * 2;
+    const face = front ? (e < 0.25 ? '#e6d1a1' : '#d4b884') : '#b89766', edge = front ? '#fbf2da' : '#94744f';
+    this.fill(px + 2, py + 3, pw, ph, '#05030a', 0.3);
+    this.fill(px, py, pw, ph, '#3e2a22');
+    this.fill(px + 1, py + 1, pw - 2, ph - 2, face);
+    // the leading edge curls toward the light; a shade band beside the hinge
+    const lead = front ? px + pw - 3 : px + 1;
+    this.fill(lead, py + 1, 2, ph - 2, edge);
+    this.fill(front ? px + 1 : px + pw - 4, py + 1, 3, ph - 2, '#94744f', 0.55);
+    // a few ruled lines that squash with the sheet
+    for (let j = py + 10; j < py + ph - 8; j += 9) this.fill(px + 4, j, Math.max(0, pw - 9), 1, front ? '#b89766' : '#6a4d3a', 0.6);
+  }
+
+  /** the idle life of the top-most big piece: dust motes turning in the air over it, a glint off a brass strap */
+  private drawLife() {
+    const s = this.topSlab; this.topSlab = null;
+    if (!s || !this.deco || !this.pop) return;
+    const c = this.ctx, age = this.t - s.t0;
+    if (age < 0.3) return;
+    if (s.big) {
+      const n = Math.min(9, Math.max(4, Math.round((s.w * s.h) / 9000)));
+      const iw = s.w - 24, ih = s.h - 30;
+      for (let i = 0; i < n; i++) {
+        const h1 = ((i * 2654435761) >>> 0) / 4294967296, h2 = ((i * 40503 + 977) % 1000) / 1000, sp = 0.5 + h2;
+        const px = s.x + 12 + ((h1 * iw + Math.sin(this.t * 0.4 * sp + i) * 10 + this.t * 3 * sp) % iw + iw) % iw;
+        const py = s.y + 18 + ((h2 * ih - this.t * 4 * sp) % ih + ih) % ih;
+        const a = Math.max(0, Math.sin(this.t * 0.9 * sp + i * 1.7)) * 0.75 * Math.min(1, (age - 0.3) * 2);
+        if (a < 0.05) continue;
+        c.globalAlpha = a; c.drawImage(moteArt(i % 4 === 0 ? 2 : 0), Math.round(px), Math.round(py));
+      }
+      c.globalAlpha = 1;
+    }
+    // a brass glint: every few seconds a sparkle on a strap rivet at a top corner (left, then right)
+    const per = 4.2, ph = (this.t + s.x * 0.01) % per, side = Math.floor((this.t + s.x * 0.01) / per) % 2;
+    if (ph < 0.36 && s.w >= 80) {
+      const k = Math.sin((ph / 0.36) * Math.PI), art = glintArt(k > 0.6 ? 1 : 0);
+      const gx = side ? s.x + s.w - 7 : s.x + 6, gy = s.y + 6;
+      c.globalAlpha = k; c.drawImage(art, Math.round(gx - art.width / 2), Math.round(gy - art.height / 2)); c.globalAlpha = 1;
     }
   }
 
@@ -553,52 +697,50 @@ export class PixelUI {
 
   /**
    * a panel: the skin, an optional title (a driftwood plank sign on the frame for 'wood' / 'stone' / 'cream', a
-   * heading inside for the others), a POP-IN the first frames it is drawn (the frame springs from 86% with an
-   * overshoot and a damped water wobble, bubbles burst off its bottom edge, the content fades + rises in), and the
-   * live ocean decorations of panelFx() (caustic light, a swaying kelp strand, a dangling rope end, bubbles). The pop
-   * is keyed by o.id, else kind + title (+ its order among same-keyed panels this frame); pass a stable o.id for
-   * panels whose title changes, o.pop: false to skip the pop, o.deco: false to skip the decorations.
+   * heading inside for the others), and an ARRIVAL the first frames it is drawn (v8g: heavy wooden panels SLAM down
+   * with a thunk, dust off the bottom edge and a screen nudge; o.enter 'rope' lowers it on two ropes with a bob; the
+   * content rides along), plus the live decorations of panelFx(). The arrival is keyed by o.id, else kind + title
+   * (+ its order among same-keyed panels this frame); pass a stable o.id for panels whose title changes, o.pop:
+   * false or o.enter 'none' to skip it, o.deco: false to skip the decorations.
    */
-  panel(kind: SkinKind, x: number, y: number, w: number, h: number, title?: string, o: { titleStyle?: TextOpts; alpha?: number; id?: string; pop?: boolean; deco?: boolean } = {}) {
+  panel(kind: SkinKind, x: number, y: number, w: number, h: number, title?: string, o: { titleStyle?: TextOpts; alpha?: number; id?: string; pop?: boolean; deco?: boolean; enter?: 'slam' | 'rope' | 'none' } = {}) {
     this.block(x, y, w, h);
     this.fadeK = 1; this.liftY = 0;
     let key = o.id ?? `${kind}|${title ?? ''}`;
     const n = this.panelN.get(key) ?? 0; this.panelN.set(key, n + 1);
     if (!o.id) key += '#' + n;
-    // v8e: a calm entrance: the panel fades in while it settles 6 px upward (ease-out, no wobble, no bubbles)
-    const pt = this.pop && o.pop !== false ? this.anim('panel:' + key) : 9;
-    let fy = y, fa = o.alpha ?? 1;
-    const fx = x, fw = w, fh = h;
-    if (pt < 0.3) { const k = Math.min(1, pt / 0.26); fy = y + Math.round((1 - (1 - Math.pow(1 - k, 3))) * 6); fa *= Math.min(1, pt / 0.16); }
-    // seated on the scene: a soft drop shadow down-right
+    // v8g: heavy wooden panels SLAM into place (a thunk, dust off the bottom edge, a nudge), or come down on ropes
     const heavy = (kind === 'wood' || kind === 'stone' || kind === 'cream' || kind === 'dark') && w >= 80 && h >= 40;
+    const style = o.pop === false ? 'none' : o.enter ?? (heavy ? 'slam' : 'none');
+    const dy = this.arrive('panel:' + key, x, y, w, h, style);
+    const fy = y + dy, fa = o.alpha ?? 1;
+    const fx = x, fw = w, fh = h;
+    if (style === 'rope') { const ri = Math.max(10, Math.round(w * 0.16)); this.ropes(fx + ri, fx + fw - ri - 3, fy + 3); }
     if (heavy) this.seat(fx, fy, fw, fh, fa);
     this.frame(kind, fx, fy, fw, fh, fa);
     if (title) {
       const lacq = kind === 'wood' || kind === 'stone' || kind === 'cream';
-      const st: TextOpts = o.titleStyle ?? (lacq ? { font: 'title', color: '#2a1604', shadow: '#fff1c4' } : kind === 'paper' || kind === 'insetCream' ? { font: 'title', color: KIT.textInk, shadow: null } : kind === 'blueprint' || kind === 'card' ? { font: 'title', color: '#ffffff', shadow: '#0a2046' } : { font: 'title', color: KIT.cream[3], outline: KIT.ink, shadow: '#000000' });
+      const st: TextOpts = o.titleStyle ?? (lacq ? { font: 'title', color: '#2a160c', shadow: '#f5ebcf' } : kind === 'paper' || kind === 'insetCream' ? { font: 'title', color: KIT.textInk, shadow: null } : kind === 'blueprint' || kind === 'card' ? { font: 'title', color: '#f6ead0', shadow: '#0a1522' } : { font: 'title', color: KIT.cream[3], outline: KIT.ink, shadow: '#000000' });
       const f = st.font ?? 'title';
       const tw = this.measure(title, f);
       if (lacq) {
-        // a driftwood plank sign nailed over the top frame
+        // a painted sign plank nailed over the top beam
         const pw = Math.ceil(tw) + 30, ph = Math.round(this.cap(f)) + 10;
         const px = fx + Math.round((fw - pw) / 2), py = fy - Math.round(ph / 2) + 3;
         this.frame('plaque', px, py, pw, ph, fa);
         this.text(title, fx + fw / 2, py + Math.round((ph - this.cap(f)) / 2) - 1, { ...st, align: 'center', alpha: (st.alpha ?? 1) * Math.min(1, fa) });
       } else this.text(title, fx + PAD[kind][0] + 2, fy + PAD[kind][1] + 2, { ...st, alpha: (st.alpha ?? 1) * Math.min(1, fa) });
     }
-    if (pt < 0.3) {
-      // the content fades in and rises 3 px as the frame settles
-      const c = Math.max(0, Math.min(1, (pt - 0.06) / 0.14));
-      this.fadeK = c; this.liftY = Math.round((1 - c) * 3);
-    }
+    // the contents ride with the panel
+    this.liftY = dy;
   }
-  /** seat a panel on the scene: a soft drop shadow down-right (call BEFORE drawing the frame) */
+  /** seat a panel on the scene: a hard pixel shadow cast down-right (call BEFORE drawing the frame) */
   seat(x: number, y: number, w: number, h: number, alpha = 1) {
-    const c = this.ctx; c.save(); c.globalAlpha = alpha * this.fadeK;
-    c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 10 * this.hd; c.shadowOffsetX = 3 * this.hd; c.shadowOffsetY = 5 * this.hd;
-    c.fillStyle = '#000000'; c.fillRect(Math.round(x) + 3, Math.round(y + this.liftY) + 3, Math.round(w) - 6, Math.round(h) - 6);
-    c.restore();
+    const c = this.ctx, X = Math.round(x), Y = Math.round(y + this.liftY), Wd = Math.round(w), H = Math.round(h);
+    c.fillStyle = '#05030a';
+    c.globalAlpha = 0.42 * alpha * this.fadeK; c.fillRect(X + 4, Y + H, Wd - 3, 3); c.fillRect(X + Wd, Y + 5, 3, H - 2);
+    c.globalAlpha = 0.2 * alpha * this.fadeK; c.fillRect(X + 6, Y + H + 3, Wd - 4, 2); c.fillRect(X + Wd + 3, Y + 8, 2, H - 3);
+    c.globalAlpha = 1;
   }
   /** content rect inside a panel skin */
   inner(kind: SkinKind, x: number, y: number, w: number, h: number) { const p = PAD[kind]; return { x: x + p[0], y: y + p[1], w: w - p[0] - p[2], h: h - p[1] - p[3] }; }
@@ -634,7 +776,12 @@ export class PixelUI {
     const P = BTN[st];
     const [ft, fh] = btnFace(state, h);
     const fy = y + ft;
-    // the hover glint: a soft band of light sweeping once across the lacquer
+    // press: the peg sinks with a knock and a little dust squeezed out at its foot
+    if (held && this.pressed) { this.dust(x + 3, y + h, 1, 0.5); this.dust(x + w - 4, y + h, 1, 0.5); this.thud('wood_knock1', 0.16, 1.35); }
+    // hover: the label gives a little wiggle as the board creaks up
+    let wig = 0;
+    if (state === 'hover') { const g = this.anim(id + ':wig'); if (g < 0.24) wig = Math.round(Math.sin(g * 42) * (1 - g / 0.24) * 1.4); }
+    // the hover glint: a soft band of light sweeping once across the paint
     if (state === 'hover') {
       const g = this.anim(id + ':glint');
       if (g < 0.5) {
@@ -655,8 +802,8 @@ export class PixelUI {
     const kcW = kc ? this.keycapW(kc) : 0;
     const tw = label ? this.measure(label, font) : 0;
     const total = (ic ? ic.width + (label ? 3 : 0) : 0) + tw;
-    let cx = x + 6;
-    if (o.align !== 'left') cx = x + Math.round((w - total - (kc ? kcW + 4 : 0)) / 2);
+    let cx = x + 6 + wig;
+    if (o.align !== 'left') cx = x + wig + Math.round((w - total - (kc ? kcW + 4 : 0)) / 2);
     if (ic) { this.img(ic.cv, cx, fy + Math.round((fh - ic.height) / 2), { alpha: state === 'disabled' ? 0.5 : 1, w: ic.width, h: ic.height }); cx += ic.width + 3; }
     const brass = st === 'wood' || st === 'brass' || st === 'gold';
     if (label) this.text(label, cx, ty, state === 'disabled' ? { font, color: '#b4b0a6', shadow: '#2a2a2a' } : brass ? { font, color: P.text, shadow: P.textSh } : { font, color: P.text, outline: P.textSh });
@@ -684,6 +831,7 @@ export class PixelUI {
     let clicked = c0;
     const key = o.key === undefined ? 'Escape' : o.key;
     if (key && !o.disabled && this.input?.keyHit(key)) clicked = true;
+    if (held && this.pressed) { this.dust(x + 2, y + s + 2, 1, 0.5); this.dust(x + s - 3, y + s + 2, 1, 0.5); }
     this.img(closeArt(s, o.state ?? (o.disabled ? 'disabled' : held ? 'down' : over ? 'hover' : 'normal')), x, y, { w: s, h: s + 3 });
     if (over && o.tip) this.tooltip(o.tip);
     if (clicked && this.sfx && o.sfx !== '') audio.play(o.sfx ?? 'k_close1', { vol: 0.4, dry: true });
@@ -703,10 +851,12 @@ export class PixelUI {
       const w = o.w ?? Math.ceil(this.measure(l, font)) + 16;
       const on = i === sel;
       const { over, clicked } = this.interact(id + ':' + i, cx, y, w, h);
-      const dy = on ? 0 : over ? 2 : 3;
+      const dy = on ? 0 : over ? 1 : 3;
+      let wig = 0;
+      if (over && !on) { const g = this.anim(id + ':' + i + ':wig'); if (g < 0.24) wig = Math.round(Math.sin(g * 42) * (1 - g / 0.24) * 1.4); }
       this.img(tabSkin(on ? 'on' : over ? 'hover' : 'off', Math.round(w), h - dy), cx, y + dy, { w: Math.round(w), h: h - dy });
-      this.text(l, cx + w / 2, y + dy + Math.round((h - dy - this.cap(font)) / 2) + (on ? 0 : -1), { font, color: on ? '#ffeab0' : over ? '#e8cf98' : '#b8986a', outline: null, shadow: '#0a0402', align: 'center' });
-      if (clicked && !on) { out = i; if (this.sfx) audio.play('tab1', { vol: 0.4, dry: true }); }
+      this.text(l, cx + w / 2 + wig, y + dy + Math.round((h - dy - this.cap(font)) / 2) + (on ? 0 : -1), { font, color: on ? '#fbf0d2' : over ? '#f0d8a8' : '#c4a47a', outline: null, shadow: '#120c12', align: 'center' });
+      if (clicked && !on) { out = i; this.dust(cx + 3, y + h, 1, 0.5); this.dust(cx + w - 4, y + h, 1, 0.5); if (this.sfx) { audio.play('tab1', { vol: 0.35, dry: true }); audio.play('wood_knock1', { vol: 0.14, dry: true, rate: 1.4 }); } }
       cx += w + (o.gap ?? 2);
     });
     return out;
@@ -718,20 +868,25 @@ export class PixelUI {
     const { over, held } = this.interact(id, x - 4, y - 3, w + 8, 16);
     const k = Math.max(0, Math.min(1, (v - min) / (max - min || 1)));
     const fillC = KIT.sea;
-    // track: a fine groove cut in lacquer, edged in gold; the filled part a gold (or sea-blue) inlay
+    // track: a groove cut into an oak rail (ink cut, walnut floor, a lit lip under it); the filled part painted
+    // ochre (or sea teal), lit along its top
     const ty = y + 4;
-    this.fill(x - 1, ty - 1, w + 2, 6, '#120604');
-    this.fill(x, ty, w, 4, '#0a0403');
-    this.fill(x, ty, w, 1, '#000000', 0.6);
-    this.fill(x, ty + 3, w, 1, '#a27a3a', 0.55);
+    this.fill(x - 2, ty - 2, w + 4, 8, '#64362f');
+    this.fill(x - 2, ty - 2, w + 4, 1, '#9b623f');
+    this.fill(x - 2, ty + 5, w + 4, 1, '#321b22');
+    this.fill(x - 1, ty - 1, w + 2, 6, '#170d14');
+    this.fill(x, ty, w, 4, '#231920');
+    this.fill(x, ty, w, 1, '#120c12');
     const fw = Math.round(w * k);
     if (fw > 0) {
       const blue = o.style === 'blue' || o.style === 'tv';
-      this.fill(x, ty + 1, fw, 2, blue ? fillC[2] : '#d8a640');
-      this.fill(x, ty + 1, fw, 1, blue ? fillC[3] : '#fbe39a');
+      this.fill(x, ty, fw, 4, blue ? '#2c6d6e' : '#b87a1e');
+      this.fill(x, ty, fw, 1, blue ? '#a2d2b6' : '#fbe39a');
+      this.fill(x, ty + 1, fw, 1, blue ? '#6aac98' : '#ecc25a');
+      this.fill(x, ty + 3, fw, 1, blue ? '#1f525c' : '#925a14');
     }
-    // fine gold tick marks under the rail
-    for (let i = 0; i <= 4; i++) { const nx = x + Math.round((w - 1) * i / 4); this.fill(nx, ty + 6, 1, i % 2 ? 1 : 2, '#c89a48', 0.8); }
+    // notches burnt into the rail under the groove
+    for (let i = 0; i <= 4; i++) { const nx = x + Math.round((w - 1) * i / 4); this.fill(nx, ty + 6, 1, i % 2 ? 1 : 2, '#321b22'); }
     const kx = x + Math.round((w - 1) * k) - 4;
     this.img(knobArt(held ? 'down' : over ? 'hover' : 'normal'), kx, y - 1, { w: 9, h: 14 });
     if (held) {
@@ -872,19 +1027,20 @@ export class PixelUI {
     this.unclip();
     if (maxScroll > 0) {
       const tx = x + w - sbW;
-      // the track: a fine recessed groove; the thumb: a slim polished gold bar
-      this.fill(tx + 2, y, 3, h, '#0a0403', 0.85);
-      this.fill(tx + 4, y, 1, h, '#8a6a34', 0.35);
+      // the track: a groove cut in the boards; the thumb: an oak peg riding in it
+      this.fill(tx + 1, y, 5, h, '#120c12', 0.9);
+      this.fill(tx + 5, y, 1, h, '#64362f', 0.8);
       const th = Math.max(14, Math.round((h * h) / contentH));
       const ty = y + Math.round(((h - th) * sc) / maxScroll);
       const sbHover = this.hover(tx - 2, y, sbW + 2, h);
       if (sbHover && this.pressed) { s.drag = this.my - ty; if (s.drag < 0 || s.drag > th) s.drag = th / 2; }
       if (s.drag >= 0) { if (!this.down) s.drag = -1; else { s.target = s.scroll = Math.max(0, Math.min(maxScroll, ((this.my - s.drag - y) / (h - th)) * maxScroll)); } }
       const lit = s.drag >= 0 || sbHover;
-      this.fill(tx + 1, ty, 5, th, '#2a1604');
-      this.fill(tx + 2, ty + 1, 3, th - 2, lit ? '#f0c860' : '#c8963a');
-      this.fill(tx + 2, ty + 1, 1, th - 2, lit ? '#fff3c0' : '#f2d488');
-      this.fill(tx + 4, ty + 1, 1, th - 2, '#7a5014');
+      this.fill(tx + 1, ty, 5, th, '#1f1119');
+      this.fill(tx + 2, ty + 1, 3, th - 2, lit ? '#cc985b' : '#b57c4b');
+      this.fill(tx + 2, ty + 1, 1, th - 2, lit ? '#f3d69c' : '#e1b674');
+      this.fill(tx + 4, ty + 1, 1, th - 2, '#7f4a36');
+      for (let j = ty + 4; j < ty + th - 3; j += 3) this.fill(tx + 3, j, 1, 1, '#7f4a36');
     }
     return clicked;
   }
@@ -1055,18 +1211,19 @@ export function drawCard(ui: PixelUI, lines: { text: string; color?: string; fon
   ui.fill(x + 2, y + 2, w, h, '#000000', 0.25 * a);
   ui.frame(kind, x, y, w, h, a);
   if (o.pin) {
-    // hung from a small gold ring
+    // hung by a short loop of twine from an iron nail
     const cx = x + Math.floor(w / 2);
-    ui.fill(cx - 2, y - 5, 5, 1, '#5a3a0c', a); ui.fill(cx - 3, y - 4, 1, 4, '#8a5c18', a); ui.fill(cx + 3, y - 4, 1, 4, '#5a3a0c', a);
-    ui.fill(cx - 2, y - 4, 5, 1, '#f2d488', a); ui.fill(cx - 2, y - 4, 1, 3, '#e0b458', a);
+    ui.fill(cx - 4, y - 3, 1, 4, '#906228', a); ui.fill(cx - 3, y - 5, 1, 2, '#b6853a', a); ui.fill(cx + 4, y - 3, 1, 4, '#674218', a); ui.fill(cx + 3, y - 5, 1, 2, '#906228', a);
+    ui.fill(cx - 2, y - 6, 5, 1, '#b6853a', a);
+    ui.fill(cx - 1, y - 8, 3, 3, '#170d14', a); ui.fill(cx - 1, y - 8, 2, 2, '#7e7470', a); ui.fill(cx - 1, y - 8, 1, 1, '#a99f96', a);
   }
   let cy = y + pad[1] + 1;
   rows.forEach((r, i) => {
     cy += r.gap;
     if (i > 0 && rows[i - 1].head && !r.head) {
       // the rule under the heading
-      ui.fill(x + pad[0], cy - 4, w - pad[0] - pad[2], 1, dark ? KIT.teal[3] : KIT.cream[1], a);
-      ui.fill(x + pad[0], cy - 3, w - pad[0] - pad[2], 1, dark ? KIT.ink : KIT.cream[3], a);
+      ui.fill(x + pad[0], cy - 4, w - pad[0] - pad[2], 1, dark ? '#170d14' : '#94744f', a);
+      ui.fill(x + pad[0], cy - 3, w - pad[0] - pad[2], 1, dark ? '#634b4b' : '#fbf2da', a);
     }
     let cx = x + pad[0] + 1;
     const rh = rowH(r);
@@ -1092,43 +1249,5 @@ function shadeFor(c: string) {
 function hashStr(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) % 100000; }
 
 // ------------------------------------------------------------------ v8c: the hand-inked rim round a panel
-const inkCache = new Map<string, HTMLCanvasElement>();
-/**
- * a (w + 6) x (h + 6) overlay drawn at (x - 3, y - 3): a 1 px ink line just outside the frame that wanders out a pixel
- * in runs (a pen line, not a ruler), thickens at a few places where the pen pressed, overshoots each corner by a
- * couple of pixels, and two painted highlight dabs on the frame's top-left rail. Hand-placed by rule, no noise.
- */
-export function inkRim(w: number, h: number, seed: number): HTMLCanvasElement {
-  const key = `${w}x${h}|${seed % 97}`;
-  const hit = inkCache.get(key); if (hit) return hit;
-  const W = w + 6, H = h + 6, O = 3;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const c = cv.getContext('2d')!;
-  const dot = (x: number, y: number, col: string, a = 1) => { c.globalAlpha = a; c.fillStyle = col; c.fillRect(x, y, 1, 1); };
-  const INKC = '#140814';
-  // the wander: runs of 5..16 px at offset 0 or 1 (outward), decided by a little hash
-  const hs = (i: number) => { let n = (i * 374761393 + seed * 668265263) | 0; n = (n ^ (n >>> 13)) * 1274126177; return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
-  const runOff = (len: number, side: number) => {
-    const out: number[] = []; let i = 0, k = 0;
-    while (i < len) { const r = 5 + Math.floor(hs(side * 131 + k) * 12); const off = k % 2 ? (hs(side * 17 + k) < 0.6 ? 1 : 0) : 0; for (let j = 0; j < r && i < len; j++, i++) out.push(off); k++; }
-    return out;
-  };
-  const top = runOff(w, 1), bot = runOff(w, 2), lef = runOff(h, 3), rig = runOff(h, 4);
-  for (let i = 2; i < w - 2; i++) { dot(O + i, O - 1 - top[i], INKC); dot(O + i, O + h + bot[i], INKC); }
-  for (let i = 2; i < h - 2; i++) { dot(O - 1 - lef[i], O + i, INKC); dot(O + w + rig[i], O + i, INKC); }
-  // pen pressure: a few short doubled stretches
-  for (let k = 0; k < 3; k++) {
-    const i0 = 8 + Math.floor(hs(k + 50) * Math.max(1, w - 24));
-    for (let i = i0; i < Math.min(w - 4, i0 + 6); i++) dot(O + i, O + h + bot[i] + 1, INKC, 0.85);
-    const j0 = 8 + Math.floor(hs(k + 70) * Math.max(1, h - 24));
-    for (let j = j0; j < Math.min(h - 4, j0 + 5); j++) dot(O + w + rig[j] + 1, O + j, INKC, 0.85);
-  }
-  // the corners: the lines cross and run on a little past each other, like a quick sketch
-  const tick = (x: number, y: number, dx: number, dy: number) => { for (let i = 0; i < 3; i++) dot(x + dx * i, y, INKC, 1 - i * 0.25); for (let i = 0; i < 3; i++) dot(x, y + dy * i, INKC, 1 - i * 0.25); };
-  tick(O + 1, O - 1, -1, -1); tick(O + w - 2, O - 1, 1, -1); tick(O + 1, O + h, -1, 1); tick(O + w - 2, O + h, 1, 1);
-  // (v8d: the painted highlight dabs are gone: the frames are lit by their own materials now)
-  c.globalAlpha = 1;
-  inkCache.set(key, cv);
-  return cv;
-}
+
 

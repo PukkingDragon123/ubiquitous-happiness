@@ -1,5 +1,5 @@
-// ACHIEVEMENTS (v5): the TROPHY CASE: a polished brass frame round a navy velvet back, the medals pinned in rows (a
-// progress bar under each), and a brass-edged card for the one under the mouse (or the keyboard selection): the
+// ACHIEVEMENTS (v5): the TROPHY CASE: an oak frame round a walnut back (v8g wood kit), the medals pinned in rows (a
+// progress bar under each), and a card for the one under the mouse (or the keyboard selection): the
 // medal big, what to do, how far along you are, and the cosmetic it unlocks.
 import { PixelUI } from '../ui/pixel/ui';
 import { META } from '../meta/meta';
@@ -40,7 +40,7 @@ export class AchievementsPanel {
     if (inp?.keyHit('ArrowLeft')) this.sel = (this.sel + ACHIEVEMENTS.length - 1) % ACHIEVEMENTS.length;
     if (inp?.keyHit('ArrowDown')) this.sel = Math.min(ACHIEVEMENTS.length - 1, this.sel + COLS);
     if (inp?.keyHit('ArrowUp')) this.sel = Math.max(0, this.sel - COLS);
-    // ---- the medals, pinned to the velvet
+    // ---- the medals, pinned to the walnut
     const gx = x + il + 2, gy = y + it + 4;
     ACHIEVEMENTS.forEach((a, i) => {
       const cx = gx + (i % COLS) * CW, cy = gy + Math.floor(i / COLS) * CH;
