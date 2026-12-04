@@ -12,7 +12,7 @@ import { clamp01, damp } from '../core/math';
 import { audio } from '../audio/audio';
 import { LUX_TEXT, luxGem } from '../ui/pixel/lux';
 
-export type ItemId = 'new' | 'continue' | 'settings' | 'credits';
+export type ItemId = 'new' | 'continue' | 'settings' | 'credits' | 'bosses';
 export interface MenuItem<T extends string = ItemId> {
   id: T; label: string;
   /** one line for the caption bar */ desc: string;

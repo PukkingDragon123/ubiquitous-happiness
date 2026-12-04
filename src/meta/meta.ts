@@ -101,6 +101,8 @@ export interface MetaSave {
   recipes?: string[];
   /** v8e: the ending (src/story/ending.ts) has played: the first time a run surfaced past its last boss */
   endingSeen?: boolean;
+  /** v8f H10: per boss id: attempts, kills, best kill times (s) per mode (src/bosses/records.ts) */
+  bosses?: Record<string, { attempts: number; kills: number; best?: number; bestHard?: number; bestRadiant?: number }>;
 }
 
 export interface CosmeticsSave { unlocked: string[]; equipped: { hat: string; skin: string; sword: string; trail: string; scarf: string } }

@@ -29,8 +29,8 @@ const _v = new THREE.Vector3();
 const S = 2.35;
 
 const BC: Record<string, MoveDef> = {
-  sweep: { id: 'sweep', windup: 1.0, active: 0.42, recover: 0.6, dmg: 1.5, unblockable: true, kind: 'crush', tellAt: 0.45, knock: 6 },
-  scoop: { id: 'scoop', windup: 0.8, active: 0.24, recover: 0.75, dmg: 1.5, kind: 'crush', tellAt: 0.32, knock: 5 },
+  sweep: { id: 'sweep', windup: 0.9, active: 0.42, recover: 0.6, dmg: 1.5, unblockable: true, kind: 'crush', tellAt: 0.45, knock: 6 },
+  scoop: { id: 'scoop', windup: 0.72, active: 0.24, recover: 0.75, dmg: 1.5, kind: 'crush', tellAt: 0.32, knock: 5 },
   dig: { id: 'dig', windup: 0.7, active: 2.2, recover: 1.7, dmg: 1.5, unblockable: true, kind: 'crush', tell: 'none', hyper: true },
   throw: { id: 'throw', windup: 1.05, active: 0.2, recover: 0.9, dmg: 0.5, unblockable: true, kind: 'hook', tell: 'none' },
   bucket: { id: 'bucket', windup: 0.9, active: 0.3, recover: 0.9, dmg: 0, tell: 'none' },
@@ -42,9 +42,9 @@ interface Ripple { x: number; dir: number; life: number; hit: boolean }
 
 export class Beachcomber extends BossBase {
   cycles = [
-    ['sweep', 'scoop', 'dig', 'scoop', 'sweep'],
-    ['throw', 'sweep', 'scoop', 'bucket', 'dig', 'scoop', 'throw'],
-    ['overload', 'sweep', 'throw', 'scoop', 'dig', 'overload', 'bucket'],
+    ['sweep', 'scoop', 'dig|scoop', 'scoop', 'sweep|throw'],
+    ['throw', 'sweep', 'scoop|sweep', 'bucket', 'dig', 'scoop', 'throw|overload'],
+    ['overload', 'sweep', 'throw', 'scoop|sweep', 'dig', 'overload', 'bucket', 'scoop|throw'],
   ];
   moves = BC;
   rig: DiverRig;
@@ -66,7 +66,7 @@ export class Beachcomber extends BossBase {
   private netOut = 0;
   private bucketFly: { t: number; x0: number; y0: number; x1: number } | null = null;
   constructor(arena: Arena, _w: World) {
-    super('beachcomber', arena, { name: 'BARNABY BRINE', title: 'the Beachcomber', hp: 120, poise: 150, r: 1.75 });
+    super('beachcomber', arena, { name: 'BARNABY BRINE', title: 'the Beachcomber', hp: 145, poise: 150, r: 1.75 });
     this.family = 'human';
     this.rig = makeDiver('oldSalt', 11, { weapon: 'none', scars: ['giant'] });
     this.rig.group.scale.setScalar(S);
@@ -359,7 +359,8 @@ export class Beachcomber extends BossBase {
   }
   protected onPhase(w: World, n: number) {
     this.hold('det', w);
-    if (n === 3) { this.surgeT = 10; this.surge(w, 1.7); callout(w, 'HE CALLS THE TIDE!', this.x, this.y + 4.5, 'hint', 0.45); }
+    if (n === 2) this.core.speed = 1.1;
+    if (n === 3) { this.core.speed = 1.2; this.core.dmgMul = 1.2; this.surgeT = 10; this.surge(w, 1.7); callout(w, 'HE CALLS THE TIDE!', this.x, this.y + 4.5, 'hint', 0.45); }
   }
   /** a wave washing over the arena floor (m of water over the sand) */
   private surge(w: World, over: number) { w.emit('beachSurge', { h: this.arena.floor + over + Math.max(0, w.terrain.floorAt((this.arena.x0 + this.arena.x1) / 2) - this.arena.floor) }); }

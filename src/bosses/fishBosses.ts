@@ -18,20 +18,21 @@ import { callout } from '../combat/feel';
 import { clamp, damp } from '../core/math';
 import { POST } from '../gfx/post';
 import { buildEnemy } from '../combat/roster';
+import { rubbleRain } from './hazards';
 
 const R = (a: number, b: number) => a + Math.random() * (b - a);
 
 // =========================================================================================== MOTHER MORAY
 const MM: Record<string, MoveDef> = {
-  lunge: { id: 'lunge', windup: 0.85, active: 0.3, recover: 1.1, dmg: 1.5, kind: 'bite', knock: 6, tellAt: 0.32 },
+  lunge: { id: 'lunge', windup: 0.75, active: 0.3, recover: 1.1, dmg: 1.5, kind: 'bite', knock: 6, tellAt: 0.32 },
   snap: { id: 'snap', windup: 0.7, active: 0.18, recover: 0.2, dmg: 1, kind: 'bite', knock: 3 },
   snap2: { id: 'snap2', windup: 0.32, active: 0.18, recover: 0.2, dmg: 1, kind: 'bite', knock: 3 },
   snap3: { id: 'snap3', windup: 0.32, active: 0.18, recover: 1.0, dmg: 1, kind: 'bite', knock: 4 },
-  constrict: { id: 'constrict', windup: 0.95, active: 0.3, recover: 1.2, dmg: 2, unblockable: true, kind: 'crush', tellAt: 0.42 },
+  constrict: { id: 'constrict', windup: 0.85, active: 0.3, recover: 1.2, dmg: 2, unblockable: true, kind: 'crush', tellAt: 0.42 },
   thrash: { id: 'thrash', windup: 0.9, active: 2.4, recover: 0.8, dmg: 1.5, unblockable: true, kind: 'bite', tellAt: 0.42, hyper: true },
 };
 export class MotherMoray extends BossBase {
-  cycles = [['lunge', 'lunge', 'lunge'], ['lunge', 'snap', 'constrict', 'lunge'], ['thrash', 'lunge', 'snap', 'constrict', 'thrash']];
+  cycles = [['lunge', 'lunge', 'snap|lunge', 'lunge'], ['lunge', 'snap', 'constrict', 'lunge|snap', 'constrict'], ['thrash', 'lunge', 'snap', 'constrict|lunge', 'thrash', 'snap']];
   moves = MM;
   private m: FishModel;
   private pivot = new THREE.Group();
@@ -44,7 +45,7 @@ export class MotherMoray extends BossBase {
   private thrashY = 0;
   private scale = 3.4;
   constructor(arena: Arena, _w: World) {
-    super('motherMoray', arena, { name: 'THE KELP STRANGLER', title: 'Mother of Morays', hp: 85, poise: 90, r: 0.75 });
+    super('motherMoray', arena, { name: 'THE KELP STRANGLER', title: 'Mother of Morays', hp: 125, poise: 90, r: 0.75 });
     this.m = buildFish('moray', 77);
     this.m.group.scale.setScalar(this.scale);
     this.pivot.add(this.m.group);
@@ -173,7 +174,10 @@ export class MotherMoray extends BossBase {
   }
   protected transitionPose(dt: number, w: World, k: number) { this.introPose(dt, w, k); }
   protected dyingPose(dt: number, _w: World, k: number) { this.ext = damp(this.ext, 0.9, 2, dt); this.m.setJaw(1 - k); this.aim.y = damp(this.aim.y, -0.6, 1, dt); this.x = this.den.x + this.aim.x * this.reach * this.ext; this.y = this.den.y + this.aim.y * 2 * this.ext; }
-  protected onPhase(_w: World, n: number) { if (n === 3) { this.core.speed = 1.2; this.core.dmgMul = 1.2; } }
+  protected onPhase(w: World, n: number) {
+    if (n === 2) { this.core.speed = 1.1; rubbleRain(w, this.arena, this, 6, { avoidX: w.player.x }); }
+    if (n === 3) { this.core.speed = 1.22; this.core.dmgMul = 1.2; }
+  }
   hit(dmg: number, dx: number, dy: number, w: World, src: Entity | null, kind?: DamageKind) {
     if (this.ext < 0.15 && this.state === 'fight') return false; // in the den: out of reach
     const ok = super.hit(dmg, dx, dy, w, src, kind);
@@ -198,7 +202,7 @@ export class MotherMoray extends BossBase {
 
 // =========================================================================================== LEVIATHAN
 const LV: Record<string, MoveDef> = {
-  bite: { id: 'bite', windup: 0.8, active: 0.35, recover: 0.9, dmg: 2, kind: 'bite', knock: 7, tellAt: 0.3 },
+  bite: { id: 'bite', windup: 0.72, active: 0.35, recover: 0.9, dmg: 2, kind: 'bite', knock: 7, tellAt: 0.3 },
   lureFlash: { id: 'lureFlash', windup: 1.0, active: 0.12, recover: 0.3, dmg: 0, unblockable: true, tellAt: 0.45 },
   vacuum: { id: 'vacuum', windup: 0.6, active: 1.8, recover: 0.2, dmg: 0, tell: 'none' },
   gulp: { id: 'gulp', windup: 0.35, active: 0.25, recover: 1.1, dmg: 2.5, unblockable: true, kind: 'bite', tellAt: 0.3, hyper: true },
@@ -216,7 +220,7 @@ class Blindness implements Entity {
   }
 }
 export class Leviathan extends BossBase {
-  cycles = [['bite', 'lureFlash', 'bite', 'bite'], ['vacuum', 'bite', 'lureFlash', 'summon', 'bite'], ['darkness', 'bite', 'vacuum', 'lureFlash', 'bite']];
+  cycles = [['bite', 'lureFlash', 'bite', 'bite|lureFlash'], ['vacuum', 'bite', 'lureFlash', 'summon', 'bite|vacuum', 'bite'], ['darkness', 'bite', 'vacuum', 'lureFlash', 'bite', 'darkness|bite']];
   moves = LV;
   private m: FishModel;
   private pivot = new THREE.Group();
@@ -225,7 +229,7 @@ export class Leviathan extends BossBase {
   private dash = { x: 1, y: 0 };
   private dark: Blindness | null = null;
   constructor(arena: Arena, _w: World) {
-    super('leviathan', arena, { name: 'THE LEVIATHAN', title: 'Lantern of the Abyss', hp: 110, poise: 110, r: 1.9, y: arena.floor + (arena.top - arena.floor) * 0.55 });
+    super('leviathan', arena, { name: 'THE LEVIATHAN', title: 'Lantern of the Abyss', hp: 145, poise: 110, r: 1.9, y: arena.floor + (arena.top - arena.floor) * 0.55 });
     this.m = buildFish('anglerfish', 13);
     this.m.group.scale.setScalar(this.scale);
     this.pivot.add(this.m.group);
@@ -344,7 +348,10 @@ export class Leviathan extends BossBase {
   }
   protected transitionPose(_dt: number, _w: World, k: number) { this.m.setJaw(Math.sin(k * 12) > 0 ? 1.1 : 0.3); this.lureK = 2; }
   protected dyingPose(dt: number, _w: World, k: number) { this.lureK = 1 - k; this.y = damp(this.y, this.arena.floor + 1, 0.8, dt); this.m.setJaw(0.8); }
-  protected onPhase(_w: World, n: number) { if (n === 3) { this.core.speed = 1.2; this.core.dmgMul = 1.2; } }
+  protected onPhase(w: World, n: number) {
+    if (n === 2) { this.core.speed = 1.1; callout(w, 'THE KELP STIRS', w.player.x, w.player.y + 1.5, 'danger', 0.4); }
+    if (n === 3) { this.core.speed = 1.22; this.core.dmgMul = 1.2; }
+  }
   protected place(dt: number, w: World) {
     const p = w.player;
     if (!this.core.attacking || this.core.phase === 'windup') this.facing = p.x >= this.x ? 1 : -1;

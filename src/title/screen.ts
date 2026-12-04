@@ -32,11 +32,13 @@ import { TravelSet, floorAt } from './travel';
 import type { BoardId } from './sign';
 import { SettingsPanel, SETTINGS_W, SETTINGS_H, CreditsPanel, CREDITS_W, CREDITS_H } from './pages';
 import { TitleMenu, type ItemId, type MenuItem } from './menu2d';
+import { BossGalleryPanel, type GalleryPick } from './gallery';
 
 export interface TitleOpts {
   /** NEW GAME */ onNew: () => void;
   /** CONTINUE (only shown while hasSave()) */ onResume: () => void;
   /** is there anything to continue (CONTINUE is left out otherwise) */ hasSave: () => boolean;
+  /** v8f H10 the BOSSES page picked a fight (one boss, or the rush) */ onBosses?: (p: GalleryPick) => void;
 }
 
 /** uniforms the title changes and gives back on exit */
@@ -86,7 +88,8 @@ export class TitleScreen implements Screen {
   /** where the hero comes to rest beside the sign */
   private rest = new THREE.Vector3();
   private leaving: { id: ItemId; dir: number; t: number } | null = null;
-  private page: 'settings' | 'credits' | null = null;
+  private page: 'settings' | 'credits' | 'bosses' | null = null;
+  private gallery = new BossGalleryPanel();
   private settings = new SettingsPanel();
   private credits = new CreditsPanel();
   private menu = new TitleMenu();
@@ -206,6 +209,7 @@ export class TitleScreen implements Screen {
       warn: this.confirmT > 0 ? 'START OVER?' : undefined,
     });
     out.push({ id: 'settings', label: 'SETTINGS', desc: 'Sound, music, motion blur, quality and the controls.', stay: true });
+    if (this.opts.onBosses) out.push({ id: 'bosses', label: 'BOSSES', desc: 'Every boss of the deep: practise them, chase best times, try HARD and RADIANT, or the BOSS RUSH.', stay: true });
     out.push({ id: 'credits', label: 'CREDITS', desc: 'The fonts, the sounds and the people behind the fish.', stay: true });
     return out;
   }
@@ -402,6 +406,11 @@ export class TitleScreen implements Screen {
     ui.fill(0, 0, ui.w, ui.h, '#02080e', 0.35);
     let close = false;
     if (this.page === 'settings') close = this.settings.draw(ui, Math.round((ui.w - SETTINGS_W) / 2), Math.round((ui.h - SETTINGS_H) / 2) + 4, dt);
+    else if (this.page === 'bosses') {
+      const r = this.gallery.draw(ui, dt);
+      if (r === 'close') close = true;
+      else if (r) { this.page = null; audio.play('k_confirm3', { vol: 0.4, dry: true }); audio.music(null, 0.8); this.opts.onBosses?.(r); return; }
+    }
     else close = this.credits.draw(ui, Math.round((ui.w - CREDITS_W) / 2), Math.round((ui.h - CREDITS_H) / 2) + 4, dt);
     void input;
     if (close) { this.page = null; this.liveAt = this.t + 0.1; audio.play('k_back2', { vol: 0.35, dry: true }); }
@@ -423,6 +432,7 @@ export class TitleScreen implements Screen {
   private activate(id: ItemId) {
     const sign = this.set.sign;
     this.quietT = 0;
+    if (id === 'bosses') { this.page = 'bosses'; this.gallery.open(); audio.play('k_open1', { vol: 0.4, dry: true }); return; }
     if (id === 'settings' || id === 'credits') {
       this.page = id;
       if (id === 'settings') { this.settings.open(); sign.knock('gear', 1); } else this.credits.open();

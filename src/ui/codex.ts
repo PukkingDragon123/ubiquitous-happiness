@@ -16,7 +16,7 @@ import { photo } from './obj/studio';
 import { SPECS } from '../fish/species';
 import { buildFish } from '../fish';
 
-export type CodexKind = 'fish' | 'giant';
+export type CodexKind = 'fish' | 'giant' | 'boss';
 export interface CodexEntry {
   id: string; kind: CodexKind; name: string; desc: string;
   /** where it lives (shown under the name) */
@@ -149,12 +149,14 @@ export class CodexBook {
     const cnt = codexCount();
     ui.text('CODEX', x + 12, y + 10, { font: 'title', color: '#3a2008', shadow: null });
     ui.text(`${cnt.known}/${cnt.total} met`, x + half - 12, y + 12, { font: 'small', color: '#7a5a3a', shadow: null, align: 'right' });
-    const tabs: [CodexKind, string][] = [['fish', 'FISH'], ['giant', 'GIANTS']];
+    const tabs: [CodexKind, string][] = [['fish', 'FISH'], ['giant', 'GIANTS'], ['boss', 'BOSSES']];
     let tx = x + 12;
+    // (v8f H10: three tabs share the left page)
+    const tw = Math.min(92, Math.floor((half - 24) / tabs.length) - 3);
     for (const [k, label] of tabs) {
       const c = codexCount(k);
-      if (ui.button('codex:tab:' + k, `${label} ${c.known}/${c.total}`, tx, y + 26, 92, 16, { style: this.tab === k ? 'gold' : 'wood', font: 'small', on: this.tab === k })) { this.tab = k; this.scroll = 0; this.sel = ''; }
-      tx += 96;
+      if (ui.button('codex:tab:' + k, tw >= 80 ? `${label} ${c.known}/${c.total}` : label, tx, y + 26, tw, 16, { style: this.tab === k ? 'gold' : 'wood', font: 'small', on: this.tab === k })) { this.tab = k; this.scroll = 0; this.sel = ''; }
+      tx += tw + 3;
     }
     if (ui.closeButton('codex:close', x + W - 12, y - 14, { size: 20, key: null })) { this.close(); return false; }
     // the entry grid (left page)

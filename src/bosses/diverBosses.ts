@@ -24,6 +24,7 @@ import { callout } from '../combat/feel';
 import { Bolt } from '../combat/projectiles';
 import { GiantKit } from '../combat/giants';
 import { clamp, damp } from '../core/math';
+import { rubbleRain } from './hazards';
 
 const _v = new THREE.Vector3();
 
@@ -158,8 +159,8 @@ function buildAnchor(): THREE.Group {
   return g;
 }
 const GA: Record<string, MoveDef> = {
-  swing: { id: 'swing', windup: 0.75, active: 0.3, recover: 0.6, dmg: 1.5, kind: 'crush', knock: 7, hyper: true, guardDmg: 40 },
-  overhead: { id: 'overhead', windup: 1.05, active: 0.2, recover: 1.3, dmg: 2.5, kind: 'crush', knock: 9, hyper: true, guardDmg: 70, tellAt: 0.32 },
+  swing: { id: 'swing', windup: 0.68, active: 0.3, recover: 0.6, dmg: 1.5, kind: 'crush', knock: 7, hyper: true, guardDmg: 40 },
+  overhead: { id: 'overhead', windup: 0.95, active: 0.2, recover: 1.3, dmg: 2.5, kind: 'crush', knock: 9, hyper: true, guardDmg: 70, tellAt: 0.32 },
   shove: { id: 'shove', windup: 0.45, active: 0.14, recover: 0.5, dmg: 1, kind: 'crush', knock: 8 },
   chainThrow: { id: 'chainThrow', windup: 0.85, active: 1.3, recover: 0.5, dmg: 1.5, unblockable: true, kind: 'crush', knock: 6, tellAt: 0.4 },
   spin: { id: 'spin', windup: 0.85, active: 1.9, recover: 1.4, dmg: 1.5, unblockable: true, kind: 'crush', knock: 8, tellAt: 0.4, hyper: true },
@@ -167,7 +168,7 @@ const GA: Record<string, MoveDef> = {
 /** Gaff is a giant now: his anchor and reach scale with him (x the old 1.45 rig scale) */
 const G = 2.25 / 1.45;
 export class CaptainGaff extends DiverBoss {
-  cycles = [['swing', 'swing', 'overhead', 'shove', 'chainThrow'], ['swing', 'chainThrow', 'overhead', 'swing', 'shove', 'chainThrow'], ['spin', 'swing', 'overhead', 'chainThrow', 'spin', 'swing']];
+  cycles = [['swing', 'swing|shove', 'overhead', 'shove', 'chainThrow'], ['swing', 'chainThrow', 'overhead|spin', 'swing', 'shove', 'chainThrow|overhead'], ['spin', 'swing', 'overhead|chainThrow', 'chainThrow', 'spin', 'swing', 'shove|overhead']];
   moves = GA;
   private anchor = buildAnchor();
   private links: THREE.Mesh[] = [];
@@ -175,7 +176,7 @@ export class CaptainGaff extends DiverBoss {
   private throwTo = { x: 0, y: 0 };
   private hitThisPass = false;
   constructor(arena: Arena, w: World) {
-    super('captainGaff', arena, { name: 'CAPTAIN GAFF', title: 'and his Anchor', hp: 110, poise: 150, r: 1.5 }, 'scuba', 'none', 2.25);
+    super('captainGaff', arena, { name: 'CAPTAIN GAFF', title: 'and his Anchor', hp: 140, poise: 150, r: 1.5 }, 'scuba', 'none', 2.25);
     this.anchor.scale.setScalar(G);
     w.scene.add(this.anchor);
     const lg = new THREE.TorusGeometry(0.07 * G, 0.022 * G, 5, 8), lm = rust();
@@ -184,6 +185,10 @@ export class CaptainGaff extends DiverBoss {
   }
   private hand() { return this.rig.boneWorld('handR', _v).clone(); }
   protected tellPoint() { return { x: this.anc.x, y: this.anc.y - 1 * G }; }
+  protected onPhase(w: World, n: number) {
+    if (n === 2) { this.core.speed *= 1.08; rubbleRain(w, this.arena, this, 7, { avoidX: w.player.x }); w.sfx('creak', this.x, 0.8, 0.6); callout(w, 'THE WRECK GROANS', w.player.x, w.player.y + 1.5, 'danger', 0.4); }
+    if (n === 3) { this.core.speed *= 1.1; this.core.dmgMul = 1.2; rubbleRain(w, this.arena, this, 9, { dmg: 1.5 }); }
+  }
   protected want(id: string, w: World) {
     const dx = Math.abs(w.player.x - this.x);
     if (id === 'chainThrow') return dx > 2.5 * G && dx < 13;
@@ -303,9 +308,9 @@ export class CaptainGaff extends DiverBoss {
 
 // =========================================================================================== BRASS TITAN
 const BT: Record<string, MoveDef> = {
-  sweep: { id: 'sweep', windup: 0.9, active: 0.28, recover: 0.8, dmg: 2, kind: 'crush', knock: 8, hyper: true, guardDmg: 60 },
+  sweep: { id: 'sweep', windup: 0.8, active: 0.28, recover: 0.8, dmg: 2, kind: 'crush', knock: 8, hyper: true, guardDmg: 60 },
   stomp: { id: 'stomp', windup: 0.7, active: 0.18, recover: 0.7, dmg: 1.5, kind: 'crush', knock: 7, hyper: true },
-  cannon: { id: 'cannon', windup: 1.1, active: 0.1, recover: 0.5, dmg: 2, tellAt: 0.3 },
+  cannon: { id: 'cannon', windup: 0.95, active: 0.1, recover: 0.5, dmg: 2, tellAt: 0.3 },
   cannon2: { id: 'cannon2', windup: 0.55, active: 0.1, recover: 0.3, dmg: 1.5, tellAt: 0.25 },
   cannon3: { id: 'cannon3', windup: 0.55, active: 0.1, recover: 0.9, dmg: 1.5, tellAt: 0.25 },
   iceSpikes: { id: 'iceSpikes', windup: 1.05, active: 0.3, recover: 0.6, dmg: 2, unblockable: true, kind: 'spike', tell: 'none' },
@@ -346,7 +351,7 @@ class IceSpikes implements Entity {
 /** the Titan grew too (x the old 1.35 rig scale) */
 const T = 1.75 / 1.35;
 export class BrassTitan extends DiverBoss {
-  cycles = [['sweep', 'cannon', 'stomp', 'sweep', 'iceSpikes'], ['cannon', 'sweep', 'iceSpikes', 'stomp', 'cannon'], ['charge', 'iceSpikes', 'cannon', 'sweep', 'iceSpikes', 'stomp']];
+  cycles = [['sweep', 'cannon', 'stomp|sweep', 'sweep', 'iceSpikes'], ['cannon', 'sweep', 'iceSpikes', 'stomp|charge', 'cannon', 'charge'], ['charge', 'iceSpikes', 'cannon', 'sweep|stomp', 'iceSpikes', 'stomp', 'charge|cannon']];
   moves = BT;
   private aimLine: AimLine | null = null;
   private lock = { x: 0, y: 0 };
@@ -354,7 +359,7 @@ export class BrassTitan extends DiverBoss {
   private spikeAt: number[] = [];
   private volley = false;
   constructor(arena: Arena, w: World) {
-    super('brassTitan', arena, { name: 'THE BRASS TITAN', title: 'Iron Lung of the Floe', hp: 130, poise: 180, r: 1.9 }, 'titan', 'cannon', 1.75);
+    super('brassTitan', arena, { name: 'THE BRASS TITAN', title: 'Iron Lung of the Floe', hp: 155, poise: 180, r: 1.9 }, 'titan', 'cannon', 1.75);
     this.aimLine = new AimLine(w.scene);
   }
   protected tellPoint() { const m = this.rig.muzzleWorld(_v); return { x: m.x, y: m.y }; }
@@ -454,7 +459,10 @@ export class BrassTitan extends DiverBoss {
       }
     }
   }
-  protected onPhase(_w: World, n: number) { if (n === 3) { this.core.speed = 1.18; this.core.dmgMul = 1.2; } }
+  protected onPhase(w: World, n: number) {
+    if (n === 2) { this.core.speed *= 1.08; rubbleRain(w, this.arena, this, 7, { avoidX: w.player.x, dmg: 1.5 }); callout(w, 'THE ICE CRACKS', w.player.x, w.player.y + 1.5, 'danger', 0.4); }
+    if (n === 3) { this.core.speed = Math.max(this.core.speed, 1.22); this.core.dmgMul = 1.25; }
+  }
   protected idlePose(dt: number) { this.vx = damp(this.vx, 0, 4, dt); this.aimPt = { x: this.x + this.facing * 2, y: this.y }; }
   dispose(w?: World) { super.dispose(w); this.aimLine?.dispose(); }
 }

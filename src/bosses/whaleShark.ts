@@ -50,10 +50,10 @@ export interface BossCam { x: number; y: number; dist: number; k?: number; cut?:
 // ------------------------------------------------------------------ moves
 const WS: Record<string, MoveDef> = {
   vortex: { id: 'vortex', windup: 1.5, active: 3.0, recover: 1.0, dmg: 0, tell: 'red', tellAt: 0.55 },
-  tail: { id: 'tail', windup: 1.1, active: 0.42, recover: 1.2, dmg: 2, unblockable: true, kind: 'crush', knock: 10, tellAt: 0.42, hyper: true },
+  tail: { id: 'tail', windup: 1.0, active: 0.42, recover: 1.2, dmg: 2, unblockable: true, kind: 'crush', knock: 10, tellAt: 0.42, hyper: true },
   remoras: { id: 'remoras', windup: 0.9, active: 0.3, recover: 0.7, dmg: 0, tell: 'none' },
   plankton: { id: 'plankton', windup: 1.2, active: 0.6, recover: 0.6, dmg: 0, tell: 'none' },
-  ram: { id: 'ram', windup: 0.95, active: 1.1, recover: 1.3, dmg: 1.5, kind: 'bite', knock: 9, tellAt: 0.32 },
+  ram: { id: 'ram', windup: 0.85, active: 1.1, recover: 1.3, dmg: 1.5, kind: 'bite', knock: 9, tellAt: 0.32 },
   chomp: { id: 'chomp', windup: 0.15, active: 0.3, recover: 1.0, dmg: 2.5, unblockable: true, kind: 'bite', tell: 'none' },
 };
 
@@ -246,7 +246,7 @@ function buildHook(): THREE.Group {
 // ================================================================================================ the boss
 type Mode = 'out' | 'gulp' | 'in' | 'cough' | 'out3';
 export class WhaleShark extends BossBase {
-  cycles = [['vortex', 'tail', 'remoras', 'tail', 'plankton', 'vortex', 'tail'], ['vortex'], ['tail', 'ram', 'vortex', 'remoras', 'plankton', 'ram', 'tail']];
+  cycles = [['vortex', 'tail', 'remoras', 'tail|vortex', 'plankton', 'vortex', 'tail'], ['vortex'], ['tail', 'ram', 'vortex', 'ram|tail', 'remoras', 'plankton', 'ram', 'tail|ram']];
   moves = WS;
   /** the dungeon reads these: the pedestal's item, then extra drops */
   loot = ['giantsHook', 'whaleTrophy'];
@@ -291,7 +291,7 @@ export class WhaleShark extends BossBase {
   private wasGod = false;
 
   constructor(arena: Arena, _w: World) {
-    super('whaleShark', arena, { name: 'THE GENTLE GIANT', title: 'Whale Shark, Hooked and Starving', hp: 150, poise: 160, r: 1.0, x: arena.x1 - 7, y: arena.floor + (arena.top - arena.floor) * 0.55 });
+    super('whaleShark', arena, { name: 'THE GENTLE GIANT', title: 'Whale Shark, Hooked and Starving', hp: 175, poise: 160, r: 1.0, x: arena.x1 - 7, y: arena.floor + (arena.top - arena.floor) * 0.55 });
     this.phaseAt = [0.5, 0.3];
     this.m = buildFish('whaleShark', 11);
     this.m.group.scale.setScalar(this.S);
@@ -565,7 +565,7 @@ export class WhaleShark extends BossBase {
     if (k > 0.5 && k < 0.55) { w.sfx('roar', this.x, 0.6, 0.45); w.game.addShake(0.25); }
   }
   protected transitionPose(dt: number, w: World, k: number) { this.introPose(dt, w, k); }
-  protected onPhase(_w: World, n: number) { if (n === 3) { this.core.speed = 1.2; this.core.dmgMul = 1.15; } }
+  protected onPhase(_w: World, n: number) { if (n === 3) { this.core.speed = 1.25; this.core.dmgMul = 1.25; } }
 
   // ---------------------------------------------------------------- damage + feedback
   hit(dmg: number, dx: number, dy: number, w: World, src: Entity | null, kind?: DamageKind) {

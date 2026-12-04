@@ -115,6 +115,8 @@ export interface DeadEndPlan { x0: number; x1: number; y0: number; y1: number; d
 
 export interface LevelPlan {
   n: number; area: string; seed: number;
+  /** v8f H10: the boss chosen for this floor's arena (src/bosses/index.ts bossForFloor), once picked */
+  bossId?: string;
   /** level length: x runs 0 .. W */
   W: number;
   /** the first shelf's level and the relief amplitude */

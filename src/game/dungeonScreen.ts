@@ -64,6 +64,10 @@ import { homeStations } from '../hideout/rebuild';
 import { homeGoals, type HomeGoal } from '../dungeon/homeGoals';
 import { spawnEnemy, ENEMIES_FOR, spawnBoss, setArena, ENEMY_INFO, codexId, type BossEntity, type EnemyKind, type PlayerCombatHud, type Arena } from '../combat';
 import { roomBudget } from '../combat/index';
+import { pickBoss, bossDef, BOSS_BY_ID, type BossBiome } from '../bosses';
+import { noteAttempt, noteKill } from '../bosses/records';
+import { fmtTime, type BossMode } from '../bosses/base';
+import { PausePanel } from '../title/pages';
 import { board } from '../waves/board';
 import { Dialogue } from '../story/dialogue';
 import { genLevel, normalizePlan, floorAreas, floorsForMastery, shelfAt, depthOf, depthSpan, AREA_ORDER, ENTRY_TOP, type LevelPlan, type ArenaPlan, type PoiPlan, type GroupPlan, type ForkPlan, type ChestPlan, type RouteKind } from '../dungeon/level';
@@ -142,7 +146,14 @@ export interface DungeonResult extends RunResult {
   summaryShown: boolean;
 }
 
-export interface DungeonEnter { cfg?: RunConfig; resume?: boolean | DungeonSave }
+export interface DungeonEnter {
+  cfg?: RunConfig; resume?: boolean | DungeonSave;
+  /** v8f H10 the title's boss gallery: one boss (or the rush, i = which) with a bare blobfish, no run, no save */
+  gallery?: GalleryRun;
+  /** v8f H10 RETRY BOSS: the dev params (preview) or the gallery run to carry into the restart */
+  retry?: { dev: string | null };
+}
+export interface GalleryRun { ids: string[]; mode: BossMode; rush: boolean; i: number; hp?: number; times?: number[] }
 
 type Phase = 'play' | 'dead' | 'descend' | 'done';
 interface Fight { arena: ArenaPlan; pending: { t: number; kind: EnemyKind; x: number; y: number; elite: boolean }[]; ents: Entity[]; clearT: number; boss: BossEntity | null; bossDone: boolean; bossDeadT: number; t: number }
@@ -253,6 +264,12 @@ export class DungeonScreen implements Screen {
   private ended = false;
   private god = false;
   private dev: URLSearchParams | null = null;
+  /** v8f H10: the gallery fight / rush in progress; the run as it was at the boss gate (RETRY BOSS); the panel */
+  private gallery: GalleryRun | null = null;
+  private bossSnap: DungeonSave | null = null;
+  private retryPanel: PausePanel | null = null;
+  private retryInfo = { name: '', attempt: 0, time: 0 };
+  private attemptN = 0;
   private scal = masteryScalars(0);
   private perks = new Set<string>();
   private mail: MailState | null = null;
@@ -279,7 +296,7 @@ export class DungeonScreen implements Screen {
     const p = this.player;
     if (this.summary || this.ended || !this.level || !p) return null;
     if (this.paused) return { buttons: { pause: true } };
-    if (this.mail) return null;
+    if (this.mail || this.retryPanel) return null;
     if (this.phase === 'dead') return { buttons: { pause: true } };
     const spec = runSpec(p, { prompt: this.touchPrompt, bombs: this.bombs });
     // a question on the floating words: they take the taps (no stick under them)
@@ -309,15 +326,25 @@ export class DungeonScreen implements Screen {
     this.arrive = null;
     this.game.timeScale = 1;
     POST.uDesat.value = 0; POST.uPulse.value = 0; POST.uFade.value = 0;
-    const q = new URLSearchParams(location.search);
-    this.dev = !d.cfg && !d.resume ? q : null;
+    let q = new URLSearchParams(location.search);
     this.god = q.get('god') === '1';
+    this.retryPanel = null; this.bossSnap = null;
+    this.gallery = d.gallery ? { ...d.gallery, ids: [...d.gallery.ids], times: [...(d.gallery.times ?? [])] } : null;
+    if (this.gallery) {
+      // the gallery: the boss's own biome, straight at its gate (the dev path: no run counted, nothing saved)
+      const def = bossDef(this.gallery.ids[this.gallery.i]) ?? bossDef('kingCrab')!;
+      const floor = def.biome === 'beach' ? 'beach:dunes' : def.biome === 'whale' ? 'abyss' : def.biome;
+      q = new URLSearchParams({ at: 'boss', floor, boss: def.id, seed: String(4100 + this.gallery.i * 17) });
+    }
+    this.dev = this.gallery ? q : d.retry ? (d.retry.dev !== null ? new URLSearchParams(d.retry.dev) : null) : !d.cfg && !d.resume ? q : null;
     // perks from home: the v3 stations and the v4 rebuilt pieces (the bed = +1 heart)
     this.perks = new Set([...stationsBuilt(), ...homeStations()]);
     this.setupWorld();
     const save = d.resume === true ? loadDungeonSave() : d.resume || null;
     if (save) this.restore(save);
     else this.fresh(d.cfg ?? this.devConfig(q));
+    // the rush carries the blobfish's HP from boss to boss (+2 between)
+    if (this.gallery?.hp !== undefined && this.player) { this.player.hp = Math.max(1, Math.min(this.player.maxHp, this.gallery.hp)); this.run.hp = this.hpSync = this.player.hp; }
     this.save();
   }
 
@@ -609,7 +636,9 @@ export class DungeonScreen implements Screen {
    * a DEEPER crossroads branch, once a run (its sign reads A GIANT SHADOW: src/dungeon/routes.ts). Dev: &boss=whale.
    */
   whaleFloor(i = this.floorIdx): boolean {
-    if (this.dev?.get('boss') === 'whale') return true;
+    const db = this.dev?.get('boss');
+    if (db === 'whale' || db === 'whaleShark') return true;
+    if (db && BOSS_BY_ID[db]) return false;
     // once a run: the first deeper branch from stage 3 on
     return i >= 2 && this.routes[i] === 'deep' && !this.routes.slice(2, i).includes('deep');
   }
@@ -826,16 +855,23 @@ export class DungeonScreen implements Screen {
       this.music(this.plan.beach ? 'mu_aquarium' : 'mu_volcano');
       this.after(1.4, () => {
         if (this.fight !== f) return;
-        const b = f.boss = spawnBoss(this.world, this.whaleFloor() ? 'whale' : this.plan.beach ? 'beach' : baseOf(this.floors[this.floorIdx]), this.arenaBox(a));
+        const id = this.bossIdFor();
+        // RETRY BOSS: the run as it is right now, at the gate (not in the gallery: that restarts on its own)
+        if (!this.gallery) this.bossSnap = this.snapshot(a);
+        const b = f.boss = spawnBoss(this.world, id, this.arenaBox(a));
         // deeper bosses hit the same, but take longer to bring down (the endless deep keeps climbing)
-        const hpK = this.scal.enemyHp * (1 + Math.max(0, depthOf(this.plan, a.floor) - 60) / 400);
+        const hpK = this.gallery ? 1 : this.scal.enemyHp * (1 + Math.max(0, depthOf(this.plan, a.floor) - 60) / 400);
         if (b.hp !== undefined) { b.hp *= hpK; if (b.maxHp) b.maxHp *= hpK; }
+        (b as BossEntity & { applyMode?(m: BossMode): void }).applyMode?.(this.gallery?.mode ?? 'normal');
+        this.attemptN = this.dev && !this.gallery ? 1 : noteAttempt(b.bossId);
+        if (!codexKnown(b.bossId)) codexSeen(b.bossId, depthOf(this.plan, a.floor));
         b.onDefeated = () => this.bossDown();
         // the dungeon's own boss card below names it: no second set of floating words
         if ('introWords' in b) (b as { introWords: boolean }).introWords = false;
         f.ents.push(b);
         const info = b.bar?.();
-        this.title3d(info?.name ?? 'THE BOSS', info?.title ?? '', T3D.danger, 3.2, { x: (a.x0 + a.x1) / 2, y: a.floor + 8 });
+        const g = this.gallery, tag = g ? `${g.mode !== 'normal' ? g.mode.toUpperCase() + ' - ' : ''}${g.rush ? `RUSH ${g.i + 1} OF ${g.ids.length} - ` : ''}` : '';
+        this.title3d(info?.name ?? 'THE BOSS', `${tag}${info?.title ?? ''}${this.attemptN > 1 ? ` - ATTEMPT ${this.attemptN}` : ''}`, T3D.danger, 3.2, { x: (a.x0 + a.x1) / 2, y: a.floor + 8 });
         audio.play('boss_growl', { vol: 0.7 }); audio.play('roar1', { vol: 0.4 });
         this.game.addShake(0.4);
       });
@@ -1012,8 +1048,10 @@ export class DungeonScreen implements Screen {
     this.tally.rooms++;
     this.setTravelArena();
     this.world.emit('roomCleared', { type: 'boss', id: a.id });
+    this.bossSnap = null;
+    if (this.gallery) { this.galleryNext(); return; }
     const rope = this.plan.ropeX !== null;
-    this.title3d('VICTORY', rope ? 'CLIMB THE ROPE HOME, OR DIVE DEEPER' : 'THE WAY DOWN IS OPEN', T3D.gold, 3.5, { x: (a.x0 + a.x1) / 2, y: a.floor + 8 });
+    this.hint(rope ? 'VICTORY! CLIMB THE ROPE HOME, OR DIVE DEEPER' : 'VICTORY! THE WAY DOWN IS OPEN', 6);
     this.level!.openExit();
     audio.play('creak3', { vol: 0.6 }); audio.play('flood_rush1', { vol: 0.4 });
     this.music(this.level!.a.music);
@@ -1655,6 +1693,7 @@ export class DungeonScreen implements Screen {
   }
 
   private quit() {
+    if (this.gallery) { this.paused = false; this.ended = true; this.game.go('title', { quick: true }); return; }
     // RESUME puts you back where you left (not at the last checkpoint) when you quit out of a fight
     const p = this.player;
     if (!this.fight && this.phase === 'play' && p.alive && !this.plan.exits.some((ex) => p.x > ex.x0 - 2 && p.x < ex.x1 + 2)) { this.checkX = clamp(p.x, 2, this.plan.W - 2); this.checkY = p.y; }
@@ -1670,6 +1709,11 @@ export class DungeonScreen implements Screen {
   /** the run so far (RESUME): written at floor starts, arena clears, purchases, mail and quit */
   save() {
     if (this.ended || this.phase === 'dead' || !this.plan || this.dev) return;
+    META.activeRun = this.snapshot() as unknown as typeof META.activeRun;
+    saveMeta();
+  }
+  /** the run right now as a save (save() writes it; at a boss gate it is kept for RETRY BOSS, set back to the gate) */
+  private snapshot(gate?: ArenaPlan): DungeonSave {
     const loot: FloorLoot[] = [];
     for (const e of this.world.entities) if (e instanceof Pickup && e.alive) loot.push({ kind: e.pk, id: e.id, x: e.x, y: e.y, n: e.pk === 'item' ? e.n : e.value, level: e.level });
     const s: DungeonSave = {
@@ -1679,8 +1723,10 @@ export class DungeonScreen implements Screen {
       areas: [...this.floors], areaIdx: this.floorIdx, planned: this.planned, maxDepth: Math.round(this.maxDepth),
       routes: [...this.routes], checkY: this.checkY,
     };
-    META.activeRun = s as unknown as typeof META.activeRun;
-    saveMeta();
+    if (!gate) return s;
+    const c = JSON.parse(JSON.stringify(s)) as DungeonSave;
+    c.checkX = gate.x0 - 4; c.checkY = null;
+    return c;
   }
 
   // ================================================================ events
@@ -1717,10 +1763,82 @@ export class DungeonScreen implements Screen {
         this.save();
       }
     });
+    w.on('bossSlain', (d) => this.bossSlain(String(d.id ?? ''), Number(d.time) || 0, (d.mode as BossMode) ?? 'normal'));
     w.on('bossDefeated', (d) => { const b = this.fight?.boss; if (!d.byDungeon && b && d.id === b.bossId) this.after(1.5, () => this.bossDown()); });
   }
 
   private after(t: number, fn: () => void) { this.seq.push({ t, fn }); }
+
+  // ================================================================ v8f H10: boss attempts, retry, the gallery
+  /** this floor's boss: dev / gallery &boss=<id>, the whale floor, else one of the biome's pool (kept in the plan) */
+  private bossIdFor(): string {
+    const dv = this.dev?.get('boss');
+    if (dv && BOSS_BY_ID[dv]) return dv;
+    if (this.whaleFloor()) return 'whaleShark';
+    const biome = (this.plan.beach ? 'beach' : baseOf(this.floors[this.floorIdx])) as BossBiome;
+    return (this.plan.bossId ??= pickBoss(biome, (this.seed ^ Math.imul(this.floorIdx + 1, 7919)) >>> 0));
+  }
+  /** the killing blow (the boss's slow-motion death starts): the time, the record, the banner */
+  private bossSlain(id: string, time: number, mode: BossMode) {
+    const b = this.fight?.boss;
+    const name = b?.bar?.().name ?? bossDef(id)?.name ?? 'THE BOSS';
+    const rec = this.dev && !this.gallery ? null : noteKill(id, time, mode);
+    const best = rec ? (rec.newBest ? (rec.prev !== undefined ? 'NEW BEST!' : 'FIRST KILL!') : `BEST ${fmtTime(rec.best)}`) : '';
+    const tag = mode !== 'normal' ? mode.toUpperCase() + ' - ' : '';
+    this.title3d('BOSS FELLED', `${tag}${name} - ${fmtTime(time)}${best ? ' - ' + best : ''}${this.attemptN > 1 ? ` - ATTEMPT ${this.attemptN}` : ''}`, T3D.gold, 5);
+    audio.play('jin_rare2', { vol: 0.5 });
+    if (this.gallery) this.gallery.times = [...(this.gallery.times ?? []), time];
+  }
+  /** a gallery boss down: the next in the rush (HP carried, +2), or back to the title */
+  private galleryNext() {
+    const g = this.gallery!;
+    const more = g.rush && g.i + 1 < g.ids.length;
+    if (!more && g.rush) {
+      const total = (g.times ?? []).reduce((a, t) => a + t, 0);
+      this.after(2.5, () => this.title3d('RUSH COMPLETE', `${g.mode !== 'normal' ? g.mode.toUpperCase() + ' - ' : ''}${g.ids.length} BOSSES - ${fmtTime(total)}`, T3D.gold, 4));
+    }
+    this.after(more ? 4 : 7, () => {
+      if (this.ended || this.gallery !== g) return;
+      this.ended = true;
+      if (more) this.game.go('dungeon', { gallery: { ...g, i: g.i + 1, hp: Math.min(this.player.maxHp, this.player.hp + 2) } } as DungeonEnter);
+      else this.game.go('title', { quick: true });
+    });
+  }
+  /** dead in a boss fight: RETRY BOSS (back at the gate as you were) or GIVE UP (the usual run's end) */
+  private openRetry() {
+    const b = this.fight?.boss;
+    this.retryInfo = { name: b?.bar?.().name ?? 'THE BOSS', attempt: this.attemptN, time: (b as unknown as { fightT?: number } | undefined)?.fightT ?? 0 };
+    this.retryPanel = new PausePanel();
+    this.retryPanel.open('retry');
+    audio.play('k_open1', { vol: 0.4, dry: true });
+  }
+  private updateRetry(dt: number) {
+    const panel = this.retryPanel!, inf = this.retryInfo, g = this.gallery;
+    this.game.cursor = 'none';
+    this.water?.update(this.game.renderer, dt, this.camLook.x);
+    this.fx?.update(dt);
+    let pick: string | null = null;
+    this.hud.draw(dt, { ...this.hudState(null), menu: true }, this.game.input, (ui) => {
+      pick = panel.draw(ui, dt, {
+        title: 'YOU SANK', sub: `${inf.name} - ATTEMPT ${inf.attempt} - ${fmtTime(inf.time)}`, escClose: false,
+        items: [
+          { id: 'retry', label: 'RETRY BOSS', desc: g ? 'Again, from the gate.' : 'Back to the arena gate, just as you were when you reached it.' },
+          { id: 'giveup', label: g ? 'QUIT' : 'GIVE UP', desc: g ? 'Back to the title.' : 'The run ends here: the deep keeps your pack.', danger: true },
+        ],
+        keys: { KeyR: 'retry' },
+      });
+    });
+    if (pick === 'retry') {
+      this.ended = true;
+      audio.play('k_confirm3', { vol: 0.4, dry: true });
+      if (g) this.game.go('dungeon', { gallery: { ...g, times: (g.times ?? []).slice(0, g.i) } } as DungeonEnter);
+      else this.game.go('dungeon', { resume: this.bossSnap!, retry: { dev: this.dev ? this.dev.toString() : null } } as DungeonEnter);
+    } else if (pick === 'giveup') {
+      this.retryPanel = null;
+      if (g) { this.ended = true; this.game.go('title', { quick: true }); }
+      else this.endLost();
+    }
+  }
 
   /** the run's big moments (boss intro, CHALLENGE, CLEARED, VICTORY, SURFACING): a HUD banner stamped across the
    *  middle of the screen (v5; it used to be 3D text in the world, which menus and the HUD could cover) */
@@ -1748,6 +1866,7 @@ export class DungeonScreen implements Screen {
   update(dt: number) {
     const w = this.world, p = this.player, inp = this.game.input, lvl = this.level;
     if (this.summary) { this.updateSummary(dt); return; }
+    if (this.retryPanel && !this.ended) { this.updateRetry(dt); return; }
     if (!w || !lvl || this.ended) return;
     // ---- pause
     if (inp.hit('pause') && !this.mail && this.phase !== 'dead' && this.phase !== 'descend') { this.paused = !this.paused; audio.play(this.paused ? 'k_open1' : 'k_close1', { vol: 0.5, dry: true }); }
@@ -1766,7 +1885,8 @@ export class DungeonScreen implements Screen {
     const due = this.seq.filter((s) => s.t <= 0);
     this.seq = this.seq.filter((s) => s.t > 0);
     for (const s of due) s.fn();
-    if (this.ended || !this.level) return;
+    // (a callback may have restarted the screen: a gallery rush's next boss)
+    if (this.ended || !this.level || this.world !== w || this.level !== lvl) return;
     const L = this.level;
     // ---- the blobfish (frozen while the mail picker is up)
     if (this.god) p.hp = p.maxHp;
@@ -1851,7 +1971,7 @@ export class DungeonScreen implements Screen {
       this.deadT += dt;
       // (v6: a short beat in the world; the run summary card opens on its own sinking scene)
       POST.uDesat.value = Math.min(1, this.deadT / 1.3);
-      if (this.deadT > 1.5) { this.deadT = -1; this.endLost(); }
+      if (this.deadT > 1.5) { this.deadT = -1; if (this.fight?.boss && (this.bossSnap || this.gallery)) this.openRetry(); else this.endLost(); }
     }
   }
 

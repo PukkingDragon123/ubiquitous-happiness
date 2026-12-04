@@ -376,6 +376,28 @@ const DEFS: ItemDef[] = [
     shape: [[0, 0], [1, 0], [0, 1], [1, 1]],
     desc: 'A carved plaque of a spotted giant. You were inside it once. You do not talk about it.',
     stats: (s, l) => { s.maxHp += 1; s.luck += 0.3 * l; s.magnet += 0.3; } },
+  // ---------------------------------------------------------------- v8f H10: the new bosses' trophies (src/bosses/*):
+  // one each, on the pedestal when it falls (craftOnly keeps them out of every random roll)
+  { id: 'smasherClub', name: "The Smasher's Club", kind: 'weapon', rarity: 'legendary', maxLevel: 3, tags: ['warrior', 'bone'], look: 'gem', craftOnly: true,
+    shape: [[0, 0], [1, 0], [0, 1], [0, 2]],
+    desc: 'A mantis king\'s dactyl club. It hits like a pistol shot. Every swing cracks the water around it.',
+    stats: (s, l) => { s.swordDmg += 0.5 * l; s.crit += 0.04 * l; s.swordRate -= 0.05; } },
+  { id: 'espadonBlade', name: "Sir Espadon's Bill", kind: 'weapon', rarity: 'legendary', maxLevel: 3, tags: ['rogue', 'metal'], look: 'metal', craftOnly: true,
+    shape: [[0, 0], [0, 1], [0, 2]],
+    desc: 'The duelist\'s own sword-bill, scarred by a hundred passes. Long, quick, and still proud.',
+    stats: (s, l) => { s.swordReach += 0.3 + 0.1 * l; s.swordDmg += 0.25 * l; s.swordRate += 0.05 * l; } },
+  { id: 'bloatCrown', name: "Emperor Bloat's Crown", kind: 'armor', rarity: 'legendary', maxLevel: 3, tags: ['warrior', 'metal'], look: 'metal', craftOnly: true,
+    shape: [[0, 0], [1, 0]],
+    desc: 'Heavy is the head. Puffer quills ring the points: whatever bites you gets a mouthful.',
+    stats: (s, l) => { s.maxHp += 1; s.armor += 0.05 * l; s.luck += 0.2; } },
+  { id: 'inkQueenSac', name: "The Ink Queen's Sac", kind: 'trinket', rarity: 'legendary', maxLevel: 3, tags: ['rogue', 'water'], look: 'soft', craftOnly: true,
+    shape: [[0, 0], [0, 1]],
+    desc: 'Corked with brass. Still warm. A spray of it clouds every eye but yours.',
+    stats: (s, l) => { s.gadgetPower += 0.2 * l; s.poison += 0.2 * l; s.dashPower += 0.5; } },
+  { id: 'choirBell', name: 'Bell of the Long Choir', kind: 'trinket', rarity: 'legendary', maxLevel: 3, tags: ['mage', 'water'], look: 'glass', craftOnly: true,
+    shape: [[0, 0], [0, 1]],
+    desc: 'One swimming bell of a colony forty metres long. It still hums the song in the dark.',
+    stats: (s, l) => { s.spellPower += 0.25 * l; s.manaRegen += 0.4 * l; s.maxHp += 1; } },
   // ---------------------------------------------------------------- v8: hermit crabs and sea slugs (src/dungeon/critters.ts
   // wires the run effects: scrolls teach workbench recipes, the ink / bait / charm / pouch / shell procs)
   { id: 'recipeScroll', name: "Hermit's Recipe Scroll", kind: 'material', shape: [[0, 0]], rarity: 'rare', maxLevel: 1, stack: 3, look: 'soft', craftOnly: true,

@@ -20,6 +20,7 @@ import { kitMat } from '../humans/diveGear';
 import { band } from '../humans/fabric';
 import { clamp, damp } from '../core/math';
 import { Loft, ring, usFor, FULL, type V3, type Reg } from '../gfx/loft';
+import { rubbleRain } from './hazards';
 
 // ------------------------------------------------------------------ materials (clean pixel paint, flat shaded)
 const bellyMat = () => kitMat('kkBelly', 32, 32, (x, y) => band([232, 204, 162], 0.9 + (y % 8 === 0 ? -0.14 : y % 8 === 1 ? 0.08 : 0) + (x % 16 === 0 ? -0.06 : 0), x, y), { rough: 0.8 });
@@ -78,14 +79,14 @@ interface Arm { shoulder: THREE.Group; elbow: THREE.Group; claw: THREE.Group; fi
 interface Leg { hip: THREE.Group; knee: THREE.Group; ph: number; side: number }
 
 const M: Record<string, MoveDef> = {
-  jab: { id: 'jab', windup: 0.55, active: 0.14, recover: 0.45, dmg: 1, kind: 'crush', knock: 4 },
+  jab: { id: 'jab', windup: 0.48, active: 0.14, recover: 0.45, dmg: 1, kind: 'crush', knock: 4 },
   jab2: { id: 'jab2', windup: 0.32, active: 0.14, recover: 0.6, dmg: 1, kind: 'crush', knock: 4 },
-  double: { id: 'double', windup: 0.5, active: 0.14, recover: 0.2, dmg: 1, kind: 'crush', knock: 4 },
-  crush: { id: 'crush', windup: 0.95, active: 0.18, recover: 1.0, dmg: 2, kind: 'crush', knock: 8, guardDmg: 60, tellAt: 0.32 },
+  double: { id: 'double', windup: 0.45, active: 0.14, recover: 0.2, dmg: 1, kind: 'crush', knock: 4 },
+  crush: { id: 'crush', windup: 0.85, active: 0.18, recover: 1.0, dmg: 2, kind: 'crush', knock: 8, guardDmg: 60, tellAt: 0.32 },
   guard: { id: 'guard', windup: 0.25, active: 1.7, recover: 0.3, dmg: 0, tell: 'none' },
   counter: { id: 'counter', windup: 0.38, active: 0.14, recover: 0.6, dmg: 1.5, unblockable: true, kind: 'crush', knock: 6, tellAt: 0.3 },
-  sweep: { id: 'sweep', windup: 0.8, active: 0.26, recover: 0.7, dmg: 2, unblockable: true, kind: 'crush', knock: 7, tellAt: 0.4 },
-  charge: { id: 'charge', windup: 0.75, active: 1.4, recover: 0.6, dmg: 1.5, kind: 'crush', knock: 9, guardDmg: 50 },
+  sweep: { id: 'sweep', windup: 0.72, active: 0.26, recover: 0.7, dmg: 2, unblockable: true, kind: 'crush', knock: 7, tellAt: 0.4 },
+  charge: { id: 'charge', windup: 0.7, active: 1.4, recover: 0.6, dmg: 1.5, kind: 'crush', knock: 9, guardDmg: 50 },
   slam: { id: 'slam', windup: 1.0, active: 0.2, recover: 1.0, dmg: 1.5, unblockable: true, kind: 'crush', tellAt: 0.45, hyper: true },
 };
 
@@ -115,9 +116,9 @@ class Shockwave implements Entity {
 
 export class KingCrab extends BossBase {
   cycles = [
-    ['jab', 'jab', 'crush', 'guard', 'double', 'crush'],
-    ['double', 'sweep', 'crush', 'charge', 'jab', 'sweep', 'guard'],
-    ['double', 'slam', 'charge', 'sweep', 'crush', 'slam', 'double'],
+    ['jab', 'jab|double', 'crush', 'guard', 'double', 'crush|sweep'],
+    ['double', 'sweep', 'crush|charge', 'charge', 'jab', 'sweep', 'guard|slam'],
+    ['double', 'slam', 'charge', 'sweep|double', 'crush', 'slam', 'double', 'guard|charge'],
   ];
   moves = M;
   private root = new THREE.Group();
@@ -136,7 +137,7 @@ export class KingCrab extends BossBase {
   private cur = [[0.3, 0.25, -0.6, 0.2], [0.3, -0.25, -0.6, 0.2]];
 
   constructor(arena: Arena) {
-    super('kingCrab', arena, { name: 'KING KRAKKUS', title: 'Warlord of the Reef', hp: 90, poise: 120, r: 1.5 });
+    super('kingCrab', arena, { name: 'KING KRAKKUS', title: 'Warlord of the Reef', hp: 130, poise: 120, r: 1.5 });
     this.y = arena.floor + 1.95;
     this.build();
   }
@@ -427,7 +428,8 @@ export class KingCrab extends BossBase {
     this.lean = -0.4 * k; this.bob = -0.6 * k; this.yaw = Math.sin(this.st * 9) * 0.05 * (1 - k);
   }
   protected onPhase(w: World, n: number) {
-    if (n === 3) { this.enraged = true; this.core.speed = 1.22; this.core.dmgMul = 1.25; for (const e of this.eyeBalls) e.material = new THREE.MeshStandardMaterial({ color: '#ff2a10', emissive: '#ff2a10', emissiveIntensity: 1.5, flatShading: true }); }
+    if (n === 2) { this.core.speed = 1.1; rubbleRain(w, this.arena, this, 6, { avoidX: w.player.x }); callout(w, 'THE REEF SHAKES', w.player.x, w.player.y + 1.5, 'danger', 0.4); }
+    if (n === 3) { rubbleRain(w, this.arena, this, 8, { dmg: 1.5 }); this.enraged = true; this.core.speed = 1.22; this.core.dmgMul = 1.25; for (const e of this.eyeBalls) e.material = new THREE.MeshStandardMaterial({ color: '#ff2a10', emissive: '#ff2a10', emissiveIntensity: 1.5, flatShading: true }); }
     void w;
   }
   protected onHurt(w: World) { w.sfx('clank', this.x, 0.5, 0.7 + Math.random() * 0.2); }

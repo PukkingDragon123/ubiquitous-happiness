@@ -149,7 +149,11 @@ export function setupFlow(game: Game): Flow {
     dungeonQuit: () => home({ arrive: true }),
     afterIntro: (skipped) => { welcome = !skipped; home({ arrive: true }); },
   };
-  const title = new TitleScreen(game, { onNew: () => flow.newGame(), onResume: () => flow.continueGame(), hasSave });
+  const title = new TitleScreen(game, {
+    onNew: () => flow.newGame(), onResume: () => flow.continueGame(), hasSave,
+    // v8f H10 the boss gallery: a fight (or the rush) in the dungeon screen, back to the title after
+    onBosses: (p) => { if (game.get('dungeon')) game.go('dungeon', { gallery: { ...p, i: 0 } }); },
+  });
   flow.title = title;
   game.register(title);
   // the prologue ends -> flow.afterIntro (by default home: the welcome card is the cosy reveal, not after a skip)
