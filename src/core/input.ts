@@ -56,17 +56,22 @@ export class Input {
       if (!this.down.has(e.code)) this.pressed.add(e.code);
       this.down.add(e.code);
       this.lastKeyboard = performance.now();
+      if (this.touchMode && q !== '1') { this.touchMode = false; this.touch?.reset(); }
     });
     addEventListener('keyup', (e) => { this.down.delete(e.code); this.released.add(e.code); });
     addEventListener('blur', () => { this.down.clear(); this.touch?.reset(); this.stick = null; this.mouseId = -1; });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     const q = new URLSearchParams(location.search).get('touch');
-    const coarse = q === '1' || (q !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+    // v8g: the touch buttons stay hidden on every device until a real touch (?touch=1 forces them); a mouse or a key
+    // hides them again
+    const coarse = q === '1';
     this.touchMode = coarse;
+    addEventListener('touchstart', () => { if (q !== '0') this.touchMode = true; }, { passive: true, capture: true });
     addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') { if (this.touch?.move(e)) return; if (e.pointerId !== this.mouseId) return; }
       // a real mouse on a touch laptop: back to the mouse (the buttons hide)
       else if (e.pointerType === 'mouse' && this.touchMode && !coarse && (e.movementX || e.movementY)) { this.touchMode = false; this.touch?.reset(); }
+      else if (e.pointerType === 'pen' && this.touchMode && !coarse) { this.touchMode = false; this.touch?.reset(); }
       this.setMouse(e);
     });
     addEventListener('pointerdown', (e) => {
