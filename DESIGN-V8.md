@@ -135,3 +135,16 @@ Lead decisions (defended, not just obeyed):
 | 14 | Icon remake | agent I10 |
 | 15 | Wooden hand-painted kit + every screen + transitions | agent W10 |
 | 16 | HUD remake (blob portrait, mask HP, energy coil) + 3D boss bars + satchel + sign | agent U10 |
+Addendum (user): "UI remake everything too, like introducing a new map: show a full cinematic, use a lot more
+cinematics, with flag physics; looks beautiful, detailed, hand-painted."
+- Area intros: entering a new biome or area plays a short, skippable cinematic:
+  - letterbox bars, a camera flyover of the area's landmarks, and a glimpse of the boss lair
+  - a hand-painted CLOTH BANNER with real cloth/flag physics (verlet) unfurls the area name and subtitle, ripples
+    in the current/wind, then flies off
+  - painted VFX (dust, bubbles, light shafts) and a music sting
+  Short on repeat visits.
+- Boss intros: a cinematic reveal (camera move, boss signature pose, cloth name banner), which hands off into the 3D
+  boss bar build-in.
+- Every UI surface is part of the remake (title, home, bag, loadout, codex, shop, summary, death, ending, settings,
+  pause, dialogue, toasts, touch). No screen keeps the old kit.
+| 17 | Area + boss intro cinematics, cloth banners | agent C10 |
