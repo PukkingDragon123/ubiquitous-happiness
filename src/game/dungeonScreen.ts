@@ -68,7 +68,9 @@ import { board } from '../waves/board';
 import { Dialogue } from '../story/dialogue';
 import { genLevel, normalizePlan, floorAreas, floorsForMastery, shelfAt, depthOf, depthSpan, AREA_ORDER, ENTRY_TOP, type LevelPlan, type ArenaPlan, type PoiPlan, type GroupPlan, type ForkPlan, type ChestPlan, type RouteKind } from '../dungeon/level';
 import { crossroads, routeOf } from '../dungeon/routes';
-import { biomeDef, baseOf, hadalFor, isHadal } from '../dungeon/biomes';
+import { biomeDef, baseOf, hadalFor, isHadal, isBeach, BEACH_KEYS } from '../dungeon/biomes';
+import { BeachRun } from '../beach/run';
+import { bedAt } from '../dungeon/level';
 import { depthLook, zoneOf, ZONE_NAME, depthDifficulty, depthElite, depthLuck, depthPearls, playerLight, type Zone } from '../dungeon/depth';
 import { UW } from '../gfx/shaders/underwater';
 import { meadowLook } from '../world/meadow';
@@ -216,6 +218,8 @@ export class DungeonScreen implements Screen {
   private shop: ShopStock | null = null;
   /** v8: the floor's hermit crabs and sea slugs (src/dungeon/critters.ts) */
   critters: Critters | null = null;
+  /** v8f the beach floor's live systems (tide, the land hop, the gimmicks), while plan.beach is set */
+  beach: BeachRun | null = null;
   private shopPoi: PoiPlan | null = null;
   /** floors planned by the table (the run is won by surfacing after the last of them, or any rope below) */
   planned = 3;
@@ -488,6 +492,7 @@ export class DungeonScreen implements Screen {
 
   // ================================================================ floors
   private teardownLevel() {
+    this.beach?.dispose(); this.beach = null;
     for (const pr of this.props) pr.dispose();
     this.props = [];
     this.pedestals.clear(); this.chests.clear(); this.groups.clear();
@@ -535,6 +540,9 @@ export class DungeonScreen implements Screen {
     this.ambience?.stop(); this.ambience = audio.loop(lvl.a.ambience, 0.35);
     for (const a of plan.arenas) if (a.cleared) for (const g of lvl.gates.get(a.id) ?? []) g.drop(true);
     if (plan.arenas.find((q) => q.kind === 'boss')?.cleared) lvl.openExit();
+    // v8f the beach: only the dunes have a boss; the shallows and the shore are open to the crossroads from the start
+    if (plan.beach && !plan.arenas.some((q) => q.kind === 'boss')) lvl.openExit();
+    if (plan.beach) this.beach = new BeachRun(this.world, lvl, plan, this.beachHost());
     // dev: ?at=cross starts at the end-of-floor crossroads with the boss already beaten
     if (!save && this.tally.floors === 0 && this.dev?.get('at') === 'cross') { const b = plan.arenas.find((q) => q.kind === 'boss'); if (b) b.cleared = true; lvl.openExit(); }
     this.buildPois();
@@ -548,6 +556,8 @@ export class DungeonScreen implements Screen {
     this.checkX = x;
     const p = this.player;
     let y = save || at ? lvl.terrain.floorUnder(x, plan.top) + 2.5 : plan.top - 1.2;
+    // (the beach: you arrive swimming in the shallows, not dropping from the sky)
+    if (plan.beach && !save && !at) y = Math.max(lvl.terrain.floorUnder(x, plan.top) + 0.8, -1.4);
     // RESUME after a quit: where it was (a cave under a lid stays the cave), if that's open water
     if (save && this.checkY !== null && this.checkY < plan.top - 0.6 && lvl.terrain.sdf(x, this.checkY) > 0.6) y = this.checkY;
     // never back into a lane that was sealed off (an older save, a checkpoint over a cave lid): the lane taken instead
@@ -558,7 +568,8 @@ export class DungeonScreen implements Screen {
     }
     if (!save) this.checkY = null;
     p.sb.place(x, y); p.x = x; p.y = y;
-    if (!save && !at) { p.sb.accel(open ? 2 / 0.016 : 0, -6 / 0.016, 0.016); this.world.fx.emit('bubbleBig', x, y + 1, { n: 24, spread: 1, speed: 2.5 }); }
+    if (!save && !at && !plan.beach) { p.sb.accel(open ? 2 / 0.016 : 0, -6 / 0.016, 0.016); this.world.fx.emit('bubbleBig', x, y + 1, { n: 24, spread: 1, speed: 2.5 }); }
+    if (!save && !at && plan.beach) { p.sb.accel(3 / 0.016, 4 / 0.016, 0.016); this.world.fx.splash(x, 1.2); this.world.sfx('splash_b', x, 0.6); }
     if (p.obj.parent !== this.scene) this.scene.add(p.obj);
     this.applyStats();
     if (save) for (const it of save.loot) {
@@ -766,11 +777,30 @@ export class DungeonScreen implements Screen {
 
   // ================================================================ arenas
   /** the real depth (m) of the blobfish / of a world y on this floor */
-  depthNow() { return this.vdepth ?? depthOf(this.plan, this.player.y); }
+  depthNow() { return this.vdepth ?? (this.plan.beach ? Math.max(0, depthOf(this.plan, this.player.y)) : depthOf(this.plan, this.player.y)); }
+  /** v8f the beach has no depth: its danger and loot count as reef-to-kelp metres, rising along its three floors */
+  private beachM() { return 45 + 35 * BEACH_KEYS.indexOf(this.plan.beach!.key); }
   /** danger scales with depth (metres), not the floor index */
-  private difficulty(y = this.player.y) { return depthDifficulty(depthOf(this.plan, y), this.cfg.mastery); }
+  private difficulty(y = this.player.y) { return depthDifficulty(this.plan.beach ? this.beachM() : depthOf(this.plan, y), this.cfg.mastery); }
   /** loot luck: the run's stats plus the depth bonus */
-  private luck(y = this.player.y) { return this.run.stats().luck + depthLuck(depthOf(this.plan, y)); }
+  private luck(y = this.player.y) { return this.run.stats().luck + depthLuck(this.plan.beach ? this.beachM() : depthOf(this.plan, y)); }
+  /** which enemy table: the floor's biome; on the beach, land foes on the sand and warm-water fish in the channels */
+  private enemyTable(x: number) {
+    if (!this.plan.beach) return baseOf(this.floors[this.floorIdx]);
+    return bedAt(this.plan, x) > 0.1 ? 'beach' : 'beachSea';
+  }
+  /** what the beach's gimmicks need from the run */
+  private beachHost(): import('../beach/gimmicks').GimmickHost {
+    return {
+      rewards: (r, x, y) => this.spawnRewards(r, x, y, true),
+      dropChest: (x, y) => { this.dropChest('small', x, y); },
+      note: (title, text) => { this.hud.l.title(title, '', '#f3e7c9', 2.2); this.dlg.bark('hermit', text, 6); },
+      spawn: (kind, x, y) => this.spawnOne({ kind, x, y, elite: false }, null),
+      fighting: () => !!this.fight,
+      luck: () => this.luck(),
+      hint: (t, l, k) => this.hint(t, l ?? 3, k ?? ''),
+    };
+  }
   private arenaBox(a: ArenaPlan): Arena { return { x0: a.x0, x1: a.x1, floor: a.floor, top: a.top }; }
 
   /** the player is inside an uncleared arena: lock it */
@@ -793,10 +823,10 @@ export class DungeonScreen implements Screen {
     this.world.emit('arenaLock', { kind: a.kind, id: a.id });
     audio.play('k_bong', { vol: 0.5 });
     if (a.kind === 'boss') {
-      this.music('mu_volcano');
+      this.music(this.plan.beach ? 'mu_aquarium' : 'mu_volcano');
       this.after(1.4, () => {
         if (this.fight !== f) return;
-        const b = f.boss = spawnBoss(this.world, this.whaleFloor() ? 'whale' : baseOf(this.floors[this.floorIdx]), this.arenaBox(a));
+        const b = f.boss = spawnBoss(this.world, this.whaleFloor() ? 'whale' : this.plan.beach ? 'beach' : baseOf(this.floors[this.floorIdx]), this.arenaBox(a));
         // deeper bosses hit the same, but take longer to bring down (the endless deep keeps climbing)
         const hpK = this.scal.enemyHp * (1 + Math.max(0, depthOf(this.plan, a.floor) - 60) / 400);
         if (b.hp !== undefined) { b.hp *= hpK; if (b.maxHp) b.maxHp *= hpK; }
@@ -812,12 +842,12 @@ export class DungeonScreen implements Screen {
       return;
     }
     const dif = this.difficulty(a.floor) + (a.kind === 'challenge' ? 0.35 : 0);
-    const kinds = ENEMIES_FOR(baseOf(this.floors[this.floorIdx]), dif);
+    const kinds = ENEMIES_FOR(this.enemyTable((a.x0 + a.x1) / 2), dif);
     const [lo, hi] = roomBudget(dif);
     let n = rng.int(lo, hi) + this.scal.extraPerWave;
     const list: { kind: EnemyKind; elite: boolean }[] = [];
     if (a.kind === 'challenge') {
-      const big: EnemyKind = kinds.includes('heavy') ? 'heavy' : kinds.includes('moray') ? 'moray' : kinds[0];
+      const big: EnemyKind = kinds.includes('comber') ? 'comber' : kinds.includes('heavy') ? 'heavy' : kinds.includes('moray') ? 'moray' : kinds[0];
       list.push({ kind: big, elite: true });
       n = 2 + this.scal.extraPerWave;
       this.title3d('CHALLENGE', 'A CHAMPION BLOCKS THE WAY', T3D.danger, 2.6, { x: (a.x0 + a.x1) / 2, y: a.floor + 5 });
@@ -834,7 +864,7 @@ export class DungeonScreen implements Screen {
 
   private spawnPoint(rng: Rng, kind: EnemyKind, a: { x0: number; x1: number; floor: number; top: number }, px: number): { x: number; y: number } {
     const T = this.level!.terrain;
-    const floorKind = kind === 'crab' || kind === 'moray' || kind === 'heavy';
+    const floorKind = kind === 'crab' || kind === 'moray' || kind === 'heavy' || kind === 'comber';
     const yTop = Math.min(a.top - 1.5, a.floor + 10);
     for (let k = 0; k < 40; k++) {
       const x = rng.range(a.x0 + 2, a.x1 - 2);
@@ -1034,7 +1064,7 @@ export class DungeonScreen implements Screen {
     g.spawned = true;
     const rng = new Rng(g.seed), lvl = this.level!;
     const gy = shelfAt(this.plan, g.x);
-    const kinds = ENEMIES_FOR(baseOf(this.floors[this.floorIdx]), this.difficulty(gy));
+    const kinds = ENEMIES_FOR(this.enemyTable(g.x), this.difficulty(gy));
     const box: Arena = { x0: Math.max(1, g.x - 14), x1: Math.min(this.plan.W - 1, g.x + 14), floor: gy - 9, top: this.plan.top };
     const ents: Entity[] = [];
     // roamers: no arena (K: they patrol round their spawn and leash home); the group's size is a spawn budget
@@ -1329,6 +1359,8 @@ export class DungeonScreen implements Screen {
       end.chosen = li;
       this.floors.length = n + 1; this.routes.length = n + 1;
       this.floors.push(lane.area); this.routes.push(lane.route ?? 'main');
+      // v8f: up the beach from the sea is a detour of its three floors (the rope hangs past the Beachcomber)
+      if (isBeach(lane.area) && !isBeach(this.floors[n])) this.planned = Math.max(this.planned, n + 1 + BEACH_KEYS.length);
       this.commitBeat(end, li);
       this.world.emit('routeChosen', { n, area: lane.area, route: lane.route ?? 'main' });
     } else if (this.floors[n + 1] === undefined) {
@@ -1751,6 +1783,7 @@ export class DungeonScreen implements Screen {
     }
     // ---- the level
     L.update(dt, this.camLook.x);
+    this.beach?.update(dt, this.camLook.x);
     // a boss that relights the level after it updated its lamps (v8: the whale shark's stomach)
     (this.fight?.boss as (BossEntity & { afterLevel?(): void }) | null | undefined)?.afterLevel?.();
     for (const pr of this.props) pr.update(dt);
@@ -1922,6 +1955,7 @@ export class DungeonScreen implements Screen {
     this.camDist = snap ? dist : damp(this.camDist, dist, 2, 1 / 60);
     const halfV = this.camDist * Math.tan(fov), halfW = halfV * this.camera.aspect;
     let tx = p.x + this.lookAhead + this.vistaK * 3, ty = p.y + clamp(p.vy * 0.2, -1.2, 1.2) - this.vistaK * 2.5;
+    if (plan.beach) ty = Math.max(ty, plan.beach.key === 'dunes' ? 0.6 : 0.2) + 0.8;
     if (fv) { this.lastView = fv; }
     if (this.forkK > 0.01 && this.lastView) {
       const v = this.lastView, k = this.forkK * 0.85;
@@ -1965,7 +1999,9 @@ export class DungeonScreen implements Screen {
     this.camLook.x = damp(this.camLook.x, t.x, k, dt);
     this.camLook.y = damp(this.camLook.y, t.y, this.hintK || 3.5, dt);
     const sh = this.game.shakeOffset();
-    this.camera.position.set(this.camLook.x + sh.x, this.camLook.y + 0.8 + sh.y, this.camDist);
+    // (the beach: up over the sand looking down on it, so the land reads as a top you bounce along)
+    const up = this.plan.beach && !this.fight?.boss ? 3.4 : this.plan.beach ? 4.4 : 0.8;
+    this.camera.position.set(this.camLook.x + sh.x, this.camLook.y + up + sh.y, this.camDist);
     this.camera.lookAt(this.camLook.x + sh.x * 0.5, this.camLook.y + sh.y * 0.5, 0);
     this.camera.updateMatrixWorld();
     this.light.follow(this.camLook.x, this.camLook.y);
@@ -1997,6 +2033,7 @@ export class DungeonScreen implements Screen {
         // the skills are a hand of 3D cards in L's HUD (the old 2D SkillBar overlay stays hidden)
         skills: p.skillHud(),
         fight: !!this.fight,
+        dry: this.beach ? (() => { const b = this.beach!.hud(); return { v: b.dry, land: b.onLand, wave: b.wave }; })() : null,
     };
     Object.assign(data, { place: { name: AREA_NAME(this.floors[this.floorIdx]), floor: this.floorIdx + 1, floors: this.planned, route: this.plan.route !== 'main' ? routeOf(this.plan.route).note : '' } });
     return {

@@ -63,6 +63,24 @@ const HADAL: Record<string, Remix> = {
 };
 export const HADAL_KEYS = Object.keys(HADAL);
 
+// ---- v8f: THE BEACH (src/beach): three sunny floors up out of the sea, a side trip off the reef's crossroads
+//   beach:shallows   sandbars between warm channels, the first tide pools
+//   beach:shore      wide hot sand, lagoons, the beachcombers, palms dropping coconuts
+//   beach:dunes      high dunes, quicksand hollows, the BEACHCOMBER boss
+export const BEACH_KEYS = ['shallows', 'shore', 'dunes'] as const;
+export type BeachKey = typeof BEACH_KEYS[number];
+const BEACH_NAMES: Record<BeachKey, string> = { shallows: 'Sunny Shallows', shore: 'Driftwood Shore', dunes: 'Sandcastle Dunes' };
+const BEACH_FLORA: AreaDef['flora'] = [
+  { sp: 'seagrass', zones: ['play', 'fg', 'mid', 'back'], per10: 4.2, cluster: 6, scale: [0.8, 1.3] },
+  { sp: 'sealettuce', zones: ['play', 'fg'], per10: 1.0, cluster: 2 },
+  { sp: 'seastarDeco', zones: ['play', 'fg', 'mid'], per10: 1.4, cluster: 1 },
+  { sp: 'urchins', zones: ['play', 'mid'], per10: 0.5, cluster: 2, onRock: true },
+  { sp: 'anemone', zones: ['play', 'mid'], per10: 0.5, cluster: 2, onRock: true },
+];
+export const isBeach = (id: string) => id.startsWith('beach');
+/** 'beach' / 'beach:shore' -> its key ('shallows' for a bare 'beach') */
+export const beachKey = (id: string): BeachKey => ((BEACH_KEYS as readonly string[]).includes(id.slice(6)) ? id.slice(6) : 'shallows') as BeachKey;
+
 const cache = new Map<string, AreaDef>();
 /** the area def a floor is built from (an area, or a hadal remix) */
 export function biomeDef(id: string): AreaDef {
@@ -75,6 +93,28 @@ export function biomeDef(id: string): AreaDef {
       ...b, name: r.name, pal: { ...b.pal, ...r.pal }, flora: r.flora, look: { ...b.look, ...r.look } as AreaDef['look'],
       snow: r.snow, snowCol: r.snowCol, glow: true, ice: false, music: 'mu_abyss',
       eco: { ...b.eco, schoolsN: 2, huntersN: 2 },
+    };
+  } else if (isBeach(id)) {
+    const k = beachKey(id), b = AREAS.reef;
+    d = {
+      ...b, name: BEACH_NAMES[k], beach: k, swell: 'breeze', music: k === 'dunes' ? 'mu_aquarium' : 'mu_shallows', ambience: 'lp_lap',
+      sand: 0.8, amp: 1.2,
+      pal: {
+        ...b.pal,
+        sand: ['#8a6a3e', '#c89a5a', '#e8c07a', '#f6dca0', '#fff2cc'],
+        rock: ['#3a3430', '#5e544a', '#857868', '#ab9c86', '#d0c2a8'],
+        rockTop: '#6a8a5a', silt: '#f0dca8',
+        strata: [['#e2b878', '#d0a464'], ['#b88a54', '#a47a48'], ['#8a6a44', '#765a3a'], ['#5a4834', '#4a3c2c']],
+        accent: ['#ff7a5a', '#ffd060', '#5ad0c0', '#f07aa0', '#ffffff'],
+      },
+      flora: BEACH_FLORA,
+      look: {
+        ...b.look, sky: ['#3a9ae8', '#d8f4ff'], seaFar: '#1a8ab0', sun: '#fff0d0', cloudCover: 0.35, sunI: 3.0, hemi: 1.0,
+        hemiSky: '#9ae0ff', hemiGround: '#c89a5a', scatterTop: '#4ad4e0', scatterDeep: '#1c78b0', fogNear: 6, fogK: 0.05, fogDeep: 18,
+        shallow: '#3ad0d8', deep: '#0e6a98', exposure: 1.0, saturation: 1.15, rim: ['#fff6e0', 0.45], fill: ['#ffe8c0', 0.4], split: ['#1d5a7a', '#ffd090', 0.1],
+      } as AreaDef['look'],
+      snow: 0, snowCol: '#ffffff',
+      eco: { ...b.eco, schools: ['sardine', 'cichlid_blue'], hunters: [], scavengers: ['crab', 'hermit'], schoolsN: k === 'shallows' ? 3 : 1, huntersN: 0, scavN: 3 },
     };
   } else d = AREAS[id as AreaId] ?? AREAS.reef;
   cache.set(id, d);

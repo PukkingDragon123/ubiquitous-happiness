@@ -37,7 +37,7 @@ const MODELS: Record<string, Build> = { ...MATERIAL_MODELS, ...TOOL_MODELS, ...T
 const templates = new Map<string, THREE.Object3D>();
 
 /** collapse a built part tree into one mesh per material (a 30-part model draws in a handful of calls) */
-function mergeByMaterial(root: THREE.Object3D): THREE.Object3D {
+export function mergeByMaterial(root: THREE.Object3D): THREE.Object3D {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const groups = new Map<THREE.Material, { gs: THREE.BufferGeometry[]; cast: boolean }>();

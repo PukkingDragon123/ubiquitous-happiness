@@ -34,7 +34,12 @@ export class WaterFX {
     this.ripples.impulse(x, z, strength, radius);
   }
 
-  heightAt(x: number) { return this.sim.heightAt(x); }
+  /** v8f the beach: the still sea level (the tide lifts it) and local water above it (tide pools) */
+  level = 0;
+  pools: ((x: number) => number) | null = null;
+  heightAt(x: number) { const h = this.sim.heightAt(x) + this.level; return this.pools ? Math.max(h, this.pools(x)) : h; }
+  /** the sea alone (no pools) */
+  seaAt(x: number) { return this.sim.heightAt(x) + this.level; }
   slopeAt(x: number) { return this.sim.slopeAt(x); }
 
   update(renderer: THREE.WebGLRenderer, dt: number, cx: number) {
@@ -47,5 +52,6 @@ export class WaterFX {
     SURF.uRipBox.value.set(this.ripples.x0, this.ripples.z0, this.ripples.W, this.ripples.D);
     for (let i = 0; i < 3; i++) { const w = this.sim.swell[i]; SURF.uSwell.value[i].set(w.A, w.L, w.c, w.Q); }
     this.surf.update(cx);
+    SURF.uLevel.value = this.level;
   }
 }

@@ -559,6 +559,46 @@ export const ICON_ART: Record<string, IconDesign> = {
     p.glint(10, 7, 1);
   } },
 
+  // ---------------- v8f the beach
+  sunHat: { draw(p) {
+    // a wide straw brim seen a little from above, the crown, a red ribbon with a tail
+    p.ellipse(32, 21, 29, 8, R.sand, { shade: 'round', flat: 0.35 });
+    for (let x = 7; x < 58; x += 4) p.line([[x, 16 + Math.abs(x - 32) * 0.08], [x + 2, 27 - Math.abs(x - 32) * 0.12]], -1);
+    p.ellipse(32, 14, 13, 10, R.sand, { shade: 'round' });
+    for (let y = 7; y < 20; y += 3) p.line([[21, y], [43, y]], -1);
+    p.rect(19, 16, 26, 4, R.red, { r: 1.5 });
+    p.poly([[42, 18], [49, 25], [46, 27], [41, 20]], R.red, { tone: 2, shade: 'facet' });
+    p.glint(26, 8);
+  } },
+  kelpWrap: { draw(p) {
+    // a coil of kelp ribbon wound round itself, a float bulb and a clip
+    for (let k = 0; k < 3; k++) p.ellipse(16, 12 + k * 6, 12 - k, 4.5, R.kelp, { shade: 'round', tone: 3 - (k % 2) });
+    p.stroke(bez([5, 24], [2, 29], [8, 30], 8), 1.8, R.olive);
+    p.circle(24, 26, 4.2, R.orange, { shade: 'round' });
+    p.px(23, 24, '#fff4d0');
+    for (let x = 7; x < 26; x += 4) p.px(x, 13, '#c8f08a');
+  } },
+  jellySprings: { draw(p) {
+    // two little jellyfish bells side by side with curly tentacle springs under them
+    for (const [cx, col] of [[10, R.pink], [22, R.aqua]] as const) {
+      p.ellipse(cx, 10, 7.5, 6, col, { shade: 'round', flat: 0.2 });
+      p.rect(cx - 7, 10, 15, 3, col, { tone: 2, r: 1 });
+      p.stroke(curve((t) => [cx + Math.sin(t * Math.PI * 6) * 2.4, 13 + t * 16], 18), 0.9, col);
+      p.px(cx - 3, 7, '#ffffff');
+    }
+    p.glint(26, 4);
+  } },
+  sandDollar: { draw(p) {
+    p.circle(16, 16, 13.5, R.ivory, { shade: 'round', flat: 0.35 });
+    // the five-petal flower in the middle, little slots
+    for (let k = 0; k < 5; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI * 2) / 5;
+      p.ellipse(16 + Math.cos(a) * 5.5, 16 + Math.sin(a) * 5.5, 1.6, 3.6, R.sand, { rot: a + Math.PI / 2, tone: 2, edge: false });
+      p.px(16 + Math.cos(a + 0.63) * 10, 16 + Math.sin(a + 0.63) * 10, '#9a8060');
+    }
+    p.circle(16, 16, 1.4, R.sand, { tone: 1, edge: false });
+  } },
+
   starfish: { draw(p) {
     p.poly(starPts(16, 17, 14.5, 6.2, 5).map(([x, y]) => [x, y] as V2), R.orange, { shade: 'round', r: 6 });
     for (let k = 0; k < 5; k++) {

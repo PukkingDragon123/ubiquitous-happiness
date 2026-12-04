@@ -35,12 +35,16 @@ export interface Stats {
   sets: Record<string, number>;
   /** blobfish outfit from the placed gear items: { weapon?, armor?, hat?, back? } (src/player/gear.ts ids) */
   gear: Record<string, string>;
+  // ---- v8f the beach (src/beach/land.ts): out of the water
+  dryResist: number;    // 0..0.75: the DRY meter drains this much slower
+  bounce: number;       // + fraction on hop / launch height
+  wetRefill: number;    // + fraction on the DRY meter's refill
 }
 
 export const BASE_STATS: Stats = {
   maxHp: 6, speed: 5.2, accel: 22, dashPower: 9, swordDmg: 1, swordReach: 0.9, swordRate: 2.6,
   lineCut: 1, struggle: 1, reelResist: 0, pressureResist: 0, luck: 0, magnet: 1.2, armor: 0, biteHeal: 0, abilities: [],
-  maxMana: 20, manaRegen: 2.5, spellPower: 1, summonPower: 1, gadgetPower: 1, crit: 0.05, cdr: 0, poison: 0, skills: [], sets: {}, gear: {},
+  maxMana: 20, manaRegen: 2.5, spellPower: 1, summonPower: 1, gadgetPower: 1, crit: 0.05, cdr: 0, poison: 0, skills: [], sets: {}, gear: {}, dryResist: 0, bounce: 0, wetRefill: 0,
 };
 
 /** an item instance placed (or loose) in the backpack */

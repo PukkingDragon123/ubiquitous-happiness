@@ -10,6 +10,7 @@
 // The fishing system (src/fishing) talks to the player through: hook (set while hooked), applyForce(),
 // intent (swim input), mouthWorld(), and the struggle inputs (struggleTap / struggleHold).
 // Build visuals: setGear({ weapon, armor, hat, back }) (also applied from stats.gear by setStats), play(anim).
+import type { LandHop } from '../beach/land';
 import * as THREE from 'three';
 import type { Entity, World, Team, DamageKind } from '../game/types';
 import type { AbilityId, Stats } from '../game/run';
@@ -104,6 +105,8 @@ export class Blobfish implements SkillCaster {
   private noManaT = 0;
   carried: ((dt: number) => void) | null = null;
   riding = false;
+  /** v8f the beach: the land controller (src/beach/land.ts): out of water it bounces instead of swimming */
+  land: LandHop | null = null;
   private lipHook = buildHook();
   onDeath?: () => void;
 
@@ -213,12 +216,15 @@ export class Blobfish implements SkillCaster {
     let fx = (tvx - this.sb.vx) * (accel / Math.max(0.5, speed)), fy = (tvy - this.sb.vy) * (accel / Math.max(0.5, speed));
     if (!this.swimming || this.riding) { fx = this.riding ? 0 : -this.sb.vx * 1.2; fy = this.riding ? 0 : -this.sb.vy * 1.2; }
     // buoyancy: blobfish are almost neutrally buoyant; rock sinks; puff floats; air drops you
-    if (this.outOfWater) fy -= 18;
+    // v8f on a beach the land controller owns the blobfish out of water (hops, charge, stomp)
+    const L = this.land && !this.riding ? this.land.step(this, w, dt, ax) : null;
+    if (L) { fx = L.fx; fy = L.fy; }
+    else if (this.outOfWater) fy -= 18;
     else if (rocky) fy -= 14;
     else if (this.puffT > 0) fy += 2.5;
     else fy -= 0.35 + Math.sin(w.time * 1.3) * 0.25;
     // the surface pushes back gently unless dashing up hard
-    if (!this.outOfWater && this.y > surfY - 0.45 && !this.hooked && this.dashT <= 0) fy -= (this.y - (surfY - 0.45)) * 30;
+    if (!this.outOfWater && !this.land && this.y > surfY - 0.45 && !this.hooked && this.dashT <= 0) fy -= (this.y - (surfY - 0.45)) * 30;
     fx += this.extForce.x; fy += this.extForce.y;
     this.extForce.set(0, 0);
     this.carried?.(dt);
@@ -233,7 +239,7 @@ export class Blobfish implements SkillCaster {
     this.sb.accel(fx, fy, dt);
     const sdf = (x: number, y: number) => w.terrain.sdf(x, y);
     const nrm = (x: number, y: number) => w.terrain.normal(x, y);
-    const drag = this.outOfWater ? 0.15 : 1.4;
+    const drag = L ? L.drag : this.outOfWater ? 0.15 : 1.4;
     this.sb.accel(-this.sb.vx * drag, -this.sb.vy * drag, dt);
     // body orientation follows swim direction (pitch), facing flips through a squash; moves face the aim
     const vel = Math.hypot(this.sb.vx, this.sb.vy);
@@ -250,6 +256,7 @@ export class Blobfish implements SkillCaster {
     this.sb.restitution = rocky ? 0.1 : 0.6;
     this.sb.stiff = rocky ? 600 : 150;
     this.sb.step(dt, sdf, nrm);
+    this.land?.after(this, w, dt);
     // water surface: out of water you flop; re-entry splashes
     const wasOut = this.outOfWater;
     this.x = this.sb.cx; this.y = this.sb.cy; this.vx = this.sb.vx; this.vy = this.sb.vy;
@@ -281,11 +288,11 @@ export class Blobfish implements SkillCaster {
     this.invuln = Math.max(0, this.invuln - dt);
     this.flash = Math.max(0, this.flash - dt * 6);
     this.model.flash = this.flash * 0.9 + (this.invuln > 0 && this.hurtCount > 0 ? (Math.sin(w.time * 40) > 0 ? 0.25 : 0) : 0);
-    this.model.bloat = damp(this.model.bloat, this.pressure * (this.hooked ? 1.2 : 0.55) + (this.outOfWater ? 0.6 : 0), 4, dt);
+    this.model.bloat = damp(this.model.bloat, this.pressure * (this.hooked ? 1.2 : 0.55) + (this.outOfWater ? (this.land?.active ? 0.15 + (1 - this.land.dry) * 0.35 : 0.6) : 0), 4, dt);
     this.model.squeeze = damp(this.model.squeeze, this.hooked ? 0.6 + Math.sin(w.time * 20) * 0.3 : 0, 8, dt);
     this.exprHold -= dt;
     if (this.exprHold <= 0) {
-      this.model.setExpression(this.hooked ? 'strain' : this.outOfWater ? 'scared' : this.combat.blocking ? 'focus' : this.combat.attacking ? 'attack' : this.hp <= 2 ? 'sad' : 'brave');
+      this.model.setExpression(this.hooked ? 'strain' : this.land?.expr && !this.combat.attacking ? this.land.expr : this.outOfWater ? 'scared' : this.combat.blocking ? 'focus' : this.combat.attacking ? 'attack' : this.hp <= 2 ? 'sad' : 'brave');
     }
     // the eyes look where you aim
     this.model.look.set(this.aim.x * this.facing, this.aim.y);
@@ -296,11 +303,11 @@ export class Blobfish implements SkillCaster {
 
   private place(w: World) {
     const root = this.model.root;
-    root.position.set(this.x, this.y, 0);
+    root.position.set(this.x, this.y - (this.land?.sink ?? 0) * 0.5 - Math.max(0, this.land?.squash ?? 0) * 0.3, 0);
     // a 3/4 view: yawed toward the camera, mirrored for facing; the flip passes through a squash
     const f = this.flipK, fs = Math.sign(f || 1);
     // combat pose layer (moveset): lean back / into a blow, coil squash, spin-slash yaw, riposte / dodge roll
-    const c = this.combat, sq = c.squash;
+    const c = this.combat, sq = c.squash + (this.land?.squash ?? 0);
     root.scale.set(fs * Math.max(0.12, Math.abs(f)) * (1 + sq * 0.5), 1 - sq, 1 + sq * 0.5);
     root.rotation.set(0, -0.55 * fs * Math.abs(f) + c.spin * fs, c.roll);
     this.model.body.rotation.set(0, 0, this.bodyAngle * fs - c.lean);
@@ -362,7 +369,7 @@ export class Blobfish implements SkillCaster {
     for (const k of Object.keys(this.skillCd)) this.skillCd[k] = Math.max(0, this.skillCd[k] - dt);
     this.noManaT -= dt;
     this.owned = this.owned.filter((e) => e.alive);
-    if (this.hooked || this.outOfWater) return;
+    if (this.hooked || (this.outOfWater && !this.land?.active)) return;
     // number keys cast their slot; right mouse / K casts the selected one; Q / L cycles
     for (let i = 0; i < 4; i++) if (inp.keyHit(SLOT_KEYS[i]) && this.slots[i]) { this.sel = i; this.cast(this.slots[i]!, w); }
     if (inp.hit('ability2')) {
@@ -577,12 +584,14 @@ export class Blobfish implements SkillCaster {
   private deadUpdate(dt: number, w: World) {
     this.deadT += dt;
     w.game.timeScale = Math.min(1, 0.35 + this.deadT * 0.3);
-    this.sb.accel(0, 1.2, dt);
-    this.sb.accel(-this.sb.vx * 1.5, -this.sb.vy * 1.5, dt);
+    // (v8f: dead on a beach's sand it just slumps there)
+    const onLand = !!this.land && this.sb.cy > w.water.heightAt(this.sb.cx);
+    this.sb.accel(0, onLand ? -18 : 1.2, dt);
+    this.sb.accel(-this.sb.vx * 1.5, onLand ? 0 : -this.sb.vy * 1.5, dt);
     this.sb.angle = damp(this.sb.angle, 0, 1.5, dt);
     this.bodyAngle = this.sb.angle;
     this.sb.step(dt, (x, y) => w.terrain.sdf(x, y), (x, y) => w.terrain.normal(x, y));
-    this.x = this.sb.cx; this.y = Math.min(this.sb.cy, w.water.heightAt(this.x) - 0.3);
+    this.x = this.sb.cx; this.y = onLand ? this.sb.cy : Math.min(this.sb.cy, w.water.heightAt(this.x) - 0.3);
     this.model.weaponVisible = false;
     this.laserOn = false; this.laser.visible = false; this.laserLoop?.stop(0.1); this.laserLoop = null;
     if (Math.random() < dt * 4) w.fx.emit('bubble', this.x, this.y + 0.3, { n: 1 });

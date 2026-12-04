@@ -241,7 +241,8 @@ export class PlayerCombat implements Defender {
     if (this.staminaDelay <= 0 && this.move !== 'guardBroken') this.stamina = Math.min(this.staminaMax, this.stamina + (this.blocking ? 18 : 52) * dt);
     if (this.blocking) this.drain(4 * dt, 0.3);
     if (this.buffer && w.time - this.buffer.t > BUFFER) this.buffer = null;
-    const free = !p.hooked && !p.outOfWater && p.rock < 0.5 && !p.riding;
+    // (v8f: on a beach the blobfish fights on land too: src/beach/land.ts)
+    const free = !p.hooked && (!p.outOfWater || !!p.land?.active) && p.rock < 0.5 && !p.riding;
     // (hooked, grabbed, beached, riding: no aiming)
     if (this.move === 'aim' && (!free || !p.alive)) { this.btK = 1; this.end(); }
     // ---- v8f: FOCUS refills (after a beat), the streak drops after a lull, a lapsed chain resets
@@ -717,7 +718,9 @@ export class PlayerCombat implements Defender {
           if (Math.random() < dt * 40) w.fx.emit('bubble', p.x - this.dashDir.x * 0.5, p.y - this.dashDir.y * 0.5, { n: 1, spread: 0.2, speed: 0.5 });
           this.dashSweep(w);
         } else if (this.t - dt < DASH.dur) {
-          p.sb.accel(-p.sb.vx * 0.75, -p.sb.vy * 0.75, 1); // brake hard at the end of the line
+          // brake hard at the end of the line; on land it's an aimed LEAP: it keeps its momentum and arcs on
+          if (p.land && p.outOfWater) { p.sb.accel(-p.sb.vx * 0.4, -p.sb.vy * 0.45 + 2.5, 1); p.land.launched(); }
+          else p.sb.accel(-p.sb.vx * 0.75, -p.sb.vy * 0.75, 1);
           this.dashEndAt = w.time;
           // a dash that found nobody ends the chain
           if (!this.dashLanded) this.chainN = 0;

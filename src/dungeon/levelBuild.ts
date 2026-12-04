@@ -41,10 +41,12 @@ import { bedAt, sandAt, shelfAt, depthOf, type LevelPlan, type ForkPlan, type Fo
 import { grateModel, ropeModel, postBox, signpostModel, disposeModel, forkSignModel, arenaGateModel, logBeam, type ForkSign, type SignBoardSpec, type SignDir, type SignIconKind } from './models';
 import { Currents } from './currents';
 import { additiveMaterial } from '../world/mats';
+import { BeachDress } from '../beach/dress';
 
 /** the colour a destination is painted / lit in at a crossroads (a band on its board, the glow out of its pit) */
 export function placeTint(area: string): string {
   if (isHadal(area)) return biomeDef(area).pal.rockTop;
+  if (area.startsWith('beach')) return '#ffd25a';
   return ({ reef: '#ff8a5a', kelp: '#9ad84a', graveyard: '#d8a050', arctic: '#a8e4ff', abyss: '#4ae8ff' } as Record<string, string>)[baseOf(area)] ?? '#f0d8a8';
 }
 /** the dark wash inside a cave under a lid: solid in the middle, fading at both mouths, a touch lighter at the floor */
@@ -85,6 +87,7 @@ function levelShape(a: AreaDef, plan: LevelPlan, hallX: number, galleonX: number
   const s = plan.seed % 9973;
   const bed = (x: number) => bedAt(plan, x);
   const sand0 = (x: number) => sandAt(plan, x);
+  if (plan.beach) return beachShape(a, plan, bed, sand0);
   const edge = (x: number) => smooth(6, -16, x) * 16 + smooth(plan.W - 6, plan.W + 16, x) * 16;
   const back = (x: number, z: number) => {
     // the seam follows the strip; caves and pits don't show behind (the seabed behind stays at the floor level)
@@ -106,6 +109,30 @@ function levelShape(a: AreaDef, plan: LevelPlan, hallX: number, galleonX: number
     return h;
   };
   return { X0: 0, X1: plan.W, bed, sand0, back, wreckX: plan.W * 0.5, buoyX: 1e5, spawnX: plan.startX, hallX, galleonX };
+}
+
+/**
+ * v8f the beach's 3D ground: the strip's sand runs back into the land behind it (the profile, smoothed), the channels
+ * open into the sea as inlets, and far back the shore lifts into dunes (higher up the beach) or drops away into the
+ * open sea with distant sandbars (the shallows)
+ */
+function beachShape(a: AreaDef, plan: LevelPlan, bed: (x: number) => number, sand0: (x: number) => number): Shape {
+  const s = plan.seed % 9973, key = plan.beach!.key;
+  const farH = key === 'shallows' ? -2.5 : key === 'shore' ? 1.5 : 5.5;
+  const back = (x: number, z: number) => {
+    const seam = bed(x) + sand0(x);
+    const k = smooth(SEAM_Z, -14, z);
+    // the land behind: the profile smoothed (so the inlets read as bays), then the far shore
+    const sm = (bed(x - 7) + bed(x) * 2 + bed(x + 7)) / 4;
+    const far = smooth(-12, -46, z);
+    const dune = farH + (fbm(x * 0.02, z * 0.03, 3, s + 31) - 0.4) * (key === 'shallows' ? 5 : 9) + Math.max(0, fbm(x * 0.05, z * 0.05, 2, s + 33) - 0.55) * 8;
+    let b = sm * (1 - far) + dune * far;
+    b += (fbm(x * 0.07, z * 0.09, 3, s + 32) - 0.5) * 0.8;
+    // a wet beach shelf just behind the strip where it's under the sea level: a soft step down into the water
+    if (b < 0.4 && b > -1.5) b = b * 0.7 - 0.2;
+    return seam * (1 - k) + b * k;
+  };
+  return { X0: 0, X1: plan.W, bed, sand0, back, wreckX: 1e5, buoyX: 1e5, spawnX: plan.startX, hallX: 1e5, galleonX: 1e5 };
 }
 
 export interface LevelOptsB { light?: boolean }
@@ -137,6 +164,8 @@ export class LevelBuild {
   private near: { x: number; y: number; z: number; col: string; k: number; d: number }[] = [];
   private onBoom: (d: Record<string, unknown>) => void;
   get look() { return this.a.look; }
+  /** v8f: a beach floor's dressing (palms, driftwood, shells, tide pools, foam) */
+  beachDress: BeachDress | null = null;
 
   constructor(public world: World, public plan: LevelPlan, o: LevelOptsB = {}) {
     const t0 = performance.now();
@@ -167,7 +196,8 @@ export class LevelBuild {
     for (const sg of plan.signs) if (sg.kind === 'fork' || sg.kind === 'lane' || sg.kind === 'dead') scen.reserved.push({ x: sg.x, r: 1.8, z0: -2.2, z1: 1.6 });
     for (const d of plan.dips) if (d.depth > 4) scen.reserved.push({ x: (d.x0 + d.x1) / 2, r: (d.x1 - d.x0) / 2, z0: -1.2, z1: 1.2 });
     scen.build();
-    if (!o.light) buildLandmarks(scen, this.group, world);
+    if (plan.beach) { this.beachDress = new BeachDress(scen, plan, world); this.group.add(this.beachDress.group); foregroundFrame(scen); }
+    else if (!o.light) buildLandmarks(scen, this.group, world);
     else { dressRocks(scen); dressJunk(scen, world); foregroundFrame(scen); }
     // the first floor opens to the surface (or its ice); deeper floors have dark water overhead and a hard top
     const deep = plan.top < -2.9;
@@ -572,6 +602,7 @@ export class LevelBuild {
     for (const per of this.seals.values()) for (const gs of per) for (const g of gs) g.update(dt);
     for (const list of this.forkSigns.values()) for (const s of list) s.sign.update(dt);
     this.currents?.update(dt, camX, t, w.fx, this.flowing);
+    this.beachDress?.update(dt, camX, t);
     // the crossroads pits breathe their colour (brighter once the grates open) and shed the motes of where they lead
     for (const g of this.pitGlows) {
       const open = this.exitOpen ? 1 : 0.35, end = this.plan.forks.find((f) => f.kind === 'end');
@@ -624,6 +655,7 @@ export class LevelBuild {
     for (const lid of this.lids.values()) lid.dispose();
     for (const e of this.owned) e.alive = false;
     this.manatee?.dispose();
+    this.beachDress?.dispose();
     for (const o of this.props3d) disposeModel(o);
     for (const gr of this.grates) disposeModel(gr.root);
     for (const per of this.seals.values()) for (const gs of per) for (const g of gs) g.dispose();

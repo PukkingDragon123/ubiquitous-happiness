@@ -6,6 +6,7 @@ import { CombatMoray, CombatCrab, CombatPuffer, CombatJelly, CombatAngler, Comba
 import { TrainingDummy } from './dummy';
 import { CombatLionfish, CombatStonefish, CombatMantis } from './reeflife';
 import { Human } from '../waves/human';
+import { GullFoe, CombFoe } from '../beach/foes';
 import type { Role } from '../waves/human';
 import { META } from '../meta/meta';
 import { arenaOf } from './arena';
@@ -24,6 +25,8 @@ export function buildEnemy(w: World, kind: EnemyKind, x: number, y: number, o: S
     case 'lionfish': return new CombatLionfish(x, y, fo);
     case 'stonefish': return new CombatStonefish(x, y, fo);
     case 'mantis': { const m = new CombatMantis(x, y, fo); m.y = Math.max(o.arena?.floor ?? -1e9, w.terrain.floorAt(x)) + 0.22; return m; }
+    case 'gull': return new GullFoe(x, y, fo);
+    case 'comber': return new CombFoe(x, y, fo);
     case 'dummy': return new TrainingDummy(x, y, o.arena ?? arenaOf(w));
   }
   const role = DIVERS[kind];

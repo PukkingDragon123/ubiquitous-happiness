@@ -392,6 +392,67 @@ export class FocusRod {
   }
 }
 
+// ------------------------------------------------------------------ v8f DRY: the beach's wetness meter
+// A sea-glass tube with a gold water-drop cap at the left end: full = wet (aqua), it drains to sun-bleached sand as
+// the blobfish dries out on land; low blinks coral, empty steams. Droplets splash off it when it refills.
+const DW = P('#06222c', '#0c4a5a', '#1a7a8a', '#3ab0b8', '#7ae0e0', '#c4fbf4', '#ffffff');   // water, dark -> light
+const DLOW = P('#3a1206', '#8a3a10', '#d8742a', '#ffb060', '#fff0d0');
+export interface DryState { v: number; t: number; dt: number; land?: boolean; wave?: boolean }
+export class DryRod {
+  private b = new Buf();
+  private bits = new Bits();
+  private lastV = -1;
+  draw(ui: PixelUI, x: number, y: number, w: number, s: DryState) {
+    const h = 9, b = this.b, t = s.t, r = h / 2;
+    b.size(w, h); b.clear();
+    const dropW = 8;
+    const x0 = dropW + 2, x1 = w - 4, span = x1 - x0;
+    const v = Math.max(0, Math.min(1, s.v));
+    const fill = x0 + Math.round(v * span);
+    if (this.lastV >= 0 && v > this.lastV + 0.01 && Math.random() < 0.5) for (let i = 0; i < 2; i++) this.bits.add({ x: x + fill + rnd(-3, 1), y: y + rnd(1, 5), vx: rnd(-16, 16), vy: rnd(-46, -20), c: i % 2 ? '#ffffff' : '#9ff4ff', g: 220, life: rnd(0.3, 0.55) });
+    this.lastV = v;
+    const low = v < 0.3, blink = low && Math.sin(t * (v <= 0 ? 24 : 14)) > 0;
+    const pal = blink ? DLOW : DW;
+    for (let yy = 0; yy < h; yy++) for (let xx = dropW; xx < w; xx++) {
+      if (xx >= x1) {
+        const ex = xx - x1, q = ex * 1.2 + Math.abs(yy + 0.5 - r);
+        if (q > r) continue;
+        b.set(xx, yy, q > r - 1 ? INK : yy < r - 1 ? GD[5] : yy < r + 1 ? GD[4] : GD[2]);
+        continue;
+      }
+      if (xx < x0) { b.set(xx, yy, yy === 0 || yy === h - 1 ? INK : yy < r ? GD[4] : GD[2]); continue; }
+      if (yy === 0 || yy === h - 1) { b.set(xx, yy, INK); continue; }
+      if (yy === 1) { b.set(xx, yy, GD[5]); continue; }
+      if (yy === h - 2) { b.set(xx, yy, GD[2]); continue; }
+      const ry = (yy - 2) / (h - 5);
+      let c: U;
+      if (xx < fill) {
+        // the water sloshes: a little wave on its top edge
+        const wave = Math.sin(xx * 0.5 + t * 6) > 0.6 ? 1 : 0;
+        c = ry < 0.25 ? pal[Math.min(pal.length - 1, 4 + wave)] : ry < 0.5 ? pal[3] : ry < 0.8 ? pal[2] : pal[1];
+        if ((xx - x0) % 11 === 0 && ry > 0.2) c = pal[2];
+        if (xx >= fill - 1) c = WHITE;
+      } else c = ry < 0.5 ? pk('#5a4630') : pk('#3a2c1c');     // dry sand in the empty tube
+      b.set(xx, yy, c);
+    }
+    // the drop cap: a gold-rimmed water drop, emptying as you dry
+    for (let yy = 0; yy < h; yy++) {
+      const half = yy < 3 ? Math.floor(yy * 0.9) : Math.round(Math.sqrt(Math.max(0, 12 - (yy - 5.2) * (yy - 5.2) * 1.4)));
+      for (let xx = 4 - half; xx <= 3 + half; xx++) {
+        const edge = xx === 4 - half || xx === 3 + half || yy === h - 1 || (yy === 0);
+        const water = yy >= (h - 1) * (1 - v);
+        b.set(xx, yy, edge ? INK : water ? (yy < 5 ? DW[5] : DW[3]) : pk('#c8a870'));
+      }
+    }
+    b.put();
+    ui.img(b.shadow(), x + 1, y + 1, { alpha: 0.45 });
+    ui.img(b.cv, x, y);
+    if (s.wave) ui.fill(x + x0, y - 1, span, 1, '#bff8ff', 0.35 + 0.3 * Math.sin(t * 10));
+    if (v <= 0 && Math.random() < s.dt * 6) this.bits.add({ x: x + x0 + rnd(0, span), y: y, vx: rnd(-4, 4), vy: rnd(-18, -8), c: '#f4f0e8', g: -10, life: rnd(0.4, 0.8), w: 2, h: 2 });
+    this.bits.draw(ui, s.dt);
+  }
+}
+
 // ------------------------------------------------------------------ BOSS: the carved harpoon
 const WD = P('#1a0e14', '#2e1a1c', '#48291f', '#653b27', '#845230', '#a26b3e', '#bd8751', '#d6a76c', '#ecca95');
 const IR = P('#0c0e14', '#1e2230', '#363c4a', '#56606a', '#848e96', '#bcc4c8');

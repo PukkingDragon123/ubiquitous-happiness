@@ -22,10 +22,12 @@ export const SURF = {
   uDeep: { value: new THREE.Color('#0b4f7a') },
   uTir: { value: new THREE.Color('#2a8fb0') },
   uFoamCol: { value: new THREE.Color('#f4ffff') },
+  /** v8f the beach's tide: the still sea level (world y) the whole sheet rides on */
+  uLevel: { value: 0 },
 };
 
 const HEIGHT_GLSL = /* glsl */ `
-uniform sampler2D uRip; uniform vec4 uRipBox; uniform sampler2D uLift; uniform vec2 uLiftBox; uniform float uTime;
+uniform sampler2D uRip; uniform vec4 uRipBox; uniform sampler2D uLift; uniform vec2 uLiftBox; uniform float uTime; uniform float uLevel;
 ${SWELL_GLSL}
 float ripAt(vec2 p) {
   vec2 uv = (p - uRipBox.xy) / uRipBox.zw;
@@ -39,7 +41,7 @@ vec2 liftAt(float x) {
 }
 float surfH(vec2 p) {
   float near = exp(-abs(p.y) * 0.35);
-  return swellAt(p, uTime).y + ripAt(p) + liftAt(p.x).r * near;
+  return uLevel + swellAt(p, uTime).y + ripAt(p) + liftAt(p.x).r * near;
 }
 `;
 
@@ -69,7 +71,7 @@ export function makeSurface(): { sheet: THREE.Mesh; lip: THREE.Mesh; update: (cx
         vec2 p = vec2(position.x + uCenterX, position.z);
         vec3 sw = swellAt(p, uTime);
         float near = exp(-abs(p.y) * 0.35);
-        float h = sw.y + ripAt(p) + liftAt(p.x).r * near;
+        float h = uLevel + sw.y + ripAt(p) + liftAt(p.x).r * near;
         vec3 wp = vec3(p.x + sw.x, h, p.y + sw.z);
         vWorld = wp; vBase = p;
         gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
@@ -163,7 +165,7 @@ export function makeSurface(): { sheet: THREE.Mesh; lip: THREE.Mesh; update: (cx
       void main() {
         vec2 p = vec2(position.x + uCenterX, position.z);
         vec3 sw = swellAt(p, uTime);
-        float h = sw.y + ripAt(p) + liftAt(p.x).r;
+        float h = uLevel + sw.y + ripAt(p) + liftAt(p.x).r;
         vFoam = liftAt(p.x).g;
         vSide = side;
         vec3 wp = vec3(p.x + sw.x, h - side * 0.09, p.y);

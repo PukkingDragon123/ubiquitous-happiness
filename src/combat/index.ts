@@ -44,7 +44,7 @@ export function spawnEnemy(world: World, kind: EnemyKind, x: number, y: number, 
  * humans appear from the second floor at about 80 m (difficulty ~0.23 on J's depth curve) as rare elites and
  * mini-bosses, and grow more common deeper. Fish weights are doubled so a giant stays rare in a mixed list.
  */
-const TABLE: Record<FloorId, [EnemyKind, number, number][]> = {
+const TABLE: Record<string, [EnemyKind, number, number][]> = {
   reef: [['crab', 6, 0], ['puffer', 6, 0], ['jelly', 4, 0], ['moray', 4, 0.05], ['lionfish', 4, 0.05], ['barracuda', 3, 0.1], ['stonefish', 2, 0.1], ['mantis', 2, 0.15]],
   kelp: [['moray', 6, 0], ['barracuda', 6, 0], ['lionfish', 4, 0], ['mantis', 4, 0], ['stonefish', 4, 0], ['jelly', 4, 0], ['crab', 2, 0], ['puffer', 2, 0],
     ['harpoon', 1, 0.23], ['knife', 1, 0.26]],
@@ -52,20 +52,23 @@ const TABLE: Record<FloorId, [EnemyKind, number, number][]> = {
     ['harpoon', 2, 0], ['knife', 2, 0], ['net', 1, 0.3], ['medic', 1, 0.35], ['heavy', 1, 0.4]],
   arctic: [['jelly', 5, 0], ['barracuda', 4, 0], ['mantis', 3, 0], ['angler', 2, 0], ['moray', 2, 0], ['crab', 2, 0],
     ['harpoon', 2, 0], ['knife', 2, 0], ['net', 2, 0], ['heavy', 2, 0.2], ['medic', 1, 0.3]],
+  // v8f the beach: on the sand (land arenas) gulls, crabs and beachcombers; in the channels warm-water fish
+  beach: [['crab', 5, 0], ['gull', 5, 0], ['comber', 3, 0.05]],
+  beachSea: [['puffer', 5, 0], ['jelly', 5, 0], ['lionfish', 3, 0.05], ['gull', 3, 0], ['barracuda', 2, 0.15]],
   abyss: [['angler', 5, 0], ['jelly', 5, 0], ['barracuda', 3, 0], ['stonefish', 2, 0], ['moray', 2, 0],
     ['heavy', 2, 0], ['harpoon', 2, 0], ['knife', 2, 0], ['net', 1, 0], ['medic', 1, 0.3]],
 };
 
 /** a weighted list of enemy kinds for an encounter on this floor (pick uniformly; repeats are the weights) */
 export function ENEMIES_FOR(floorId: FloorId | string, difficulty = 0): EnemyKind[] {
-  const t = TABLE[(floorId as FloorId)] ?? TABLE.reef;
+  const t = TABLE[floorId] ?? TABLE.reef;
   const out: EnemyKind[] = [];
   for (const [k, wgt, min] of t) if (difficulty >= min) for (let i = 0; i < wgt; i++) out.push(k);
   return out;
 }
 
 /** is this kind one of the giant humans (rare elites / mini-bosses: count them as ENEMY_INFO[kind].cost) */
-export const isGiant = (k: EnemyKind) => ENEMY_INFO[k]?.family === 'human';
+export const isGiant = (k: EnemyKind) => ENEMY_INFO[k]?.family === 'human' && ENEMY_INFO[k].size === 'giant';
 
 /** how many enemies a combat room should hold at this difficulty (a hint for the room builder) */
 export function roomBudget(difficulty = 0): [number, number] {
@@ -75,7 +78,7 @@ export function roomBudget(difficulty = 0): [number, number] {
 /** the floor's boss, placed in the arena (it plays its intro when the player comes in) */
 export function spawnBoss(world: World, floorId: FloorId | string, arena: Arena): BossEntity {
   setArena(world, arena);
-  const b = buildBoss(world, (floorId as FloorId | 'whale'), arena);
+  const b = buildBoss(world, (floorId as FloorId | 'whale' | 'beach'), arena);
   world.add(b);
   (b as BossEntity & { onSpawn?(w: World): void }).onSpawn?.(world);
   return b;

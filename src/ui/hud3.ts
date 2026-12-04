@@ -40,7 +40,7 @@ import { BlobAvatar } from './obj/blobAvatar';
 import { HealClam3D } from './obj/clam';
 import { HP_PER, HEAL_ITEM, hpify } from '../combat/types';
 import { AbilityMedallion } from './obj/medallion';
-import { HpTube, StaminaGems, ManaRod, HarpoonGauge, FocusRod } from './obj/gauges';
+import { HpTube, StaminaGems, ManaRod, HarpoonGauge, FocusRod, DryRod } from './obj/gauges';
 import { hudModel, itemModel } from '../backpack/models';
 import { audio } from '../audio/audio';
 import { drawText } from './pixel/font';
@@ -84,6 +84,8 @@ export interface StripMap {
 export interface HudData {
   /** health in the player's internal units (the old half hearts, 6 for a new blobfish); SHOWN as HP = units x HP_PER */
   hp: number; maxHp: number;
+  /** v8f the beach: the DRY meter 0..1 (1 = wet), shown only while set; land = out of the water now, wave = a wave is coming */
+  dry?: { v: number; land: boolean; wave: boolean } | null;
   /** extra blue shield units (shown as +HP in sea blue on the HP readout) */
   soul?: number;
   /** K's combat HUD: stamina, the healing clams (flasks / flasksMax / drinking), guard, parry flashes */
@@ -393,6 +395,8 @@ export class Hud {
   private jelly = new HpTube(); private bubbleChain = new StaminaGems(); private glowKelp = new ManaRod(); private harpoon = new HarpoonGauge();
   /** v8f: the FOCUS rod (bullet time) and the STREAK readout */
   private focusRod = new FocusRod();
+  /** v8f the beach: the DRY meter (HudData.dry) */
+  private dryRod = new DryRod();
   /** (the focus rod and the streak animate on real time: they live through bullet time) */
   private realLast = performance.now(); private realT = 0; private realDt = 0;
   private streakA = 0; private streakShown = 0; private streakRank = ''; private streakRankIdx = 0; private streakBump = 0; private streakLeft = 0;
@@ -699,11 +703,11 @@ export class Hud {
     this.avatar.root.scale.setScalar(23);
     S.put(this.avatar.root, pc.x + shake + 1, pc.y + 5, 10);
     // the board: HP readout + tubes, then the clam's alcove
-    const hasStam = !!c && c.staminaMax > 0, hasMana = !!s.maxMana, hasFocus = !!c && c.focus !== undefined;
+    const hasStam = !!c && c.staminaMax > 0, hasMana = !!s.maxMana, hasFocus = !!c && c.focus !== undefined, hasDry = !!s.dry;
     const nF = c?.flasksMax ?? 0;
     const x0 = pc.x + PR + 9, y0 = pc.y - 23;
     const barW = 112;
-    const ph = 35 + (hasStam ? 12 : 0) + (hasFocus ? 11 : 0) + (hasMana ? 12 : 0);
+    const ph = 35 + (hasStam ? 12 : 0) + (hasFocus ? 11 : 0) + (hasMana ? 12 : 0) + (hasDry ? 11 : 0);
     const aw = nF ? 40 : 0, ax = x0 + barW + 7;
     const right = (nF ? ax + aw : x0 + barW) + 8;
     const px0 = pc.x, pw = right - px0;
@@ -743,6 +747,7 @@ export class Hud {
     }
     // v8f: FOCUS, the bullet-time meter (hold SHIFT)
     if (hasFocus && c) { this.focusRod.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 4), { v: c.focus ?? 1, on: !!c.focusOn, t: this.realT, dt: this.realDt }); yy += 11; }
+    if (hasDry && s.dry) { this.dryRod.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 4), { v: s.dry.v, land: s.dry.land, wave: s.dry.wave, t: this.t, dt }); yy += 11; }
     if (hasMana) this.glowKelp.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 4), { v: this.manaShown, chip: this.manaChip, t: this.t, dt });
     // --- the HEALING CLAM in its alcove, the charge count, the [R] HEAL tag hanging under the board
     this.clam.root.visible = nF > 0;

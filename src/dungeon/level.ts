@@ -31,6 +31,8 @@
 import { Rng } from '../core/rng';
 import { fbm, smooth } from '../core/math';
 import { biomeDef } from './biomes';
+import { beachBed, genBeachLevel, type BeachData } from '../beach/plan';
+import { isBeach, beachKey, BEACH_KEYS } from './biomes';
 import { routeOf, detourSigns, AREA_ORDER, type RouteKind, type SignInfo, type Branch } from './routes';
 export type { RouteKind } from './routes';
 
@@ -147,6 +149,8 @@ export interface LevelPlan {
   dead: DeadEndPlan[];
   /** the route this floor was reached by (src/dungeon/routes.ts) */
   route: RouteKind;
+  /** v8f: a beach floor's shoreline and gimmicks (src/beach/plan.ts) */
+  beach?: BeachData;
 }
 
 export interface LevelOpts {
@@ -178,6 +182,7 @@ export const ENTRY_TOP = -3;
 export const EXIT_DEPTH = 15;
 
 export function genLevel(o: LevelOpts): LevelPlan {
+  if (isBeach(o.area)) return genBeachLevel({ ...o, arenaH: ARENA_H, exitDepth: EXIT_DEPTH });
   const a = biomeDef(o.area);
   const r = new Rng(o.seed);
   const R = routeOf(o.route);
@@ -442,6 +447,7 @@ export function genLevel(o: LevelOpts): LevelPlan {
 
 /** the terrace level at x (the shelves and the drop-offs between them) */
 export function shelfAt(plan: LevelPlan, x: number): number {
+  if (plan.beach) return beachBed(plan, x);
   let y = plan.base;
   for (const s of plan.steps) {
     if (x <= s.x0) break;
@@ -455,6 +461,7 @@ export function shelfAt(plan: LevelPlan, x: number): number {
 
 /** the bedrock height at x (relief flattened in arenas / POIs, dips cut in, cliffs closing both ends) */
 export function bedAt(plan: LevelPlan, x: number): number {
+  if (plan.beach) return beachBed(plan, x);
   const s = plan.seed % 9973;
   let flat = 0;
   for (const [a, b] of plan.flats) flat = Math.max(flat, smooth(a - 5, a, x) * smooth(b + 5, b, x));
@@ -476,6 +483,7 @@ export function bedAt(plan: LevelPlan, x: number): number {
 /** sand thickness at x (none on the drop-offs and in the pits) */
 export function sandAt(plan: LevelPlan, x: number): number {
   const s = plan.seed % 9973;
+  if (plan.beach) { let t = 0.55 + fbm(x * 0.05, 7.7, 2, s + 21) * 0.5; for (const d of plan.dips) if (x > d.x0 - 1 && x < d.x1 + 1 && d.depth > 4) t *= 0.15; return t; }
   let t = 0.35 + fbm(x * 0.05, 7.7, 3, s + 21) * 0.8;
   if (fbm(x * 0.09, 2.2, 2, s + 22) < 0.33) t *= 0.2;
   for (const d of plan.dips) if (x > d.x0 - 1 && x < d.x1 + 1 && d.depth > 4) t *= 0.15;
@@ -499,6 +507,12 @@ export function explore(plan: LevelPlan, x: number, r = 14): boolean {
 export { AREA_ORDER };
 export function floorAreas(start: string, count: number): string[] {
   // a hadal start (dev previews): hadal floors all the way
+  // the beach (dev previews: ?floor=beach | beach:shore | beach:dunes): its floors, then on down from the kelp
+  if (isBeach(start)) {
+    const k = BEACH_KEYS.indexOf(beachKey(start));
+    const chain = BEACH_KEYS.slice(k).map((b) => 'beach:' + b);
+    return [...chain, ...AREA_ORDER.slice(1)].slice(0, Math.max(count, chain.length));
+  }
   if (start.startsWith('hadal:')) return Array.from({ length: count }, (_, k) => (k === 0 ? start : 'hadal:' + ['vents', 'trench', 'bones', 'crystal'][k % 4]));
   const i = Math.max(0, AREA_ORDER.indexOf(start));
   return Array.from({ length: count }, (_, k) => AREA_ORDER[Math.min(AREA_ORDER.length - 1, i + k)]);

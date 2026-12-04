@@ -46,6 +46,8 @@ export interface AreaDef {
   snowCol: string;
   ice?: boolean;
   glow?: boolean;
+  /** v8f: a sunny BEACH floor (src/beach): land above the waterline you bounce over, tides, tide pools */
+  beach?: 'shallows' | 'shore' | 'dunes';
 }
 
 const look = (base: string, o: Partial<Look>): Look => ({ ...(LOOKS[base] ?? LOOKS.reef), ...o } as Look);

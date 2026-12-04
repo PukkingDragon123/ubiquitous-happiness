@@ -14,7 +14,7 @@
 //   crossroads('reef', 0, seed, 11)  -> [{ area: 'kelp', route: 'safe', ...sign }, { area: 'graveyard', route: 'deep', ... }]
 //   ROUTE.deep.descent               the level generator's tweaks for a route
 import { Rng } from '../core/rng';
-import { biomeDef, baseOf, isHadal, HADAL_KEYS } from './biomes';
+import { biomeDef, baseOf, isHadal, HADAL_KEYS, isBeach, beachKey } from './biomes';
 import { ENEMIES_FOR, isGiant } from '../combat';
 import { depthDifficulty } from './depth';
 
@@ -73,6 +73,8 @@ export function giantsAt(area: string, metres: number, mastery = 0): boolean {
 
 /** the biomes one floor on from `area`: the next in the progression, and the one after it (a skip, the deep way) */
 function nextAreas(area: string, rng: Rng): string[] {
+  // v8f the beach: up the shore one stage at a time, then back down into the sea past the reef
+  if (isBeach(area)) { const k = beachKey(area); return k === 'shallows' ? ['beach:shore'] : k === 'shore' ? ['beach:dunes'] : ['kelp', 'graveyard']; }
   if (isHadal(area) || area === 'abyss') {
     const cur = isHadal(area) ? area.slice(6) : '';
     const keys = rng.shuffle(HADAL_KEYS.filter((k) => k !== cur));
@@ -92,6 +94,10 @@ export function crossroads(area: string, floorIdx: number, seed: number, metres:
   const near = rng.chance(0.5) ? 'safe' : 'trade';
   const other: RouteKind = near === 'safe' ? 'trade' : 'safe';
   const out: { area: string; route: RouteKind }[] = [];
+  if (isBeach(area) && beachKey(area) !== 'dunes') {
+    // up the beach: one way on (a sea cave through the sand to the next stretch of shore)
+    return [{ area: next[0], route: 'safe', name: placeName(next[0]), note: 'UP THE BEACH', danger: 1, giant: false, reward: ['chest', 'pearls'] }];
+  }
   if (next.length >= 2) {
     out.push({ area: next[0], route: near }, { area: next[1], route: 'deep' });
     // sometimes a third way: the nearer biome by the other route (never on the very first crossroads)
@@ -103,7 +109,12 @@ export function crossroads(area: string, floorIdx: number, seed: number, metres:
     out.push({ area, route: 'safe' }, { area, route: 'deep' });
   }
   const arrive = metres + 75;
-  return rng.shuffle(out).map((b) => {
+  // v8f: off the reef, a third way UP: the sunny beach (three stages of land you bounce over, the Beachcomber)
+  const beach = baseOf(area) === 'reef' && !isBeach(area) && !isHadal(area);
+  const ways = rng.shuffle(out);
+  if (beach) { if (ways.length > 2) ways.length = 2; ways.push({ area: 'beach:shallows', route: 'safe' }); }
+  return ways.map((b) => {
+    if (isBeach(b.area)) return { ...b, name: 'THE SUNNY BEACH', note: 'UP INTO THE SUN', danger: 2, giant: false, reward: ['chest', 'bigchest'] as SignIcon[] };
     const R = ROUTE[b.route];
     const m = arrive + R.drop + 30 * (R.descent - 1);
     // v8: a deeper branch into stage 3 or later is where THE GENTLE GIANT waits (the whale shark boss, once a run:

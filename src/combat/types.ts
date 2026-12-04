@@ -47,9 +47,10 @@ export type EnemyKind =
   | 'harpoon' | 'knife' | 'net' | 'heavy' | 'medic'                     // giant evil humans (src/waves/human.ts)
   | 'moray' | 'crab' | 'puffer' | 'jelly' | 'angler' | 'barracuda'       // hostile sea life
   | 'lionfish' | 'stonefish' | 'mantis'                                  // v4 sea life
+  | 'gull' | 'comber'                                                    // v8f the beach (src/beach/foes.ts)
   | 'dummy';                                                             // training dummy (preview / hideout)
 
-export const ENEMY_KINDS: EnemyKind[] = ['harpoon', 'knife', 'net', 'heavy', 'medic', 'moray', 'crab', 'puffer', 'jelly', 'angler', 'barracuda', 'lionfish', 'stonefish', 'mantis', 'dummy'];
+export const ENEMY_KINDS: EnemyKind[] = ['harpoon', 'knife', 'net', 'heavy', 'medic', 'moray', 'crab', 'puffer', 'jelly', 'angler', 'barracuda', 'lionfish', 'stonefish', 'mantis', 'gull', 'comber', 'dummy'];
 
 export type EnemySize = 'small' | 'medium' | 'large' | 'giant' | 'boss';
 export type EnemyFamily = 'fish' | 'human' | 'prop';
@@ -68,6 +69,8 @@ export const ENEMY_INFO: Record<EnemyKind, { name: string; family: EnemyFamily; 
   lionfish: { name: 'Lionfish', family: 'fish', size: 'small', cost: 1 },
   stonefish: { name: 'Stonefish', family: 'fish', size: 'medium', cost: 1 },
   mantis: { name: 'Mantis Shrimp', family: 'fish', size: 'small', cost: 1 },
+  gull: { name: 'Herring Gull', family: 'fish', size: 'small', cost: 1 },
+  comber: { name: 'Beachcomber', family: 'human', size: 'medium', cost: 2 },
   harpoon: { name: 'The Harpooner', family: 'human', size: 'giant', cost: 3 },
   knife: { name: 'The Gutter', family: 'human', size: 'giant', cost: 3 },
   net: { name: 'The Netter', family: 'human', size: 'giant', cost: 3 },

@@ -37,6 +37,10 @@ interface Chunk { rock: Soup; flora: Soup; prop: Soup; glow: Soup; rockFar: Soup
 
 const rgb = (c: string, k = 1): [number, number, number] => { const h = hex(c); return [h[0] / 255 * k, h[1] / 255 * k, h[2] / 255 * k]; };
 
+/** the beach's wet-sand darkening by height over the still sea (1 = dry) */
+const wetK = (y: number) => (y > 0.9 ? 1 : y > -0.2 ? 0.7 + 0.3 * smoothW((y + 0.2) / 1.1) : 0.8);
+const smoothW = (t: number) => t * t * (3 - 2 * t);
+
 export class Scenery {
   group = new THREE.Group();
   floraAtlas: Atlas;
@@ -137,7 +141,11 @@ export class Scenery {
       arctic: [[M.brownAlgae, 2], [M.hydroid, 1.5], [M.pebbles, 3], [M.starLitter, 1], [M.lace, 1], [M.deadGrass, 1], [M.anemone, 0.6]],
       abyss: [[M.glow, 3], [M.worms, 2], [M.lace, 1], [M.pebbles, 1], [M.seapen, 0.6], [M.duster, 0.6]],
     };
-    const dens = { reef: 1, kelp: 0.8, graveyard: 0.35, arctic: 0.55, abyss: 0.6 }[this.a.id] ?? 0.7;
+    if (this.a.beach) {
+      // dune grass, shells and pebbles, a little stranded sea lettuce
+      mix.reef = [[M.eelShort, 4], [M.eelMid, 3], [M.eelTall, 1.2], [M.shells, 2.2], [M.pebbles, 1.4], [M.starLitter, 0.5], [M.lettuce, 0.5]];
+    }
+    const dens = (this.a.beach ? 0.45 : { reef: 1, kelp: 0.8, graveyard: 0.35, arctic: 0.55, abyss: 0.6 }[this.a.id]) ?? 0.7;
     const pale = this.a.id === 'graveyard' ? 0.78 : 1;
     const table = mix[this.a.id] ?? mix.reef;
     const r = this.rng.fork(9191);
@@ -177,7 +185,9 @@ export class Scenery {
       // faceted irregularity (never on the front edge, which must meet the cross-section wall)
       if (r > 0) y += (hash2(c, r, s) - 0.5) * 0.16;
       pos.push(x, y, z);
-      const k = 0.88 + fbm(x * 0.15, z * 0.3, 2, s) * 0.24;
+      let k = 0.88 + fbm(x * 0.15, z * 0.3, 2, s) * 0.24;
+      // the beach: a band of darker wet sand along the waterline (and the sea floor under it)
+      if (this.a.beach) k *= wetK(y);
       col.push(k, k, k);
       w.push(1);
     }
@@ -248,7 +258,8 @@ export class Scenery {
         let y = sh.back(x, z);
         if (r > 0) y += (hash2(Math.round(x * 4), r, s + 1) - 0.5) * (0.12 + Math.min(1, -z / 40) * 0.6);
         pos.push(x, y, z);
-        const k = 0.85 + fbm(x * 0.06, z * 0.08, 2, s) * 0.3;
+        let k = 0.85 + fbm(x * 0.06, z * 0.08, 2, s) * 0.3;
+        if (this.a.beach) k *= wetK(y);
         col.push(k, k, k);
       }
       for (let r = 0; r < rows.length - 1; r++) for (let c = 0; c < cols - 1; c++) {
@@ -395,6 +406,8 @@ export class Scenery {
 
   private buildFar() {
     const sh = this.shape, r = this.rng;
+    // the beach (src/beach): open sky and the far shore, no undersea ridges
+    if (this.a.beach) return;
     const seed = this.seed % 997;
     // two bold bands behind the playfield: a mid ridge and a taller far one (the water fog lightens them)
     this.ridge(-34, this.a.id === 'abyss' ? 3 : 6, 5, 4.5, seed + 1);
