@@ -81,7 +81,7 @@ interface Drag { from: 'wall' | 'bag'; it: ItemInst; entry?: Entry; sx: number; 
 type Focus = { area: 'wall'; i: number } | { area: 'bag'; uid: number } | null;
 
 const STAT_ROWS: { k: keyof Stats; label: string; icon: string; mul: number; fmt: (v: number) => string }[] = [
-  { k: 'maxHp', label: 'HP', icon: 'hp', mul: 1, fmt: (v) => String(hpOf(v)) },
+  { k: 'maxHp', label: 'MASKS', icon: 'hp', mul: 1, fmt: (v) => String(hpOf(v)) },
   { k: 'swordDmg', label: 'ATTACK', icon: 'sword', mul: 10, fmt: (v) => (v / 10).toFixed(1) },
   { k: 'speed', label: 'SPEED', icon: 'speed', mul: 10, fmt: (v) => (v / 10).toFixed(1) },
   { k: 'maxMana', label: 'MANA', icon: 'mana', mul: 1, fmt: (v) => String(v) },

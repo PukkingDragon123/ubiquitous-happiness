@@ -28,6 +28,7 @@ import { skillMods, strike } from '../skills/combat';
 import { FX } from '../skills/fx';
 import { PlayerCombat } from '../combat/moveset';
 import { board } from '../waves/board';
+import { masksFor } from '../combat/types';
 
 export interface HookLink {
   /** where the line pulls toward (next line node) */
@@ -44,7 +45,7 @@ export class Blobfish implements SkillCaster {
   kind = 'player'; team: Team = 'player';
   x = 0; y = -4; vx = 0; vy = 0; r = 0.42;
   alive = true;
-  hp = 6; maxHp = 6;
+  hp = 5; maxHp = 5;
   facing = 1;
   hooked = false;
   hook: HookLink | null = null;
@@ -292,7 +293,7 @@ export class Blobfish implements SkillCaster {
     this.model.squeeze = damp(this.model.squeeze, this.hooked ? 0.6 + Math.sin(w.time * 20) * 0.3 : 0, 8, dt);
     this.exprHold -= dt;
     if (this.exprHold <= 0) {
-      this.model.setExpression(this.hooked ? 'strain' : this.land?.expr && !this.combat.attacking ? this.land.expr : this.outOfWater ? 'scared' : this.combat.blocking ? 'focus' : this.combat.attacking ? 'attack' : this.hp <= 2 ? 'sad' : 'brave');
+      this.model.setExpression(this.hooked ? 'strain' : this.land?.expr && !this.combat.attacking ? this.land.expr : this.outOfWater ? 'scared' : this.combat.blocking ? 'focus' : this.combat.attacking ? 'attack' : this.hp <= 1 ? 'sad' : 'brave');
     }
     // the eyes look where you aim
     this.model.look.set(this.aim.x * this.facing, this.aim.y);
@@ -544,8 +545,12 @@ export class Blobfish implements SkillCaster {
     }
     if (this.rock > 0.5 && kind !== 'explosion') { w.sfx('rock_hit', this.x, 0.7); FX.sparks(w, this.x, this.y, 6, undefined, 3); return false; }
     if (Math.random() < this.stats.armor) { w.text.pop('BLOCK', this.x, this.y + 0.8, 'hint', { size: 0.3 }); w.sfx('sw_clang', this.x, 0.5); this.invuln = 0.4; return false; }
-    this.hp = Math.max(0, this.hp - dmg);
-    this.invuln = 0.8;
+    // v8g U10: MASKS. The one conversion (src/combat/types.ts masksFor): chip / contact / a normal blow costs 1 mask,
+    // a heavy telegraphed one 2. The i-frames after a hit are honest: the blink below shows exactly this window.
+    const masks = masksFor(dmg);
+    if (masks <= 0) return false;
+    this.hp = Math.max(0, this.hp - masks);
+    this.invuln = masks >= 2 ? 1.25 : 1.0;
     this.combat.onHurt(w);
     this.hurtCount++;
     this.flash = 1;
@@ -556,15 +561,16 @@ export class Blobfish implements SkillCaster {
     w.sfx('hit_squish1', this.x, 0.9); w.sfx('squeak', this.x, 0.5, 0.8);
     w.fx.emit('goo', this.x, this.y, { n: 8, speed: 3, life: 0.8, size: 0.12 });
     w.fx.emit('bubble', this.x, this.y + 0.4, { n: 4, spread: 0.25, vy: 1.2, life: 0.9 });
-    w.game.addShake(0.22); w.game.freeze(0.08); w.game.flash('#ff2040', 0.18);
-    w.emit('hurt', { dmg });
+    w.game.addShake(masks >= 2 ? 0.34 : 0.22); w.game.freeze(masks >= 2 ? 0.12 : 0.08); w.game.flash('#ff2040', masks >= 2 ? 0.26 : 0.18);
+    w.emit('hurt', { dmg: masks, raw: dmg });
     if (this.hp <= 0) this.die(w);
     return true;
   }
 
+  /** restore n MASKS (whole masks; see src/combat/types.ts healMasks for old-unit amounts) */
   heal(n: number, w: World) {
     const before = this.hp;
-    this.hp = Math.min(this.maxHp, this.hp + n);
+    this.hp = Math.min(this.maxHp, Math.round(this.hp + Math.max(0, n)));
     if (this.hp > before) {
       w.fx.emit('sparkle', this.x, this.y + 0.4, { n: 6, spread: 0.35, vy: 1.2, life: 0.9, color: '#ff9ab8' }); w.fx.emit('bubbleS', this.x, this.y + 0.2, { n: 5, spread: 0.3, vy: 1.4, life: 1.1 });
       w.sfx('shimmer1', this.x, 0.5);

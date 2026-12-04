@@ -64,7 +64,7 @@ export class BossGalleryPanel {
     const gap = Math.round((W - bw * 3) / 4);
     let out: GalleryPick | 'close' | null = null;
     if (ui.button('gal:fight', 'FIGHT', x + gap, by, bw, 22, { style: 'green', key: 'Enter', keyLabel: 'ENTER' })) out = { ids: [b.id], mode, rush: false };
-    if (ui.button('gal:rush', 'BOSS RUSH', x + gap * 2 + bw, by, bw, 22, { style: 'red', tip: ['All twelve, shallow to deep. Your HP carries over.'] })) out = { ids: [...RUSH], mode, rush: true };
+    if (ui.button('gal:rush', 'BOSS RUSH', x + gap * 2 + bw, by, bw, 22, { style: 'red', tip: ['All twelve, shallow to deep. Your masks carry over (+1 between bosses).'] })) out = { ids: [...RUSH], mode, rush: true };
     if (ui.button('gal:back', 'BACK', x + gap * 3 + bw * 2, by, bw, 22, { style: 'wood', key: 'Escape', keyLabel: 'ESC' }) || close) out = 'close';
     // keys: arrows move the selection
     const inp = ui.input;

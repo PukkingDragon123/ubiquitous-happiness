@@ -485,7 +485,7 @@ export class RunScreen implements Screen {
       this.areaIdx++;
       this.wavesCleared = 0;
       // a breather between areas: +2 half hearts
-      this.run.hp = Math.min(this.run.stats().maxHp, this.run.hp + 2);
+      this.run.hp = Math.min(this.run.stats().maxHp, this.run.hp + 1);
       this.buildAreaAt(this.areaIdx, null);
       this.save();
       this.game.post.fadeTo?.(0, 1.3);

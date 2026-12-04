@@ -64,7 +64,8 @@ export abstract class Foe extends Creature {
     this.hp = this.maxHp = Math.round(o.hp * hpK);
     this.core = new EnemyCore(this, { poise: o.poise * (this.elite ? 1.5 : 1), head: () => ({ x: this.x, y: this.y + this.r + 0.25 }) });
     this.core.speed = (this.elite ? 1.15 : 1) * (1 + this.diff * 0.12);
-    this.core.dmgMul = 1 + this.diff * 0.3;
+    // (v8g masks: blows cost whole masks, so depth scales a foe's blow gently: a 1.5 blow only reaches 2 masks very deep)
+    this.core.dmgMul = 1 + this.diff * 0.12;
     this.core.onStagger = (_w, k) => { this.stun = Math.max(this.stun, k === 'flinch' ? 0.3 : 1.2); this.squashV += 10; this.model.setJaw(0.6); };
     if (this.elite) this.model.flash(0.6, '#ffd060');
   }

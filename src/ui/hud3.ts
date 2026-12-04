@@ -1,28 +1,29 @@
-// The dungeon-run HUD (v6, "the diver's kit", chunky + detailed + ocean): one instrument set, read at a glance.
-// Painted plates (crisp pixel canvases at 1 texel per UI px, drawn as planes BEHIND the 3D pieces, src/ui/obj/stage.ts
-// PlanePool), lit low-poly miniatures on the HUD's stage, and big Jersey numerals / gauges on the PixelUI canvas on top.
+// The dungeon-run HUD (v8g, U10: "the wood-and-rope cluster"): one small permanent cluster top left, everything else
+// only when it matters. Painted wooden pixel pieces (src/ui/pixel/wood.ts, src/ui/obj/vitalsArt.ts) drawn as planes
+// BEHIND the 3D pieces (src/ui/obj/stage.ts PlanePool), lit low-poly miniatures on the HUD's stage, and the pixel
+// canvas (numbers, arcs, masks, sparks) on top.
 //
-//   top left      VITALS: our blobfish (a real BlobModel) in a brass PORTHOLE is the face of your health: plump and
-//                 bouncy when healthy, bruised and sweaty when low, deflating (sagging, leaking bubbles, flashing red)
-//                 near death, squished by every hit (src/ui/obj/blobAvatar.ts). Beside it on a driftwood board: the HP
-//                 as a big rolling NUMBER ("60 / 60") over an HP glass tube (a chip of what a hit took, a pink pour
-//                 when you heal, ticks every 10 HP, a heartbeat when critical), the STAMINA tube, the MANA crystal,
-//                 and the HEALING CLAM in a carved alcove: a 3D clam with its charge count and a hanging [R] HEAL tag;
-//                 using one pops it open, slurps the glowing jelly and pours it into the HP tube.
-//                 Health is shown as HP = units x HP_PER (src/combat/types.ts): the -10 / +30 floats off the number.
-//                 RESOURCES: one brass strip under it, a turning model + a big rolling numeral per counter (pearls,
-//                 keys, bombs, the pack's cells); numbers roll and flash on change and a +n / -n floats off
-//   top right     NAVIGATION (no map: the journey forks at crossroads with signposts): a driftwood instrument with the
-//                 area name on a brass plate, the stage gems, and two ODOMETERS on rolling drums: metres FROM HOME
-//                 and the DEPTH, ending in the brass DEPTH GAUGE (engraved knurled bezel, enamel face, spring needle,
-//                 record flag) mirroring the porthole
-//   bottom left   the SKILLS: a hand of physical cards (keys 1-4), cooldown shadow + seconds
-//   bottom centre the BOSS: an engraved brass NAME PLATE with scrolled ends and enamel gems (stamps in), a riveted
-//                 housing with the health in a glass tube (chip + flash), poise, phase gems
-//   right         PICKUP cards: slide in fully on screen, the item's model turning in a display well, the name in
-//                 its rarity colour, the kind and one stat line; up to three stack
-//   centre        TITLE toasts (a ribbon, top centre), BANNERS (a slam on a plate) and the big AREA card for a new
-//                 floor (letters stamp onto a weathered plank)
+//   top left      THE CLUSTER (the only permanent HUD): our blobfish, a live 3D portrait wearing the run's hat, floats
+//                 over an oak roundel bound in rope and REACTS (src/ui/obj/portrait.ts): flinches and cries on a hit,
+//                 goes pale and bruised on the last mask, pants and sweats when out of energy, dries and cracks on
+//                 land, wiggles on a heal or a pickup. Lashed to it, a plank of MASKS (health, Hollow-Knight style,
+//                 src/combat/types.ts masksFor): a lost mask flashes, cracks ink-dark with a shake and a puff; a healed
+//                 one pops back pink; the last one pulses. Under it the ENERGY coil (stamina and bullet time are one
+//                 meter): a glass tube in a copper winding with a live arc up to the level, crackling hard and
+//                 throwing sparks when full, fizzling when empty, gold in bullet time, red when the guard breaks.
+//                 The HEALING CLAM sits under it, live, its pearls the charges: it snaps open and a pearl pops on use.
+//                 On a beach, the DRY beads run round the roundel. The ability MEDALLIONS sit bottom left (oak and
+//                 brass, a warm glow when ready, a cooldown wipe).
+//   under it      the SATCHEL TAG slides out on a pickup (the counters that changed tick up with a pop) and tucks
+//                 away after ~3 s; the full counts are on the pause card and in the bag
+//   top right     a painted SIGN hangs on two ropes and sways: the area's name, a pip per encounter on this floor
+//                 (lit when cleared), the boss's mark at the end, the rope home when this floor has one; a new area
+//                 drops a new sign in. (No depth / distance readouts: they decide nothing. The one number that does,
+//                 how far the next rope home is, hangs under the sign at the start of a floor and after its boss.)
+//   bottom centre the BOSS: a 3D bar built from the boss's own motif (src/ui/obj/bossBars.ts): it assembles on the
+//                 intro and the name is painted on, a pale chip trail, phase notches that break off, STAGGER, and it
+//                 cracks and shatters on the kill
+//   right         PICKUP cards and CODEX notes slide in; centre: TITLE toasts, BANNERS and the floor's AREA card
 //
 // Usage (unchanged): const hud = new Hud(); overlays: [hud.layer]; hud.resize(w, h, pr);
 //   hud.draw(dt, data, input)   or hud.drawInto(myUi, dt, data) inside your own ui.begin()/ui.end()
@@ -36,16 +37,17 @@ import { ITEMS, RARITY_COLOR, statLines } from '../game/items';
 import type { SkillHudState } from '../skills/hud';
 import { UiStage, PlanePool } from './obj/stage';
 import { pixelize, ramp } from './obj/pixtex';
-import { BlobAvatar } from './obj/blobAvatar';
+import { Portrait } from './obj/portrait';
 import { HealClam3D } from './obj/clam';
-import { HP_PER, HEAL_ITEM, hpify } from '../combat/types';
+import { HEAL_ITEM, hpify } from '../combat/types';
 import { AbilityMedallion } from './obj/medallion';
-import { HpTube, StaminaGems, ManaRod, HarpoonGauge, FocusRod, DryRod } from './obj/gauges';
+import { BossBar3D, type BossBarView } from './obj/bossBars';
+import { maskArt, portraitDisc, maskPlank, coilBase, coilFront, pearlArt, dropArt, satchelTag, pipArt, bossMarkArt, ropeMarkArt, sparkDot, MASK_W, MASK_H, COIL_CAP, type MaskKind } from './obj/vitalsArt';
+import { W, WOOD_TEXT, signBoard, woodPlaque, glintArt, puffArt } from './pixel/wood';
 import { hudModel, itemModel } from '../backpack/models';
 import { audio } from '../audio/audio';
-import { drawText } from './pixel/font';
 import { skin } from './pixel/skins';
-import { PAL, plate, bigText, bigMeasure, bar, tube, solid, GLYPH, gem, type BigOpts } from './obj/plates';
+import { PAL, plate, bigText, bigMeasure, solid, GLYPH, type BigOpts } from './obj/plates';
 
 export type PoiType = 'treasure' | 'shop' | 'post' | 'challenge' | 'secret' | 'boss' | 'arena' | 'start';
 
@@ -81,41 +83,59 @@ export interface StripMap {
   name?: string;
 }
 
+/** v8g: the hanging area sign's content (top right) */
+export interface HudSign {
+  /** the area's name */
+  name: string;
+  /** this floor's encounters in order (an arena-lock fight or a champion's challenge), cleared or not */
+  pips: { kind: 'arena' | 'challenge'; done: boolean }[];
+  /** this floor's boss (null: none) */
+  boss: { done: boolean } | null;
+  /** floors until a rope home hangs (0: past this floor's boss; null: none known) */
+  ropeIn: number | null;
+}
+
 export interface HudData {
-  /** health in the player's internal units (the old half hearts, 6 for a new blobfish); SHOWN as HP = units x HP_PER */
+  /** health in MASKS (v8g: src/combat/types.ts masksFor); maxHp 0 = no health shown */
   hp: number; maxHp: number;
   /** v8f the beach: the DRY meter 0..1 (1 = wet), shown only while set; land = out of the water now, wave = a wave is coming */
   dry?: { v: number; land: boolean; wave: boolean } | null;
-  /** extra blue shield units (shown as +HP in sea blue on the HP readout) */
+  /** extra blue shield units (unused by the mask row; kept for callers) */
   soul?: number;
-  /** K's combat HUD: stamina, the healing clams (flasks / flasksMax / drinking), guard, parry flashes */
+  /** K's combat HUD: ENERGY (stamina; the bullet-time focus is a view of it), the healing clams, guard, parry flashes */
   combat?: PlayerCombatHud | null;
+  /** (v8g: no mana bar; the medallions say when a skill is short of mana) */
   mana?: number; maxMana?: number;
   pearls: number; keys: number; bombs: number;
   /** the pack's fill in cells */
   pack?: { used: number; total: number; full?: boolean };
-  /** deprecated (v6 has no map): only its name / floor / floors are read when `area` / `stage` are not given */
+  /** deprecated (v6 has no map): only its name / floor / floors are read when `area` / `sign` are not given */
   strip?: StripMap | null;
-  /** the area's name for the navigation instrument ("Sunlit Reef") */
+  /** the area's name (a fallback for `sign`) */
   area?: string;
-  /** the stage gems: 1-based floor and the floor count */
+  /** the stage: 1-based floor and the floor count (unused by v8g's sign; kept for callers) */
   stage?: { floor: number; floors: number } | null;
-  /** J6's journey place (v6 crossroads): the area, the stage, and the route taken at the last fork ('' = the main
-   *  way). Read when `area` / `stage` are not given. */
+  /** J6's journey place (v6 crossroads): read for the name when `sign` / `area` are not given */
   place?: { name: string; floor?: number; floors?: number; route?: string } | null;
+  /** v8g: the hanging sign (top right) */
+  sign?: HudSign | null;
+  /** v8g: the hat the portrait wears (a BlobGear hat id) */
+  hat?: string;
   /** K's boss bar (drawn while visible) */
   boss?: BossBar | null;
+  /** v8g: a short note for the boss bar's title line ("HARD - ATTEMPT 3") */
+  bossNote?: string;
   /** the skill slots (keys 1-4), bottom left: player.skillHud(); replaces the old SkillBar overlay */
   skills?: SkillHudState | null;
-  /** metres travelled from home (the journey) */
+  /** (v8g: not shown; distance decides nothing) */
   far?: number;
-  /** the diving depth gauge: metres now, the deepest ever (red marker); floorMax = the dial's full scale */
+  /** (v8g: not shown; depth decides nothing) */
   depth?: { m: number; record: number; floorMax?: number; floorTop?: number; floorBottom?: number; zone?: string; descending?: boolean } | null;
   /** hide everything but title cards (cutscenes) */
   hidden?: boolean;
   /** a menu / panel is up: hide everything, title cards too (they wait their turn) */
   menu?: boolean;
-  /** v8c: a fight is on (the UI toys go sparse) */
+  /** v8c: a fight is on (the cluster keeps calm: less sway, fewer sparks) */
   fight?: boolean;
 }
 
@@ -149,235 +169,24 @@ const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 3;
 const clean = (s: string) => s.replace(/[✓✔]/g, '').replace(/[^\x20-\x7E·]/g, '').replace(/·/g, '-').trim();
 type Counter = 'pearls' | 'keys' | 'bombs' | 'pack' | 'hp';
 
-// ------------------------------------------------------------------ materials
-const brassMat = new THREE.MeshStandardMaterial({ color: '#e6bc5c', roughness: 0.32, metalness: 0.75, flatShading: true });
-const darkBrass = new THREE.MeshStandardMaterial({ color: '#341710', roughness: 0.45, metalness: 0.1, flatShading: true });
-
-// ------------------------------------------------------------------ an engraved gold bezel ring (painted, flat)
-/**
- * a gold-leaf bezel ring for a RingGeometry(rIn, rOut) at `res` texels per unit: lit by angle from the top left in
- * four bands (a pixel-art torus), a bright outer lip, a knurled band, an engraved groove, eight domed gold bosses and
- * a shaded inner bevel. Placed detail only.
- */
-const bezelCache = new Map<string, HTMLCanvasElement>();
-function bezelRing(rIn: number, rOut: number, res: number, screws = 8): HTMLCanvasElement {
-  const key = `${rIn}|${rOut}|${res}|${screws}`;
-  const hit = bezelCache.get(key);
-  if (hit) return hit;
-  const S = Math.max(8, Math.round(rOut * 2 * res)), c = S / 2, ro = S / 2 - 0.5, ri = rIn * res;
-  const cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const x = cv.getContext('2d')!;
-  const img = x.createImageData(S, S), D = img.data;
-  const B = ramp('#dcae52');
-  const put = (px: number, py: number, col: string) => { px = Math.round(px); py = Math.round(py); if (px < 0 || py < 0 || px >= S || py >= S) return; const n = parseInt(col.slice(1), 16), i = (py * S + px) * 4; D[i] = n >> 16; D[i + 1] = (n >> 8) & 255; D[i + 2] = n & 255; D[i + 3] = 255; };
-  const band = ro - ri;
-  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
-    const dx = px + 0.5 - c, dy = py + 0.5 - c, d = Math.hypot(dx, dy);
-    if (d > ro || d < ri - 0.5) continue;
-    const u = (d - ri) / band; // 0 inner .. 1 outer
-    const lit = -(dx + dy) / (Math.SQRT2 * (d || 1)); // 1 facing the top-left light
-    const ang = Math.atan2(dy, dx);
-    let col: string;
-    if (d > ro - 1) col = '#140806';                                   // ink outline
-    else if (d > ro - 2) col = lit > 0.2 ? B[5] : lit > -0.4 ? B[3] : B[1]; // the outer lip
-    else if (u > 0.55) {                                                // the knurled band
-      const tick = Math.floor(((ang + Math.PI) / (Math.PI * 2)) * Math.round(S * 1.1)) % 2 === 0;
-      col = tick ? (lit > 0 ? B[4] : B[2]) : (lit > 0 ? B[3] : B[1]);
-    } else if (u > 0.42) col = '#4a2a0a';                               // the engraved groove
-    else if (u > 0.33) col = lit > 0 ? B[5] : B[3];                     // its lit lower edge
-    else if (d < ri + 0.6) col = '#140806';                             // inner ink
-    else col = lit > 0.5 ? B[4] : lit > -0.2 ? B[3] : lit > -0.7 ? B[2] : B[1]; // the inner bevel
-    put(px, py, col);
-  }
-  // gold bosses: small domed studs over the knurl
-  const sr = ri + band * 0.74, hr = Math.max(1.6, band * 0.28);
-  for (let i = 0; i < screws; i++) {
-    const a = (i / screws) * Math.PI * 2 + Math.PI / screws;
-    const sx = c + Math.cos(a) * sr, sy = c + Math.sin(a) * sr;
-    for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) {
-      const r = Math.hypot(xx, yy);
-      if (r > hr + 0.4) continue;
-      put(sx + xx - 0.5, sy + yy - 0.5, r > hr - 0.6 ? '#140806' : xx + yy < -0.5 ? B[5] : xx + yy > 1 ? B[2] : B[4]);
-    }
-  }
-  x.putImageData(img, 0, 0);
-  bezelCache.set(key, cv);
-  return cv;
-}
-function ringMesh(rIn: number, rOut: number) {
-  const tex = new THREE.CanvasTexture(document.createElement('canvas'));
-  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 64, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, alphaTest: 0.5 }));
-  m.userData.noPixel = true;
-  return { m, set(res: number) { const cv = bezelRing(rIn, rOut, res); if (tex.image !== cv) { tex.image = cv; tex.needsUpdate = true; } } };
-}
-
-// ------------------------------------------------------------------ the brass porthole the blobfish looks out of
-class Porthole3D {
-  root = new THREE.Group();
-  private water: THREE.MeshBasicMaterial;
-  private ringMat: THREE.MeshBasicMaterial;
-  private ring: ReturnType<typeof ringMesh>;
-  private glint: THREE.Mesh;
-  readonly R: number;
-  constructor(R: number) {
-    this.R = R;
-    // the water behind the glass: three flat teal bands and two soft light shafts (painted, no gradients)
-    const cv = document.createElement('canvas'); cv.width = cv.height = 48;
-    const x = cv.getContext('2d')!;
-    x.fillStyle = '#1d4f55'; x.fillRect(0, 0, 48, 48);
-    x.fillStyle = '#246068'; x.fillRect(0, 0, 48, 16);
-    x.fillStyle = '#163f46'; x.fillRect(0, 32, 48, 16);
-    x.fillStyle = '#2f7478';
-    for (const [x0, w0] of [[10, 5], [26, 3]] as [number, number][]) for (let yy = 0; yy < 30; yy++) x.fillRect(x0 + Math.floor(yy / 4), yy, w0, 1);
-    x.fillStyle = '#c8aa7a'; x.fillRect(0, 42, 48, 6); x.fillStyle = '#a88a5a'; x.fillRect(0, 42, 48, 1);
-    const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
-    this.water = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-    const back = new THREE.Mesh(new THREE.CircleGeometry(R - 1, 32), this.water); back.position.z = -8;
-    // the bezel: a painted engraved brass ring over a dark brass backing (gives it thickness)
-    this.ring = ringMesh(R - 4.5, R + 4.5); this.ring.m.position.z = 3;
-    const backing = new THREE.Mesh(new THREE.CylinderGeometry(R + 4.5, R + 4.5, 4, 32), darkBrass); backing.rotation.x = Math.PI / 2; backing.position.z = -11;
-    this.root.add(back, backing, this.ring.m);
-    // a hinge on the left and a dog-clamp on the right, like a real ship's port
-    const hinge = new THREE.Mesh(new THREE.BoxGeometry(5, 12, 4), brassMat); hinge.position.set(-R - 4.5, 0, -1);
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 14, 8), darkBrass); pin.position.set(-R - 5, 0, 1.4);
-    this.root.add(hinge, pin);
-    // the glass: a faint pane and a hard crescent glint
-    const glass = new THREE.Mesh(new THREE.CircleGeometry(R - 1, 32), new THREE.MeshStandardMaterial({ color: '#e8fbff', roughness: 0.05, transparent: true, opacity: 0.08, depthWrite: false }));
-    glass.position.z = 24;
-    this.glint = new THREE.Mesh(new THREE.RingGeometry(R - 6.5, R - 4.2, 20, 1, Math.PI * 0.58, Math.PI * 0.34), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false }));
-    this.glint.position.z = 25;
-    const dot = new THREE.Mesh(new THREE.CircleGeometry(1.3, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
-    dot.position.set(-R * 0.18, R * 0.72, 25);
-    // the warning rim: a red ring around the bezel that pulses at one heart
-    this.ringMat = new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(R + 4.4, R + 6.6, 40), this.ringMat); ring.position.z = -2;
-    this.root.add(glass, this.glint, dot, ring);
-  }
-  /** hurt / heal: 0..1 flashes; low: at one heart */
-  update(t: number, hurt: number, heal: number, low: boolean, res = 1) {
-    this.ring.set(res);
-    const c = this.water.color;
-    c.setRGB(1, 1, 1);
-    if (hurt > 0) c.lerp(new THREE.Color('#ff5040'), Math.min(1, hurt * 1.6) * 0.7);
-    if (heal > 0) c.lerp(new THREE.Color('#ffc8f0'), Math.min(1, heal * 1.4) * 0.6);
-    this.ringMat.opacity = low ? 0.35 + 0.45 * Math.max(0, Math.sin(t * 7.5)) ** 2 : hurt * 0.6;
-    this.glint.rotation.z = Math.sin(t * 0.5) * 0.08;
-  }
-}
-
-// ------------------------------------------------------------------ the brass diving depth gauge
-class DepthGauge {
-  root = new THREE.Group();
-  private face: THREE.Mesh; private faceCv = document.createElement('canvas'); private faceTex: THREE.CanvasTexture;
-  private needle = new THREE.Group(); private rec = new THREE.Group(); private glint: THREE.Mesh;
-  private bezel: ReturnType<typeof ringMesh>;
-  private ang = 0; private angV = 0; private scaleMax = 0; private faceRes = 0; private lastTen = -1; private prevM = 0;
-  readonly R: number;
-  constructor(R = 24) {
-    this.R = R;
-    this.bezel = ringMesh(R - 4.5, R + 4.5); this.bezel.m.position.z = 3;
-    const back = new THREE.Mesh(new THREE.CylinderGeometry(R + 4.5, R + 4.5, 4, 32), darkBrass); back.rotation.x = Math.PI / 2; back.position.z = -3;
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 5, 8), brassMat); crown.position.set(R + 6, 0, -0.5); crown.rotation.z = Math.PI / 2;
-    const knurl = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, 3, 10), darkBrass); knurl.position.set(R + 9.5, 0, -0.5); knurl.rotation.z = Math.PI / 2;
-    this.faceCv.width = this.faceCv.height = R * 2;
-    this.faceTex = new THREE.CanvasTexture(this.faceCv); this.faceTex.magFilter = THREE.NearestFilter; this.faceTex.minFilter = THREE.NearestFilter; this.faceTex.colorSpace = THREE.SRGBColorSpace;
-    this.face = new THREE.Mesh(new THREE.CircleGeometry(R - 3.5, 40), new THREE.MeshBasicMaterial({ map: this.faceTex, toneMapped: false }));
-    this.face.position.z = 0.5;
-    // the needle: a black arrow with a red tip, a brass hub
-    const nm = new THREE.MeshStandardMaterial({ color: '#141418', roughness: 0.5, flatShading: true });
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(1.4, R * 0.82, 0.8), nm); shaft.position.y = R * 0.32;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(1.7, 5, 4), new THREE.MeshStandardMaterial({ color: '#e0564a', roughness: 0.4, flatShading: true })); tip.position.y = R * 0.76;
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(2.4, 5, 0.8), nm); tail.position.y = -3.5;
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 2, 10), brassMat); hub.rotation.x = Math.PI / 2;
-    this.needle.add(shaft, tip, tail, hub); this.needle.position.z = 2.2;
-    // the record marker: a little red flag on the rim
-    const rm = new THREE.Mesh(new THREE.ConeGeometry(2, 4.5, 3), new THREE.MeshStandardMaterial({ color: '#e83030', emissive: '#801010', emissiveIntensity: 0.5, flatShading: true }));
-    rm.position.y = R - 2.5; rm.rotation.z = Math.PI; this.rec.add(rm); this.rec.position.z = 1.4;
-    // the glass cover with a moving glint
-    this.glint = new THREE.Mesh(new THREE.RingGeometry(R - 6.5, R - 4.2, 20, 1, Math.PI * 0.58, Math.PI * 0.34), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false }));
-    this.glint.position.z = 5;
-    this.root.add(back, this.bezel.m, crown, knurl, this.face, this.rec, this.needle, this.glint);
-  }
-  /** the face: cream enamel with a chapter ring, a metre scale on a 270-degree sweep (minor / major ticks, numerals),
-   *  a coral danger arc with hatching, engraved rings, the maker's word and an anchor, the bezel's shadow crescent */
-  private paintFace(max: number, res: number) {
-    const FR = this.R - 3.5;
-    const S = Math.max(16, Math.round(FR * 2 * res)), R = S / 2;
-    if (this.faceCv.width !== S) { this.faceCv.width = this.faceCv.height = S; this.faceTex.dispose(); this.faceTex = new THREE.CanvasTexture(this.faceCv); this.faceTex.magFilter = THREE.NearestFilter; this.faceTex.minFilter = THREE.NearestFilter; this.faceTex.colorSpace = THREE.SRGBColorSpace; (this.face.material as THREE.MeshBasicMaterial).map = this.faceTex; (this.face.material as THREE.MeshBasicMaterial).needsUpdate = true; }
-    const c = this.faceCv.getContext('2d')!;
-    c.imageSmoothingEnabled = false;
-    const u = Math.max(1, Math.round(res));
-    const disc = (r: number, col: string) => { c.fillStyle = col; c.beginPath(); c.arc(R, R, r, 0, Math.PI * 2); c.fill(); };
-    const ringL = (r: number, col: string, lw = 1) => { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.arc(R, R, r, 0, Math.PI * 2); c.stroke(); };
-    c.clearRect(0, 0, S, S);
-    disc(R, '#e2cfa2');                // the chapter ring (a step darker)
-    disc(R - 6 * u, PAL.cream);        // the enamel
-    disc(R * 0.36, '#ebdcb6');         // the hub field
-    ringL(R - 6 * u + 0.5, '#b89a6a'); ringL(R * 0.36, '#c8b48a');
-    const at = (k: number, r: number): [number, number] => { const a = (-135 + 270 * k) * Math.PI / 180; return [R + Math.sin(a) * r, R - Math.cos(a) * r]; };
-    // the danger arc: the last fifth of the sweep in coral enamel, hatched at its start
-    const a0 = (-135 + 270 * 0.8 - 90) * Math.PI / 180, a1 = (135 - 90) * Math.PI / 180;
-    c.fillStyle = PAL.coral; c.beginPath(); c.arc(R, R, R - 1.5 * u, a0, a1); c.arc(R, R, R - 5 * u, a1, a0, true); c.fill();
-    c.strokeStyle = PAL.coral1; c.lineWidth = 1;
-    for (let k = 0.8; k < 0.84; k += 0.012) { const [x0, y0] = at(k, R - 1.5 * u), [x1, y1] = at(k + 0.01, R - 5 * u); c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }
-    const step = max <= 60 ? 5 : max <= 150 ? 10 : max <= 400 ? 25 : 50;
-    for (let v = 0; v <= max + 0.01; v += step / 5) {
-      const k = v / max, major = Math.abs(v / step - Math.round(v / step)) < 0.01;
-      const half = !major && Math.abs((v / step) * 2 - Math.round((v / step) * 2)) < 0.01;
-      const [x0, y0] = at(k, R - 1.5 * u), [x1, y1] = at(k, R - (major ? 7.5 : half ? 5.5 : 4) * u);
-      c.strokeStyle = major ? PAL.ink : '#6a5a40'; c.lineWidth = major ? Math.max(1, u) : 1; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-    }
-    const font = res >= 2.5 ? 'body' : 'small';
-    const fh = font === 'body' ? 11 : 7;
-    // numerals only where the face has the texels for them (the HUD draws its pieces at one texel per UI px: v8f)
-    if (res >= 2) for (const k of [0, 0.5, 1]) { const [x, y] = at(k, R - 7.5 * u - fh * 0.9); drawText(c, String(Math.round(max * k)), x, y - fh / 2, { font, color: PAL.ink, shadow: null, align: 'center' }); }
-    // an anchor engraved above the hub (only where there is room to keep it clear)
-    if (S >= 80) {
-      const ax = Math.round(R), ay = Math.round(R - R * 0.62);
-      c.fillStyle = '#8a7250';
-      c.fillRect(ax, ay, 1, 6 * u); c.fillRect(ax - 2 * u, ay + u, 5 * u, 1); c.fillRect(ax - 3 * u, ay + 5 * u, 7 * u, 1); c.fillRect(ax - 3 * u, ay + 4 * u, 1, u); c.fillRect(ax + 3 * u, ay + 4 * u, 1, u);
-      c.fillRect(ax - u, ay - 2 * u, 3 * u, 1); c.fillRect(ax - u, ay - 2 * u, 1, 2 * u); c.fillRect(ax + u, ay - 2 * u, 1, 2 * u);
-    }
-    // the bezel's shadow: a flat crescent along the top-left inside edge
-    c.strokeStyle = 'rgba(58,36,8,0.45)'; c.lineWidth = 2 * u; c.beginPath(); c.arc(R, R, R - u, Math.PI * 1.0, Math.PI * 1.55); c.stroke();
-    // a hard cut so nothing bleeds past the round face
-    c.globalCompositeOperation = 'destination-in'; disc(R, '#000'); c.globalCompositeOperation = 'source-over';
-    this.faceTex.needsUpdate = true;
-  }
-  update(dt: number, t: number, d: NonNullable<HudData['depth']>, res = 1, ringRes = 1) {
-    this.bezel.set(ringRes);
-    // full scale: the bottom of this floor's shaft, rounded up to a clean number
-    const span = d.floorBottom ?? d.floorMax ?? Math.max(d.m, d.record) + 1;
-    const step = span <= 100 ? 20 : span <= 400 ? 50 : 100;
-    const max = Math.max(step, Math.ceil(span / step) * step);
-    if (max !== this.scaleMax || res !== this.faceRes) { this.scaleMax = max; this.faceRes = res; this.paintFace(max, res); }
-    const toAng = (m: number) => (-135 + 270 * Math.max(0, Math.min(1, m / max))) * Math.PI / 180;
-    // the needle chases the depth on a spring, and wobbles while you sink
-    const sink = (d.m - this.prevM) / Math.max(1e-3, dt); this.prevM = d.m;
-    const target = toAng(d.m) + Math.sin(t * 23) * Math.min(0.06, Math.abs(sink) * 0.004);
-    this.angV += ((target - this.ang) * 90 - this.angV * 9) * dt;
-    this.ang += this.angV * dt;
-    this.needle.rotation.z = -this.ang;
-    this.rec.rotation.z = -toAng(d.record);
-    this.glint.rotation.z = Math.sin(t * 0.5) * 0.08;
-    const ten = Math.floor(d.m / 10);
-    if (this.lastTen >= 0 && ten !== this.lastTen && audio.has('k_tick1')) audio.play('k_tick1', { vol: 0.25, dry: true, rate: 0.7 + Math.min(1, d.m / 1000) * 0.6 });
-    this.lastTen = ten;
-  }
-}
-
 // ------------------------------------------------------------------ pickup cards / title toasts
 interface PickCard { id: string; title: string; sub: string; kind: string; color: string; t: number; life: number; y: number; model: THREE.Object3D }
 interface Toast { title: string; sub: string; color: string; t: number; life: number; area?: boolean; banner?: 'danger' | 'gold'; landed?: boolean }
 interface CodexNote { name: string; model: THREE.Object3D | null; t: number; y: number }
 interface Roll { v: number; old: number; t: number; flash: number; delta: { n: number; t: number }[] }
 
+type SatchelKey = 'pearls' | 'keys' | 'bombs' | 'pack';
+/** a 2D flourish on the HUD canvas (UI px): a dust puff, a falling chip, a glint, an energy spark */
+interface Fx { kind: 'puff' | 'chip' | 'glint' | 'spark'; x: number; y: number; vx: number; vy: number; t: number; life: number; hot?: boolean }
+
 // layout (D)
 const M = 8;
-const PR = 24;
+/** the portrait's roundel: centre, radius */
+const PCX = M + 27, PCY = M + 27, PRAD = 24;
 /** the ability medallions: diameter, first centre x, spacing */
 const MD = 46, HX = M + 25, HS = 51;
+/** masks per row before the plank wraps */
+const PER_ROW = 8;
 
 export class Hud {
   private pixT = 0;
@@ -388,49 +197,42 @@ export class Hud {
   planes = new PlanePool(this.stage);
   private t = 0;
   private prev: HudData | null = null;
-  private avatar = new BlobAvatar();
-  private port = new Porthole3D(PR);
+  /** the live portrait and the healing clam */
+  private portrait = new Portrait();
   private clam = new HealClam3D();
-  /** the lux gauges: HP ruby tube, stamina gem chain, mana sapphire rod, the boss's harpoon */
-  private jelly = new HpTube(); private bubbleChain = new StaminaGems(); private glowKelp = new ManaRod(); private harpoon = new HarpoonGauge();
-  /** v8f: the FOCUS rod (bullet time) and the STREAK readout */
-  private focusRod = new FocusRod();
-  /** v8f the beach: the DRY meter (HudData.dry) */
-  private dryRod = new DryRod();
-  /** (the focus rod and the streak animate on real time: they live through bullet time) */
+  /** (the coil, the sparks and the streak animate on real time: they live through bullet time) */
   private realLast = performance.now(); private realT = 0; private realDt = 0;
   private streakA = 0; private streakShown = 0; private streakRank = ''; private streakRankIdx = 0; private streakBump = 0; private streakLeft = 0;
-  /** the HP number as shown (counts up on a heal, drops on a hit) and its floating deltas */
-  private hpShown = -1; private hpFlash = 0;
-  private hpDeltas: { n: number; t: number }[] = [];
-  /** the HP tube: shown fraction, the pale chip of what a hit took, the pink pour of a heal */
-  private hpBar = 1; private hpChip = 1; private hpChipHold = 0; private hpPour = 0;
-  /** the heal's sparkles flying from the clam to the HP tube */
-  private healSparks: { t: number; x0: number; y0: number; x1: number; y1: number; arc: number }[] = [];
-  private clamAt = { x: 0, y: 0 }; private hpAt = { x: 0, y: 0 };
-  private lastFlasks = -1;
-  /** the odometers' shown values (they roll toward the real ones) */
-  private farShown = -1; private depthShown = -1;
-  private models: Record<'pearls' | 'keys' | 'bombs' | 'pack', THREE.Object3D>;
-  private gauge = new DepthGauge(PR);
+  /** the masks: when each was lost / refilled (HUD clock; far past = no animation) */
+  private lostAt: number[] = []; private healAt: number[] = [];
+  /** the ENERGY coil: the shown level, its chip, the arcs (re-struck often), the fizzle clock, full / empty edges */
+  private enShown = 1; private enChip = 1; private enChipHold = 0;
+  private arcs: [number, number][][] = []; private arcT = 0; private fizzT = 0; private wasFull = true; private wasEmpty = false;
+  /** 2D flourishes (UI px) */
+  private fx: Fx[] = [];
+  /** the clam's pearls: one popping (index, HUD clock) */
+  private lastFlasks = -1; private pearlPopAt = -99; private pearlPopI = -1;
+  /** the satchel: the models, the rolling numbers, when each counter last changed, its slide */
+  private models: Record<SatchelKey, THREE.Object3D>;
+  private rolls: Record<SatchelKey, Roll> = { pearls: this.roll(), keys: this.roll(), bombs: this.roll(), pack: this.roll() };
+  private changedAt: Record<SatchelKey, number> = { pearls: -99, keys: -99, bombs: -99, pack: -99 };
+  private satchelA = 0; private satchelKeys: SatchelKey[] = [];
+  /** the hanging sign: its name, how long it has hung, the old one lifting away */
+  private signName = ''; private signT = 0; private signOld: { name: string; w: number; h: number; t: number } | null = null; private signW = 80; private signH = 30;
+  /** the boss's 3D bar, what it last showed, the STAGGER stamp */
+  private bar: BossBar3D | null = null; private barView: BossBarView | null = null; private stagA = 0;
+  private barCracks: [number, number][][] = [];
   private cards: AbilityMedallion[] = [];
   private cardIds: string[] = [];
-  private stamShown = 1; private stamChip = 1; private stamChipHold = 0; private stamFlash = 0;
-  private manaShown = 0; private manaChip = 0;
-  private bossShown = 1; private bossChip = 1; private bossChipHold = 0; private bossFlash = 0; private bossIn = 0; private bossName = ''; private bossShake = 0;
-  private pop: Record<Counter, number> = { pearls: 0, keys: 0, bombs: 0, pack: 0, hp: 0 };
-  private rolls: Record<'pearls' | 'keys' | 'bombs' | 'pack', Roll> = { pearls: this.roll(), keys: this.roll(), bombs: this.roll(), pack: this.roll() };
-  private hurtT = 0; private healT = 0;
   private parryFlash = 0;
   private picks: PickCard[] = [];
   private toasts: Toast[] = [];
-  private lastK = 0;
 
   constructor() {
     const S = this.stage;
-    S.ui.add(this.port.root, this.avatar.root, this.gauge.root, this.clam.root);
-    this.avatar.root.userData.noPixel = true; // the blobfish keeps its own soft skin shading
-    this.port.root.userData.noPixel = false;
+    S.ui.add(this.portrait.root, this.clam.root);
+    // (the clam keeps its own hand-painted pages: the HUD's pixel pass turns its ribs to noise at this size)
+    this.clam.root.userData.noPixel = true;
     this.models = { pearls: hudModel('pearlCoin'), keys: hudModel('key'), bombs: hudModel('bomb'), pack: itemModel('cutpursePouch') };
     for (const m of Object.values(this.models)) S.ui.add(m);
   }
@@ -488,8 +290,8 @@ export class Hud {
     const y0 = this.picks.length ? this.picks[this.picks.length - 1].y + 40 : 70;
     this.picks.push({ id: itemId, title: clean(name ?? d?.name ?? itemId), sub: clean(line), kind: d ? `${d.rarity} ${d.kind}`.toUpperCase() : '', t: 0, life: 3.8, color: col, y: y0, model });
   }
-  /** bounce / flash a counter ('hp': the HP number flashes and the avatar gives a little hop) */
-  flash(what: Counter) { this.pop[what] = 1; if (what !== 'hp') this.rolls[what].flash = 1; else this.hpFlash = 1; }
+  /** bounce / flash a counter: the satchel tag slides out to show it ('hp': the portrait gives a happy wiggle) */
+  flash(what: Counter) { if (what === 'hp') this.portrait.happy(); else { this.rolls[what].flash = 1; this.changedAt[what] = this.t; } }
 
   /** begin + draw + end on the HUD's own PixelUI */
   draw(dt: number, s: HudData, input: Input | null = null) {
@@ -498,8 +300,12 @@ export class Hud {
     this.ui.end();
   }
 
+
   /** draw into any PixelUI between its begin() and end() (the plates pool restarts here: add panels after it) */
   private d: DUi | null = null;
+  private deathT = 0;
+  /** the free span of the top row (between the cluster and the sign), D */
+  private topGap: [number, number] = [0, 9999];
   drawInto(pui: PixelUI, dt: number, s: HudData) {
     this.t += dt;
     const now = performance.now(); this.realDt = Math.min(0.05, Math.max(0, (now - this.realLast) / 1000)); this.realLast = now; this.realT += this.realDt;
@@ -508,130 +314,509 @@ export class Hud {
     if (!this.d || this.d.ui !== pui) this.d = new DUi(pui);
     const ui = this.d;
     ui.k = Math.max(0.75, pui.h / 360);
-    if (ui.k !== this.lastK) { this.lastK = ui.k; }
     this.stage.ui.scale.setScalar(ui.k);
     // the pixel treatment (painted pages + banded ramp light) on every HUD object, new children included
     if ((this.pixT -= dt) <= 0) { this.pixT = 0.5; pixelize(this.stage.ui); }
     this.animate(dt, s);
     const on = !s.hidden;
     for (const o of this.stage.ui.children) o.visible = on;
-    // the death moment: the dark closes in from the edges, the porthole's glass cracks
+    // the death moment: the dark closes in from the edges, the roundel cracks
     this.deathT = on && s.hp <= 0 && s.maxHp > 0 ? this.deathT + dt : 0;
     if (this.deathT > 0) this.planes.draw(vignette(pui.w, pui.h), 0, 0, { w: pui.w, h: pui.h, alpha: Math.min(0.9, this.deathT * 0.45), back: true });
     if (on) {
       const vit = this.vitals(ui, dt, s);
       if (this.deathT > 0.05) this.crack(ui, Math.min(1, this.deathT * 3));
-      this.resources(ui, s, vit);
-      const navL = this.nav(ui, dt, s, vit.right);
-      this.topGap = [vit.right, navL];
-      // the boss bar keeps clear of the hand of skill cards on narrow screens
+      this.satchel(ui, dt, s, vit.bottom);
+      const signL = this.sign(ui, dt, s);
+      this.topGap = [vit.right, signL];
+      // the boss bar keeps clear of the medallions (and, on a touch screen, of the buttons)
       const last = (s.skills?.slots ?? []).reduce((a, sl, i) => (sl ? i : a), -1);
-      this.bossBar(ui, dt, s.boss && s.boss.visible !== false ? s.boss : null, last >= 0 ? HX + last * HS + MD / 2 + 4 : 10);
+      this.bossBar(ui, dt, s.boss && s.boss.visible !== false ? s.boss : null, last >= 0 ? HX + last * HS + MD / 2 + 4 : 10, s.bossNote ?? '');
       this.hand(ui, dt, s.skills ?? null);
       this.pickups(ui, dt);
-      this.streakDraw(ui, this.realDt, s.combat ?? null, vit.bottom);
-    } else for (const p of this.picks) p.t += dt;
+      this.streakDraw(ui, this.realDt, s.combat ?? null, vit.bottom + (this.satchelA > 0.05 ? 24 : 0));
+      this.fxDraw(ui, this.realDt);
+    } else {
+      for (const p of this.picks) p.t += dt;
+    }
     // (behind a menu the title cards wait: their clocks stop until it closes)
     if (!s.menu) this.toastsDraw(ui, dt, !on);
     this.prev = { ...s, combat: s.combat ? { ...s.combat } : s.combat };
   }
 
-  // ---------------------------------------------------------------- change detection / easing
+  // ---------------------------------------------------------------- change detection
   private animate(dt: number, s: HudData) {
     const p = this.prev;
-    if (p) {
-      const tot = s.hp + (s.soul ?? 0), ptot = p.hp + (p.soul ?? 0);
-      if (tot < ptot) {
-        // a hit: the avatar squishes (harder for a bigger bite), the number drops at once and a -n floats off, the tube
-        // keeps a pale chip of what was lost for a moment
-        this.avatar.hurt((ptot - tot) / Math.max(1, s.maxHp) * 4); this.hurtT = 1;
-        this.hpDeltas.push({ n: -(ptot - tot), t: 0 });
-        const was = p.maxHp > 0 ? clamp01(p.hp / p.maxHp) : 0;
-        this.hpChip = Math.max(this.hpChip, was); this.hpChipHold = 0.55; this.hpFlash = 0.7;
-      } else if (s.hp > p.hp) {
-        this.avatar.heal(); this.healT = 1;
-        this.hpDeltas.push({ n: s.hp - p.hp, t: 0 }); this.hpPour = 1;
-        // eating a clam: sparkles fly from the clam's alcove into the HP tube
-        if ((s.combat?.drinking ?? 0) > 0 || (p.combat && s.combat && s.combat.flasks < p.combat.flasks)) this.spawnHealSparks();
+    const mNow = Math.max(0, Math.round(s.hp)), maxM = Math.max(0, Math.round(s.maxHp));
+    while (this.lostAt.length < Math.max(maxM, 12)) { this.lostAt.push(-99); this.healAt.push(-99); }
+    if (p && s.maxHp > 0 && p.maxHp > 0) {
+      const mWas = Math.max(0, Math.round(p.hp));
+      if (mNow < mWas) {
+        // a hit: the masks it took crack one after another (from the right), the portrait flinches and cries
+        for (let i = mNow; i < mWas; i++) this.lostAt[i] = this.t + (mWas - 1 - i) * 0.09;
+        this.portrait.hurt(mWas - mNow);
+        audio.play('snap1', { vol: 0.3, rate: 1.3, dry: true });
+      } else if (mNow > mWas) {
+        // a heal: the masks refill one by one with a pop, the portrait wiggles
+        for (let i = mWas; i < mNow; i++) this.healAt[i] = this.t + (i - mWas) * 0.11;
+        this.portrait.heal();
       }
-      if (s.combat?.lastParry && s.combat.lastParryAge < (p.combat?.lastParryAge ?? 99)) this.parryFlash = s.combat.lastParry === 'perfect' ? 1 : 0.5;
+      // a new mask slot (an item): it pops in
+      const pm = Math.round(p.maxHp);
+      if (maxM > pm) for (let i = pm; i < maxM; i++) this.healAt[i] = this.t + (i - pm) * 0.11;
+      if (s.combat?.lastParry && s.combat.lastParryAge < (p.combat?.lastParryAge ?? 99)) this.parryFlash = 1;
     }
-    this.hurtT = Math.max(0, this.hurtT - dt * 1.6); this.healT = Math.max(0, this.healT - dt * 1.2);
-    // the HP readout: the number counts up on a heal (drops at once on a hit), deltas float off, the tube eases
-    const hpNow = Math.max(0, s.hp) * HP_PER;
-    if (this.hpShown < 0 || hpNow < this.hpShown) this.hpShown = hpNow;
-    else this.hpShown = Math.min(hpNow, this.hpShown + Math.max(1, (hpNow - this.hpShown) * 6) * dt * 6);
-    for (const d of this.hpDeltas) d.t += dt;
-    this.hpDeltas = this.hpDeltas.filter((d) => d.t < 1.2).slice(-3);
-    this.hpFlash = Math.max(0, this.hpFlash - dt * 2.4);
-    const hf = s.maxHp > 0 ? clamp01(Math.max(0, s.hp) / s.maxHp) : 0;
-    if (hf < this.hpBar) this.hpBar = hf; else this.hpBar = lerp(this.hpBar, hf, 1 - Math.exp(-dt * 5));
-    if (this.hpChipHold > 0) this.hpChipHold -= dt; else this.hpChip = Math.max(this.hpBar, this.hpChip - dt * 0.7);
-    this.hpPour = Math.max(0, this.hpPour - dt * 1.4);
-    for (const q of this.healSparks) q.t += dt;
-    this.healSparks = this.healSparks.filter((q) => q.t < 0.9);
-    // a clam came back (a new floor refills them): the clam hops
-    const fl = s.combat?.flasks ?? -1;
-    if (this.lastFlasks >= 0 && fl > this.lastFlasks) this.clam.pop();
-    this.lastFlasks = fl;
-    for (const k of Object.keys(this.pop) as Counter[]) this.pop[k] = Math.max(0, this.pop[k] - dt * 3.5);
     this.parryFlash = Math.max(0, this.parryFlash - dt * 3);
-    // counters roll to their new value, flash and float a +n / -n
-    const vals = { pearls: s.pearls, keys: s.keys, bombs: s.bombs, pack: s.pack?.used ?? 0 };
-    for (const k of Object.keys(this.rolls) as (keyof typeof vals)[]) {
+    // the clam: a spent charge pops its pearl; a refill (a new floor) makes it hop
+    const fl = s.combat?.flasks ?? -1;
+    if (this.lastFlasks >= 0 && fl >= 0 && fl < this.lastFlasks) { this.pearlPopAt = this.t; this.pearlPopI = fl; this.pearlFx = false; audio.play('pop_b', { vol: 0.35, dry: true }); }
+    if (this.lastFlasks >= 0 && fl > this.lastFlasks) { this.clam.pop(); audio.play('k_glass1', { vol: 0.2, rate: 1.4, dry: true }); }
+    this.lastFlasks = fl;
+    // the satchel's counters roll to their new value (and slide the tag out)
+    const vals: Record<SatchelKey, number> = { pearls: s.pearls, keys: s.keys, bombs: s.bombs, pack: s.pack?.used ?? 0 };
+    for (const k of Object.keys(this.rolls) as SatchelKey[]) {
       const r = this.rolls[k], v = vals[k];
       if (r.v < 0) { r.v = r.old = v; continue; }
-      if (v !== r.v) { r.delta.push({ n: v - r.v, t: 0 }); r.old = r.v; r.v = v; r.t = 0; r.flash = 1; this.pop[k] = 1; }
-      r.t = Math.min(1, r.t + dt * 6); r.flash = Math.max(0, r.flash - dt * 2.2);
+      if (v !== r.v) {
+        r.delta.push({ n: v - r.v, t: 0 }); r.old = r.v; r.v = v; r.t = 0; r.flash = 1; this.changedAt[k] = this.t;
+        if (v > r.old) this.portrait.happy();
+      }
+      r.t = Math.min(1, r.t + dt * 5); r.flash = Math.max(0, r.flash - dt * 2);
       for (const d of r.delta) d.t += dt;
       r.delta = r.delta.filter((d) => d.t < 1.1).slice(-3);
     }
-    const c = s.combat;
-    const st = c && c.staminaMax > 0 ? clamp01(c.stamina / c.staminaMax) : 1;
-    if (st < this.stamShown - 0.002) { this.stamChip = Math.max(this.stamChip, this.stamShown); this.stamChipHold = 0.4; this.stamShown = st; }
-    else { if (st > this.stamShown + 0.15 && st >= 0.999) this.stamFlash = 0.6; this.stamShown = lerp(this.stamShown, st, 1 - Math.exp(-dt * 12)); }
-    if (this.stamChipHold > 0) this.stamChipHold -= dt; else this.stamChip = Math.max(this.stamShown, this.stamChip - dt * 0.8);
-    this.stamFlash = Math.max(this.parryFlash, this.stamFlash - dt * 2.5);
-    const mn = s.maxMana ? clamp01((s.mana ?? 0) / s.maxMana) : 0;
-    if (mn < this.manaShown - 0.01) this.manaChip = Math.max(this.manaChip, this.manaShown);
-    this.manaShown = lerp(this.manaShown, mn, 1 - Math.exp(-dt * 10));
-    this.manaChip = Math.max(this.manaShown, this.manaChip - dt * 0.6);
-    const b = s.boss && s.boss.visible !== false ? s.boss : null;
-    if (b) {
-      if (b.name !== this.bossName) { this.bossName = b.name; this.bossIn = 0; this.bossShown = this.bossChip = 1; }
-      this.bossIn = Math.min(1, this.bossIn + dt * 1.2);
-      const v = b.max > 0 ? clamp01(b.hp / b.max) : 0;
-      if (v < this.bossShown - 0.0005) { const hit = this.bossShown - v; this.bossChip = Math.max(this.bossChip, this.bossShown); this.bossChipHold = 0.6; this.bossFlash = Math.min(1, this.bossFlash + hit * 12); this.bossShake = Math.min(1, this.bossShake + hit * 20); this.bossShown = v; }
-      else this.bossShown = lerp(this.bossShown, v, 1 - Math.exp(-dt * 6));
-      if (this.bossChipHold > 0) this.bossChipHold -= dt; else this.bossChip = Math.max(this.bossShown, this.bossChip - dt * 0.3);
-      this.bossFlash = Math.max(0, this.bossFlash - dt * 7);
-      this.bossShake = Math.max(0, this.bossShake - dt * 5);
-    } else { this.bossName = ''; this.bossIn = 0; }
   }
 
-  /** (v8e: the lacquer plates carry their own sheen; no caustic shimmer over them) */
-  private shimmer(_ui: DUi, _x: number, _y: number, _w: number, _h: number, _seed: number, _alpha = 1) { /* none */ }
-
-  private deathT = 0;
-  /** the porthole's glass cracking (k 0..1: the cracks running out from the hit point) */
+  /** the roundel cracking when the last mask goes (k 0..1: the cracks running out from the middle) */
   private crack(ui: DUi, k: number) {
-    const cx = M + PR + 4 + 6, cy = M + PR + 3 - 7;
+    const cx = PCX + 4, cy = PCY - 5;
     const arms: [number, number][][] = [
       [[0, 0], [5, -3], [9, -2], [14, -7], [18, -9]], [[0, 0], [-4, -6], [-6, -11], [-11, -15]], [[0, 0], [-7, 2], [-12, 1], [-17, 5]],
       [[0, 0], [3, 6], [2, 11], [6, 16]], [[0, 0], [8, 4], [12, 9]], [[5, -3], [7, -8]], [[-7, 2], [-9, 7]],
     ];
     for (const arm of arms) {
       const n = Math.max(1, Math.round((arm.length - 1) * k));
-      for (let i = 0; i < n; i++) {
-        const [x0, y0] = arm[i], [x1, y1] = arm[i + 1];
-        const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * ui.k;
-        for (let j = 0; j <= steps; j++) {
-          const x = ui.p(cx + x0 + (x1 - x0) * (j / steps)), y = ui.p(cy + y0 + (y1 - y0) * (j / steps));
-          ui.ui.fill(x, y, 1, 1, '#ffffff', 0.85); ui.ui.fill(x + 1, y + 1, 1, 1, '#0a1a22', 0.6);
+      for (let i = 0; i < n; i++) linePx(ui.ui, ui.p(cx + arm[i][0]), ui.p(cy + arm[i][1]), ui.p(cx + arm[i + 1][0]), ui.p(cy + arm[i + 1][1]), '#fff4e8', '#170d14');
+    }
+  }
+
+  // ---------------------------------------------------------------- top left: the cluster
+  private pearlFx = true;
+  private vitals(ui: DUi, dt: number, s: HudData): { right: number; bottom: number } {
+    const P = ui.ui, k = ui.k, gs = Math.max(1, Math.round(k)), c = s.combat ?? null;
+    const hasHp = s.maxHp > 0;
+    const masks = Math.max(0, Math.round(s.hp)), maxM = Math.max(0, Math.round(s.maxHp));
+    const rows = Math.max(1, Math.ceil(maxM / PER_ROW)), inRow = Math.min(PER_ROW, Math.max(1, maxM));
+    const step = (MASK_W - 1) * gs;
+    // (UI px from here: the painted pieces are one texel per UI px)
+    const cx = ui.p(PCX), cy = ui.p(PCY), rpx = Math.round(PRAD * k);
+    const hitNow = this.lostAt.some((t0) => this.t - t0 >= 0 && this.t - t0 < 0.22);
+    const shake = hitNow ? Math.round(Math.sin(this.t * 70) * gs) : 0;
+    // the plank of masks, lashed to the roundel on its right
+    const mx0 = cx + rpx + 5 * gs, my0 = ui.p(M) + 4 * gs;
+    const plankX = cx + Math.round(rpx * 0.4), plankY = my0 - 3 * gs;
+    const plankH = MASK_H * gs + 5 * gs + (rows - 1) * 12 * gs;
+    const rowW = inRow * step + (rows > 1 ? Math.round(step / 2) : 0) + gs;
+    const plankW = mx0 + rowW + 6 * gs - plankX;
+    if (hasHp) this.planes.draw(maskPlank(plankW, plankH), plankX + shake, plankY, { shadow: 1 });
+    // the ENERGY coil hangs under the plank
+    const hasEn = !!c && c.staminaMax > 0;
+    const coilX = cx + rpx - 6 * gs, coilY = (hasHp ? plankY + plankH : my0) + 2 * gs, coilW = Math.round(112 * k), coilH = Math.max(9, Math.round(11 * k));
+    if (hasEn) this.planes.draw(coilBase(coilW, coilH), coilX, coilY, { shadow: 1 });
+    // the roundel over the plank's lashed end and the coil's cap
+    const disc = portraitDisc(rpx), dm = Math.round((disc.width - 1) / 2);
+    this.planes.draw(disc, cx - dm + shake, cy - dm, { shadow: 2 });
+    // the DRY beads (a beach)
+    if (s.dry) this.dryBeads(ui, s.dry, cx, cy, rpx, gs);
+    // the portrait floats over the roundel
+    const en = hasEn ? clamp01(c!.stamina / c!.staminaMax) : undefined;
+    this.portrait.update(dt, { masks: hasHp ? masks : 3, maxMasks: hasHp ? maxM : 3, energy: en, dry: s.dry ? s.dry.v : null, land: !!s.dry?.land, hat: s.hat });
+    this.portrait.root.scale.setScalar(21);
+    this.stage.put(this.portrait.root, PCX + shake / k, PCY + 5, 20);
+    // the masks on their plank
+    if (hasHp) this.maskRow(P, masks, maxM, mx0 + shake, my0, gs, step);
+    // the coil's live arc (and, when it's full, sparks off the roundel's rim too)
+    if (hasEn) {
+      this.coil(P, coilX, coilY, coilW, coilH, c!, !!s.fight);
+      if ((en ?? 0) >= 0.995 && Math.random() < this.realDt * (s.fight ? 1.5 : 4)) { const a = -Math.PI * (0.15 + Math.random() * 0.7); this.spark(cx + Math.cos(a) * (rpx + 2), cy + Math.sin(a) * (rpx + 2), true); }
+    }
+    let right = (hasHp ? plankX + plankW : cx + rpx) / k;
+    if (hasEn) right = Math.max(right, (coilX + coilW) / k);
+    let bottom = Math.max(PCY + PRAD + 4, hasEn ? (coilY + coilH) / k : 0);
+    // the HEALING CLAM under the coil: its pearls are the charges; the HEAL key
+    const nF = c?.flasksMax ?? 0;
+    this.clam.root.visible = nF > 0;
+    if (nF > 0 && c) {
+      const eating = c.drinking > 0 && c.drinking < 1 ? c.drinking : 0, has = c.flasks > 0;
+      const clx = PCX + PRAD + 13, cly = (hasEn ? (coilY + coilH) / k : bottom) + 11;
+      this.clam.update(dt, { has, eating });
+      this.clam.root.scale.setScalar(30);
+      this.clam.root.rotation.set(0.22, -0.2, 0); // (tipped toward us: the ribbed top valve reads as a clam)
+      this.stage.put(this.clam.root, clx, cly, 18);
+      const pa = pearlArt(true), po = pearlArt(false), pw = pa.width * gs, ph = pa.height * gs;
+      let px = ui.p(clx + 16);
+      const py = ui.p(cly) - Math.round(ph / 2);
+      for (let i = 0; i < nF; i++) {
+        P.img(i < c.flasks ? pa : po, px, py, { w: pw, h: ph });
+        // the pearl just spent: it jumps out of its socket, glints and bursts
+        const pk = this.t - this.pearlPopAt;
+        if (i === this.pearlPopI && pk >= 0 && pk < 0.45) {
+          const e = pk / 0.45;
+          P.img(pa, px, py - Math.round(Math.sin(e * Math.PI) * 9 * gs), { w: pw, h: ph, alpha: 1 - e * e });
+          if (!this.pearlFx && pk > 0.2) { this.pearlFx = true; for (let q = 0; q < 4; q++) this.fx.push({ kind: q ? 'spark' : 'glint', x: px + pw / 2, y: py - 7 * gs, vx: (Math.random() - 0.5) * 50, vy: -20 - Math.random() * 20, t: 0, life: 0.35, hot: true }); }
+        }
+        // an idle twinkle on a full pearl
+        if (i < c.flasks && Math.sin(this.t * 1.3 + i * 2.1) > 0.995) this.fx.push({ kind: 'glint', x: px + 2 * gs, y: py + 2 * gs, vx: 0, vy: 0, t: 0, life: 0.3 });
+        px += pw + gs;
+      }
+      // (a touch screen has its own HEAL button: no keycap)
+      if (!PixelUI.touch) { P.keycap(HEAL_ITEM.key, px + 3 * gs, py - gs, false, eating > 0); px += P.keycapW(HEAL_ITEM.key) + 3 * gs; }
+      if (!has && Math.sin(this.t * 3) > 0) ui.big('EMPTY', px / k + 3, cly - 3, 4.5, { color: PAL.coral2 });
+      right = Math.max(right, px / k + 4);
+      bottom = Math.max(bottom, cly + 9);
+    }
+    return { right: right + 4, bottom };
+  }
+
+  /** the row of MASKS (UI px): lost ones flash white, crack ink-dark with a shake and a puff; healed ones pop back
+   *  pink; the last one pulses */
+  private lostFx: number[] = []; private healFx: number[] = [];
+  private maskRow(P: PixelUI, masks: number, maxM: number, x0: number, y0: number, gs: number, step: number) {
+    for (let i = 0; i < maxM; i++) {
+      const row = Math.floor(i / PER_ROW), col = i % PER_ROW;
+      let x = x0 + col * step + (row ? Math.round(step / 2) : 0), y = y0 + row * 12 * gs;
+      const lost = this.t - this.lostAt[i], healed = this.t - this.healAt[i];
+      let kind: MaskKind = i < masks ? 'full' : 'empty';
+      let grow = 0;
+      const mcx = x + Math.round((MASK_W * gs) / 2), mcy = y + Math.round((MASK_H * gs) / 2);
+      if (i >= masks && lost > -1 && lost < 0.6) {
+        if (lost < 0) kind = 'full'; // (a two-mask blow: the second waits its turn)
+        else {
+          if (lost < 0.07) kind = 'white';
+          x += Math.round(Math.sin(lost * 70) * (1 - lost / 0.6) * 2 * gs);
+          if (this.lostFx[i] !== this.lostAt[i]) {
+            this.lostFx[i] = this.lostAt[i];
+            for (let q = 0; q < 4; q++) this.fx.push({ kind: 'puff', x: mcx, y: mcy, vx: (q % 2 ? 1 : -1) * (14 + q * 6), vy: -8 - q * 5, t: 0, life: 0.5 });
+            for (let q = 0; q < 3; q++) this.fx.push({ kind: 'chip', x: mcx + (q - 1) * 3 * gs, y: mcy, vx: (q - 1) * 18, vy: -30 - q * 10, t: 0, life: 0.6 });
+            audio.play('crunch1', { vol: 0.18, rate: 1.5 + i * 0.03, dry: true });
+          }
         }
       }
+      if (i < masks && healed > -1 && healed < 0.5) {
+        if (healed < 0) kind = 'empty'; // (waiting its turn to refill)
+        else {
+          if (healed < 0.08) kind = 'white';
+          if (healed < 0.22) grow = gs;
+          if (this.healFx[i] !== this.healAt[i]) {
+            this.healFx[i] = this.healAt[i];
+            for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.fx.push({ kind: 'glint', x: mcx + dx * 6 * gs, y: mcy + dy * 6 * gs, vx: dx * 10, vy: dy * 10, t: 0, life: 0.35 });
+            audio.play('pop1', { vol: 0.25, rate: 1 + i * 0.06, dry: true });
+          }
+        }
+      }
+      // the last mask: a heartbeat
+      if (masks === 1 && i === 0 && maxM > 1 && kind === 'full') { const beat = (this.t * 1.5) % 1 < 0.3; if (beat) { kind = 'hot'; y -= gs; } }
+      const art = maskArt(kind);
+      P.img(art, x - grow, y - grow, { w: art.width * gs + grow * 2, h: art.height * gs + grow * 2 });
     }
-    ui.ui.fill(ui.p(cx) - 1, ui.p(cy) - 1, 3, 3, '#ffffff', 0.9);
+  }
+
+  /** the ENERGY coil's live part (UI px): the charge in the glass, the chip, the arcs, the winding over them, the head
+   *  spark; full: it crackles and throws sparks; empty: it fizzles */
+  private coil(P: PixelUI, x: number, y: number, w: number, h: number, c: PlayerCombatHud, fight: boolean) {
+    const dt = this.realDt;
+    const en = clamp01(c.stamina / c.staminaMax);
+    if (en < this.enShown - 0.002) { this.enChip = Math.max(this.enChip, this.enShown); this.enChipHold = 0.3; this.enShown = en; }
+    else this.enShown = lerp(this.enShown, en, 1 - Math.exp(-dt * 14));
+    if (this.enChipHold > 0) this.enChipHold -= dt; else this.enChip = Math.max(this.enShown, this.enChip - dt * 0.9);
+    const ax0 = x + COIL_CAP, ax1 = x + w - COIL_CAP - 1, ty = y + 3, by = y + h - 4, mid = (ty + by) / 2, span = ax1 - ax0;
+    const lx = ax0 + Math.round(span * this.enShown), chx = ax0 + Math.round(span * this.enChip);
+    const broken = c.guard === 'guardBroken', gold = !!c.focusOn || c.guard === 'riposte';
+    const waiting = c.staminaDelay > 0 && en < 0.995;
+    const full = en >= 0.995, empty = en <= 0.015;
+    if (full && !this.wasFull) { audio.play('zap1', { vol: 0.1, rate: 1.6, dry: true }); for (let i = 0; i < 6; i++) this.spark(ax1, mid, true); }
+    if (empty && !this.wasEmpty) audio.play('static1', { vol: 0.12, rate: 1.4, dry: true });
+    this.wasFull = full; this.wasEmpty = empty;
+    // the charge glowing in the glass up to the level, the pale chip of what was just spent
+    if (lx > ax0) P.fill(ax0, ty, lx - ax0, by - ty + 1, broken ? '#7a1818' : gold ? '#80601a' : '#14508e', waiting ? 0.55 : 0.8);
+    if (chx > lx) P.fill(lx, ty, chx - lx, by - ty + 1, '#e8f4ff', 0.5);
+    // the arcs, re-struck every few hundredths of a second (slower in bullet time: it hums)
+    this.arcT -= dt;
+    if (this.arcT <= 0) {
+      this.arcT = gold ? 0.11 : 0.05;
+      const n = empty ? 0 : full || en > 0.55 ? 2 : 1;
+      this.arcs = [];
+      for (let i = 0; i < n; i++) this.arcs.push(this.strike(ax0, lx, mid, (by - ty) / 2, i > 0));
+    }
+    const core = broken ? '#ffc0b0' : gold ? '#fff4c8' : '#f2fbff', glow = broken ? '#ff4a3a' : gold ? '#ffc040' : '#56c4ff';
+    const a = waiting ? 0.62 : 1;
+    this.arcs.forEach((pts, i) => this.bolt(P, pts, core, glow, i === 0 ? a : a * 0.55, ty, by));
+    P.img(coilFront(w, h), x, y);
+    // the head of the arc at the level
+    if (!empty) P.img(sparkDot(full || gold), lx - 1, Math.round(mid) - 1);
+    // full: it crackles harder, sparks jump off the far cap and the glass (calmer in a fight)
+    if (full && Math.random() < dt * (fight ? 7 : 16)) this.spark(Math.random() < 0.5 ? ax1 + 2 : ax0 + Math.random() * span, Math.random() < 0.5 ? ty - 1 : by + 1, Math.random() < 0.4);
+    // empty: it fizzles, a weak flicker at the terminal and a curl of smoke
+    if (empty) {
+      this.fizzT -= dt;
+      if (this.fizzT <= 0) { this.fizzT = 0.35 + Math.random() * 0.3; this.fx.push({ kind: 'puff', x: ax0 + 2, y: ty - 2, vx: 3, vy: -14, t: 0, life: 0.7 }); }
+      if (this.fizzT > 0.3) P.fill(ax0, Math.round(mid), 3, 1, '#9ab8d0', 0.8);
+    }
+  }
+  /** a jagged arc from x0 to x1 about y = mid (a point every 2-4 px; a second arc strays further) */
+  private strike(x0: number, x1: number, mid: number, amp: number, stray: boolean): [number, number][] {
+    const pts: [number, number][] = [[x0, mid]];
+    const a = amp * (stray ? 1 : 0.75);
+    for (let x = x0 + 3; x < x1 - 1; x += 2 + Math.floor(Math.random() * 3)) pts.push([x, mid + (Math.random() * 2 - 1) * a]);
+    pts.push([x1, mid]);
+    return pts;
+  }
+  /** draw an arc: a bright core pixel per column (joined up and down), a coloured glow above and below, in the glass */
+  private bolt(P: PixelUI, pts: [number, number][], core: string, glow: string, a: number, ty: number, by: number) {
+    let py = Math.round(pts[0][1]);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [xa, ya] = pts[i], [xb, yb] = pts[i + 1];
+      for (let x = xa; x < xb; x++) {
+        const y = Math.max(ty, Math.min(by, Math.round(ya + (yb - ya) * ((x - xa) / Math.max(1, xb - xa)))));
+        if (y - 1 >= ty) P.fill(x, y - 1, 1, 1, glow, 0.45 * a);
+        if (y + 1 <= by) P.fill(x, y + 1, 1, 1, glow, 0.3 * a);
+        if (Math.abs(y - py) > 1) P.fill(x, Math.min(y, py), 1, Math.abs(y - py), core, a * 0.8);
+        P.fill(x, y, 1, 1, core, a);
+        py = y;
+      }
+    }
+  }
+  private spark(x: number, y: number, hot: boolean) {
+    const a = Math.random() * Math.PI * 2;
+    this.fx.push({ kind: 'spark', x, y, vx: Math.cos(a) * 55, vy: Math.sin(a) * 40 - 30, t: 0, life: 0.16 + Math.random() * 0.16, hot });
+  }
+
+  /** the beach's DRY beads round the left of the roundel (UI px): water drops, drained from the bottom; on land the
+   *  next to go trembles, and low ones blink coral */
+  private dryBeads(ui: DUi, d: { v: number; land: boolean; wave: boolean }, cx: number, cy: number, rpx: number, gs: number) {
+    const P = ui.ui, N = 13, R = rpx + 6 * gs;
+    const wet = Math.ceil(clamp01(d.v) * N - 0.001);
+    const low = d.land && d.v < 0.3;
+    for (let i = 0; i < N; i++) {
+      const ang = (-100 - i * (160 / (N - 1))) * Math.PI / 180;
+      const x = cx + Math.cos(ang) * R;
+      let y = cy + Math.sin(ang) * R;
+      const on = i < wet;
+      const kind = on ? (low && Math.sin(this.t * 8) > 0 ? 'warn' : 'wet') : 'dry';
+      if (on && i === wet - 1 && d.land) y += Math.sin(this.t * 14) * gs;
+      const art = dropArt(kind);
+      P.img(art, Math.round(x) - 2 * gs, Math.round(y) - 3 * gs, { w: art.width * gs, h: art.height * gs });
+    }
+    if (d.wave && Math.sin(this.t * 6) > -0.2) ui.big('WAVE!', PCX - 20, PCY + PRAD + 5, 5, { color: '#8ae0ff' });
+  }
+
+  // ---------------------------------------------------------------- the satchel tag (under the cluster)
+  private satchel(ui: DUi, dt: number, s: HudData, top: number) {
+    const keys: SatchelKey[] = ['pearls', 'keys', 'bombs', 'pack'];
+    const live = keys.filter((q) => this.t - this.changedAt[q] < 3.2 && (q !== 'pack' || !!s.pack));
+    if (live.length) this.satchelKeys = live;
+    this.satchelA = clamp01(this.satchelA + dt * (live.length ? 4.5 : -3));
+    for (const m of Object.values(this.models)) m.visible = false;
+    if (this.satchelA <= 0.01 || !this.satchelKeys.length) return;
+    const cap = 8, k = ui.k;
+    const digitW = ui.bigW('0', cap);
+    const val = (q: SatchelKey) => (q === 'pearls' ? s.pearls : q === 'keys' ? s.keys : q === 'bombs' ? s.bombs : s.pack?.used ?? 0);
+    const cellW = (q: SatchelKey) => 17 + Math.max(2, String(Math.max(0, val(q))).length) * digitW + (q === 'pack' && s.pack ? ui.bigW(`/${s.pack.total}`, 5) + 1 : 0) + 6;
+    const cells = this.satchelKeys;
+    const Wd = 14 + cells.reduce((a, q) => a + cellW(q), 0) + 8, Hd = 19;
+    const slide = (1 - easeOutBack(this.satchelA)) * -(Wd + 24);
+    const x0 = M + 3 + slide, y0 = top + 7;
+    // the cord from the roundel's foot to the tag's grommet
+    ropePx(ui.ui, ui.p(PCX - 12), ui.p(PCY + PRAD - 3), ui.p(x0 + 5), ui.p(y0 + Hd / 2), Math.max(1, Math.round(k)));
+    this.planes.draw(satchelTag(ui.p(Wd), ui.p(Hd)), ui.p(x0), ui.p(y0), { shadow: 1 });
+    let cx = x0 + 12;
+    for (const q of cells) {
+      const r = this.rolls[q], m = this.models[q], pop = r.flash;
+      m.visible = true;
+      m.scale.setScalar((q === 'pearls' ? 11 : 13) * (1 + Math.sin(Math.min(1, pop) * Math.PI) * 0.3));
+      m.rotation.set(0.18, Math.sin(this.t * 1.2 + cx) * 0.5 + (1 - r.t) * Math.PI * 2, 0);
+      this.stage.put(m, cx + 7, y0 + Hd / 2, 22);
+      const full = q === 'pack' && !!s.pack && (!!s.pack.full || s.pack.used >= s.pack.total);
+      const num = String(Math.max(0, val(q))), ny = y0 + (Hd - cap) / 2 - 0.5, nx = cx + 16;
+      const col = full ? PAL.coral : '#fbf0d2';
+      const capNow = cap * (1 + Math.sin(Math.min(1, pop) * Math.PI) * 0.2);
+      if (r.t < 1 && r.old !== r.v) {
+        // the number ticks over: the old one rolls out, the new one in
+        const e = easeOut(r.t), dir = r.v > r.old ? 1 : -1;
+        ui.ui.clip(ui.p(nx - 1), ui.p(y0 + 1), ui.p(cellW(q) - 15), ui.p(Hd - 2));
+        ui.big(String(Math.max(0, r.old)), nx, ny - dir * e * Hd, cap, { color: col, alpha: 1 - e });
+        ui.big(num, nx, ny + dir * (1 - e) * Hd, cap, { color: col, color2: '#e1b674' });
+        ui.ui.unclip();
+      } else ui.big(num, nx, ny - (capNow - cap) / 2, capNow, { color: col, color2: full ? undefined : '#e1b674' });
+      if (q === 'pack' && s.pack) ui.big(`/${s.pack.total}`, nx + ui.bigW(num, cap) + 1, ny + cap - 5, 5, { color: full ? PAL.coral2 : '#d1b78f' });
+      if (full && Math.sin(this.t * 6) > -0.3) ui.big('PACK FULL', cx, y0 + Hd + 2, 5, { color: PAL.coral });
+      for (const d of r.delta) { const a = 1 - clamp01((d.t - 0.6) / 0.5); ui.big((d.n > 0 ? '+' : '') + d.n, nx + 4, y0 - 2 - d.t * 10, 6, { color: d.n > 0 ? PAL.kelp2 : PAL.coral2, alpha: a * this.satchelA }); }
+      cx += cellW(q);
+    }
+  }
+
+  // ---------------------------------------------------------------- top right: the hanging sign
+  private sign(ui: DUi, dt: number, s: HudData): number {
+    const fallback = s.area ?? s.place?.name ?? s.strip?.name ?? '';
+    const sg: HudSign | null = s.sign ?? (fallback ? { name: fallback, pips: [], boss: null, ropeIn: null } : null);
+    if (!sg || !sg.name) return ui.w;
+    const P = ui.ui, k = ui.k, gs = Math.max(1, Math.round(k));
+    const name = clean(sg.name).toUpperCase(), cap = 6.5;
+    const nameW = ui.bigW(name, cap);
+    const pipW = 8 * gs, nP = sg.pips.length;
+    const marksPx = nP * pipW + (sg.boss ? 13 * gs : 0) + (sg.ropeIn === 0 ? 11 * gs : 0);
+    const Wd = Math.round(Math.max(nameW + 24, marksPx / k + 20, 66)), Hd = nP || sg.boss ? 31 : 20;
+    if (name !== this.signName) {
+      if (this.signName) this.signOld = { name: this.signName, w: this.signW, h: this.signH, t: 0 };
+      this.signName = name; this.signT = 0;
+      audio.play('rope_creak1', { vol: 0.25, dry: true });
+    }
+    this.signW = Wd; this.signH = Hd;
+    this.signT += dt;
+    const right = ui.w - M;
+    // the old sign is hauled up and away
+    if (this.signOld) {
+      const o = this.signOld; o.t += dt;
+      const e = clamp01(o.t / 0.45) ** 2, oy = 9 - e * 60, ox = right - o.w;
+      this.hangRopes(P, ui, ox, oy, o.w, gs);
+      this.planes.draw(signBoard(ui.p(o.w), ui.p(o.h), W.cream, 5, 7), ui.p(ox), ui.p(oy));
+      ui.big(o.name, ox + o.w / 2, oy + 5, cap, { color: WOOD_TEXT.ink, outline: null, shadow: '#f5ebcf', align: 'center' });
+      if (o.t > 0.45) this.signOld = null;
+    }
+    // the new one drops in on its ropes (a bounce, dust off its corners), then hangs and sways (less in a fight)
+    const dl = this.signOld ? Math.max(0, this.signT - 0.3) : this.signT;
+    const drop = easeOutBack(clamp01(dl * 2.2));
+    if (dl > 0.42 && dl - dt <= 0.42) {
+      audio.play('wood_knock1', { vol: 0.3, dry: true });
+      for (const f of [0.08, 0.92]) for (let i = 0; i < 2; i++) this.fx.push({ kind: 'puff', x: ui.p(right - Wd + Wd * f), y: ui.p(9 + Hd), vx: (f < 0.5 ? -1 : 1) * (8 + i * 8), vy: -6 - i * 4, t: 0, life: 0.6 });
+    }
+    const sway = Math.sin(this.realT * 1.3) * (s.fight ? 0.5 : 1.3) + Math.sin(this.realT * 3.1) * 0.25 + (1 - clamp01(dl * 1.2)) * Math.sin(dl * 14) * 3;
+    const x0 = right - Wd + sway, y0 = 9 - (1 - drop) * 56;
+    this.hangRopes(P, ui, x0, y0, Wd, gs, right - Wd);
+    this.planes.draw(signBoard(ui.p(Wd), ui.p(Hd), W.cream, 5, 7), ui.p(x0), ui.p(y0), { shadow: 2 });
+    ui.big(name, x0 + Wd / 2, y0 + 5, cap, { color: WOOD_TEXT.ink, outline: null, shadow: '#f5ebcf', align: 'center' });
+    if (nP || sg.boss) {
+      // a pip per encounter (lit when cleared), the boss's mark, the rope home when it hangs here
+      let px = ui.p(x0 + Wd / 2) - Math.round(marksPx / 2);
+      const py = ui.p(y0 + 16.5);
+      for (const pp of sg.pips) { const a = pipArt(pp.kind === 'challenge' ? (pp.done ? 'chDone' : 'chTodo') : pp.done ? 'done' : 'todo'); P.img(a, px, py, { w: a.width * gs, h: a.height * gs }); px += pipW; }
+      if (sg.boss) { const a = bossMarkArt(sg.boss.done); const bob = !sg.boss.done && Math.sin(this.realT * 2) > 0.85 ? -gs : 0; P.img(a, px + gs, py - 2 * gs + bob, { w: a.width * gs, h: a.height * gs }); px += 13 * gs; }
+      if (sg.ropeIn === 0) { const a = ropeMarkArt(); P.img(a, px, py - 2 * gs, { w: a.width * gs, h: a.height * gs }); }
+    }
+    // the rope home, the one number that decides something (push on or climb out): hung under the sign at the start
+    // of a floor and once its boss is beaten
+    if (sg.ropeIn !== null && (this.signT < 7 || !!sg.boss?.done)) {
+      const txt = sg.ropeIn === 0 ? 'ROPE HOME PAST THE BOSS' : `ROPE HOME IN ${sg.ropeIn} FLOOR${sg.ropeIn === 1 ? '' : 'S'}`;
+      const tw = ui.bigW(txt, 4.5) + 14, th = 11, tx = x0 + Wd - tw - 3, ty = y0 + Hd + 3;
+      const ta = clamp01(dl * 2 - 0.8);
+      if (ta > 0) {
+        for (const f of [5, tw - 6]) ui.fill(tx + f, y0 + Hd - 1, 0.6, 5, '#42280f', ta);
+        this.planes.draw(woodPlaque(ui.p(tw), ui.p(th), { paint: W.teal, base: 3, nails: false }), ui.p(tx), ui.p(ty), { alpha: ta });
+        ui.big(txt, tx + tw / 2, ty + 3, 4.5, { color: '#f6ead0', align: 'center', alpha: ta });
+      }
+    }
+    return Math.min(x0, right - Wd) - 4;
+  }
+  /** two ropes from the top edge (fixed over `anchor`) down to the sign's iron eyes */
+  private hangRopes(P: PixelUI, ui: DUi, x0: number, y0: number, w: number, gs: number, anchor = x0) {
+    const wp = ui.p(w);
+    for (const e of [Math.round(wp * 0.16), Math.round(wp * 0.84) - 2]) {
+      const ex = ui.p(x0) + e, ey = ui.p(y0) + 2, ax = ui.p(anchor) + e;
+      if (ey > 0) ropePx(P, ax, -2, ex, ey, gs);
+    }
+  }
+
+  // ---------------------------------------------------------------- bottom centre: the boss's 3D bar
+  private bossBar(ui: DUi, dt: number, b: BossBar | null, handR: number, note: string) {
+    const touch = PixelUI.touch;
+    const rightLim = ui.w - (touch ? 272 / ui.k : 12), leftLim = handR + 4;
+    const L = Math.round(Math.max(110, Math.min(260, rightLim - leftLim - 64)));
+    let cx = ui.w / 2;
+    if (cx - L / 2 - 32 < leftLim) cx = leftLim + 32 + L / 2;
+    if (cx + L / 2 + 32 > rightLim) cx = Math.max(leftLim + 32 + L / 2, rightLim - 32 - L / 2);
+    const cy = ui.h - 25;
+    let view: BossBarView | null = null;
+    if (b) {
+      view = { id: b.id ?? 'kingCrab', name: b.name, title: b.title, hp: b.hp, max: b.max, phase: b.phase, phases: b.phases, phaseAt: b.phaseAt ?? [], stagger: !!b.stagger, state: b.state ?? 'fight', poise: b.poise };
+      if (!this.bar || this.bar.done || this.bar.id !== view.id || this.bar.L !== L || (this.barView !== null && this.barView.name !== view.name)) {
+        this.bar?.dispose();
+        this.bar = new BossBar3D(view.id, L); this.barCracks = []; this.stagA = 0; this.barView = null;
+      }
+    } else if (this.bar && (!this.barView || (this.barView.hp > 0 && this.barView.state !== 'dying'))) {
+      // a fight torn down (a death, a retry) takes the bar away; only a beaten boss's bar shatters
+      this.bar.dispose(); this.bar = null; this.barView = null;
+    }
+    const bar = this.bar;
+    if (!bar) return;
+    this.stage.put(bar.root, cx, cy, 30);
+    bar.update(dt, view);
+    if (view) this.barView = view;
+    if (bar.done || !this.barView) { bar.dispose(); this.bar = null; this.barView = null; return; }
+    const v = this.barView, P = ui.ui, gs = Math.max(1, Math.round(ui.k));
+    const H = bar.H, top = cy - H / 2;
+    // what happened: dust and chips where a notch broke, a burst on the shatter
+    for (const e of bar.events) {
+      const ex = ui.p(cx + e.x), ey = ui.p(cy);
+      if (e.kind === 'notch') {
+        for (let i = 0; i < 6; i++) this.fx.push({ kind: i < 3 ? 'puff' : 'chip', x: ex, y: ey - 4 * gs, vx: (Math.random() - 0.5) * 60, vy: -20 - Math.random() * 30, t: 0, life: 0.6 });
+        this.fx.push({ kind: 'glint', x: ex, y: ey - 9 * gs, vx: 0, vy: 0, t: 0, life: 0.3 });
+      } else if (e.kind === 'shatter') {
+        for (let i = 0; i < 16; i++) this.fx.push({ kind: i % 2 ? 'puff' : 'chip', x: ui.p(cx + (Math.random() - 0.5) * bar.L), y: ey, vx: (Math.random() - 0.5) * 80, vy: -30 - Math.random() * 50, t: 0, life: 0.8 });
+      }
+    }
+    // a crack left where each notch broke off
+    for (const sx of bar.scars) crackMark(P, ui.p(cx + sx), ui.p(cy), gs, Math.round(5 * ui.k));
+    // the kill: cracks run across the bar before it shatters
+    if (bar.crackK > 0 && bar.shatterT < 0) {
+      if (!this.barCracks.length) this.barCracks = makeCracks(bar.L, H);
+      for (const c of this.barCracks) {
+        const n = Math.max(1, Math.round((c.length - 1) * bar.crackK));
+        for (let i = 0; i < n; i++) linePx(P, ui.p(cx + c[i][0]), ui.p(cy + c[i][1]), ui.p(cx + c[i + 1][0]), ui.p(cy + c[i + 1][1]), '#fff4dc', '#170d14');
+      }
+    }
+    // the name, painted onto a small dark plank over the bar as it builds (a brush runs along it)
+    const name = clean(v.name).toUpperCase(), ncap = 7.5;
+    const nw = ui.bigW(name, ncap), pw = nw + 18, ph = 14;
+    const nk = clamp01((bar.t - 0.55) / 0.9);
+    const gone = bar.shatterT >= 0 ? clamp01(bar.shatterT / 0.7) : 0;
+    const px = cx - pw / 2, py = top - ph - 4 + gone * gone * 30;
+    const pa = clamp01((bar.t - 0.35) * 5) * (1 - gone);
+    if (pa > 0) {
+      this.planes.draw(woodPlaque(ui.p(pw), ui.p(ph), { paint: W.slate, base: 2, nails: false, seed: 5 }), ui.p(px), ui.p(py), { alpha: pa, shadow: 1 });
+      const reveal = ui.p(nw * nk), nx0 = ui.p(cx - nw / 2);
+      P.clip(nx0 - 1, ui.p(py), reveal + 1, ui.p(ph));
+      ui.big(name, cx, py + (ph - ncap) / 2 - 0.5, ncap, { color: '#f6ead0', color2: '#e8c070', align: 'center', alpha: pa });
+      P.unclip();
+      if (nk > 0 && nk < 1) P.fill(nx0 + reveal, ui.p(py + 3), 2 * gs, ui.p(ph - 6), '#f6ead0', 0.9);
+      const sub = [clean(v.title), note].filter(Boolean).join('  -  ').toUpperCase();
+      if (sub) ui.big(sub, cx, cy + H / 2 + 5, 4.5, { color: '#e8d8c0', align: 'center', alpha: clamp01((bar.t - 1.2) * 3) * (1 - gone) });
+    }
+    // STAGGER: stamped over the bar's right end while the boss reels
+    this.stagA = v.stagger && bar.shatterT < 0 ? Math.min(1, this.stagA + dt * 7) : Math.max(0, this.stagA - dt * 3);
+    if (this.stagA > 0.01) {
+      const pop = 1 + (1 - easeOutBack(Math.min(1, this.stagA))) * 0.6;
+      const sc = 9 * pop, sx = cx + L / 2 - 24 + Math.sin(this.t * 60) * (v.stagger ? 0.5 : 0), sy = top - 14 - (sc - 9) / 2;
+      ui.big('STAGGER', sx, sy, sc, { color: '#ffd860', color2: '#fff8d8', align: 'center', alpha: this.stagA });
+    }
+  }
+
+  /** (v8e: the lacquer plates carry their own sheen; no caustic shimmer over them) */
+  private shimmer(_ui: DUi, _x: number, _y: number, _w: number, _h: number, _seed: number, _alpha = 1) { /* none */ }
+
+  // ---------------------------------------------------------------- 2D flourishes (UI px, real time)
+  private fxDraw(ui: DUi, dt: number) {
+    const P = ui.ui, gs = Math.max(1, Math.round(ui.k));
+    for (const f of this.fx) {
+      f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt;
+      if (f.kind === 'chip') f.vy += 260 * dt; else if (f.kind === 'spark') f.vy += 90 * dt; else { f.vx *= 1 - dt * 3; f.vy *= 1 - dt * 2; }
+      const q = clamp01(f.t / f.life), a = 1 - q;
+      if (f.kind === 'puff') { const art = puffArt(Math.min(2, Math.floor(q * 3)) as 0 | 1 | 2); P.img(art, Math.round(f.x - (art.width * gs) / 2), Math.round(f.y - (art.height * gs) / 2), { w: art.width * gs, h: art.height * gs, alpha: a }); }
+      else if (f.kind === 'chip') P.fill(Math.round(f.x), Math.round(f.y), gs, gs, '#3a1a24', a);
+      else if (f.kind === 'glint') { const art = glintArt(q < 0.5 ? 1 : 0); P.img(art, Math.round(f.x - (art.width * gs) / 2), Math.round(f.y - (art.height * gs) / 2), { w: art.width * gs, h: art.height * gs, alpha: a }); }
+      else { P.fill(Math.round(f.x), Math.round(f.y), gs, gs, f.hot ? '#ffffff' : '#9ae0ff', a); P.fill(Math.round(f.x - f.vx * 0.015), Math.round(f.y - f.vy * 0.015), gs, gs, f.hot ? '#ffe88a' : '#4aa8e8', a * 0.6); }
+    }
+    this.fx = this.fx.filter((f) => f.t < f.life);
+    if (this.fx.length > 140) this.fx.splice(0, this.fx.length - 140);
   }
 
   // ---------------------------------------------------------------- v8f: the STREAK (combo counter), left middle
@@ -682,316 +867,6 @@ export class Hud {
     }
     if ((c?.chain ?? 0) >= 2 && live) ui.big(`CHAIN x${c!.chain}`, x + slide + rw - ui.bigW(`CHAIN x${c!.chain}`, 5.5), y + 13, 5.5, { color: '#f0d8dc', alpha: a * 0.9 });
   }
-
-  // ---------------------------------------------------------------- top left: the porthole + HP + stamina + the clam
-  private spawnHealSparks() {
-    const a = this.clamAt, b = this.hpAt;
-    for (let i = 0; i < 9; i++) this.healSparks.push({ t: -i * 0.035, x0: a.x + (i % 3 - 1) * 3, y0: a.y - 2, x1: b.x - 30 + i * 7, y1: b.y, arc: 14 + (i % 4) * 5 });
-  }
-
-  private vitals(ui: DUi, dt: number, s: HudData): { right: number; bottom: number } {
-    const S = this.stage, c = s.combat;
-    const pc = { x: M + PR + 4, y: M + PR + 3 };
-    // the porthole and the blobfish looking out of it: the avatar IS the health
-    const units = Math.max(0, s.hp), maxU = Math.max(1, s.maxHp);
-    const frac = clamp01(units / maxU);
-    const crit = units > 0 && (frac <= 0.3 || units <= 1);
-    this.avatar.update(dt, frac, crit);
-    this.port.update(this.t, this.hurtT, this.healT, crit, ui.k);
-    const shake = this.hurtT > 0.5 ? Math.sin(this.t * 60) * (this.hurtT - 0.5) * 3 : 0;
-    S.put(this.port.root, pc.x + shake, pc.y, 0);
-    this.avatar.root.scale.setScalar(23);
-    S.put(this.avatar.root, pc.x + shake + 1, pc.y + 5, 10);
-    // the board: HP readout + tubes, then the clam's alcove
-    const hasStam = !!c && c.staminaMax > 0, hasMana = !!s.maxMana, hasFocus = !!c && c.focus !== undefined, hasDry = !!s.dry;
-    const nF = c?.flasksMax ?? 0;
-    const x0 = pc.x + PR + 9, y0 = pc.y - 23;
-    const barW = 112;
-    const ph = 35 + (hasStam ? 12 : 0) + (hasFocus ? 11 : 0) + (hasMana ? 12 : 0) + (hasDry ? 11 : 0);
-    const aw = nF ? 40 : 0, ax = x0 + barW + 7;
-    const right = (nF ? ax + aw : x0 + barW) + 8;
-    const px0 = pc.x, pw = right - px0;
-    this.planes.draw(plate(ui.p(pw), ui.p(ph), 'lacquer', { plank: 15 }), ui.p(px0), ui.p(y0), { shadow: 2 });
-    this.shimmer(ui, px0, y0, pw, ph, 0);
-    // --- the HP number: a little brass "HP" tag, the big rolling numeral, "/ max"
-    const shown = Math.round(this.hpShown), maxShown = Math.round(maxU * HP_PER);
-    const lowBlink = crit && Math.sin(this.t * 7.5) > 0;
-    const numCol = units <= 0 ? PAL.coral : lowBlink ? PAL.coral2 : this.hpFlash > 0 ? lerpHex(PAL.cream, this.hpDeltas.some((d) => d.n > 0 && d.t < 0.8) ? '#ffb8e0' : PAL.coral2, this.hpFlash) : PAL.cream;
-    const tagW = 15, ty = y0 + 4;
-    this.planes.draw(plate(ui.p(tagW), ui.p(11), 'brass'), ui.p(x0 - 1), ui.p(ty + 2));
-    ui.big('HP', x0 + tagW / 2 - 1, ty + 4.5, 5.5, { color: '#2a1608', outline: null, shadow: null, align: 'center' });
-    const pop = this.pop.hp, cap = 13 * (1 + Math.sin(Math.min(1, pop) * Math.PI) * 0.12);
-    const nx = x0 + tagW + 3;
-    const nw = ui.big(String(shown), nx, ty - (cap - 13) / 2, cap, { color: numCol, color2: units > 0 && !crit ? '#fff8e8' : undefined });
-    ui.big(`/${maxShown}`, nx + nw + 2, ty + 6, 6.5, { color: crit ? PAL.coral2 : PAL.dim });
-    if (s.soul && s.soul > 0) { const sw2 = ui.bigW(`/${maxShown}`, 6.5); ui.big(`+${Math.round(s.soul * HP_PER)}`, nx + nw + 5 + sw2, ty + 6, 6.5, { color: PAL.sea2 }); }
-    this.hpAt = { x: nx + nw / 2, y: ty + 14 };
-    // the deltas float up off the number
-    for (const d of this.hpDeltas) {
-      const a = 1 - clamp01((d.t - 0.7) / 0.5), up = easeOut(d.t * 1.5) * 12;
-      ui.big((d.n > 0 ? '+' : '') + Math.round(d.n * HP_PER), nx + nw + 30, ty + 3 - up, 7.5, { color: d.n > 0 ? '#ffb8e0' : PAL.coral, alpha: a, align: 'center' });
-    }
-    // --- HP: the ruby tube (a gold tick every 10 HP), stamina: the gem chain, mana: the sapphire rod
-    let yy = y0 + 18;
-    const hf = clamp01(units / maxU);
-    this.jelly.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 6), {
-      v: this.hpBar, chip: this.hpChip, gain: hf > this.hpBar + 0.002 ? hf : undefined, segs: Math.max(1, Math.round(maxU)),
-      crit, flash: this.hurtT > 0.7 ? (this.hurtT - 0.7) * 3.3 : 0, t: this.t, dt,
-    });
-    this.hpAt = { x: this.jelly.front.x / ui.k, y: this.jelly.front.y / ui.k };
-    yy += 15;
-    if (hasStam && c) {
-      const st = c.guard === 'guardBroken' || (c.stamina <= 0 && Math.sin(this.t * 20) > 0) ? 'broken' : this.stamFlash > 0.3 ? 'flash' : c.guard === 'riposte' ? 'riposte' : c.staminaDelay > 0 ? 'wait' : 'ok';
-      this.bubbleChain.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 4), { v: this.stamShown, chip: this.stamChip, state: st, t: this.t, dt });
-      yy += 12;
-    }
-    // v8f: FOCUS, the bullet-time meter (hold SHIFT)
-    if (hasFocus && c) { this.focusRod.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 4), { v: c.focus ?? 1, on: !!c.focusOn, t: this.realT, dt: this.realDt }); yy += 11; }
-    if (hasDry && s.dry) { this.dryRod.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 4), { v: s.dry.v, land: s.dry.land, wave: s.dry.wave, t: this.t, dt }); yy += 11; }
-    if (hasMana) this.glowKelp.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 4), { v: this.manaShown, chip: this.manaChip, t: this.t, dt });
-    // --- the HEALING CLAM in its alcove, the charge count, the [R] HEAL tag hanging under the board
-    this.clam.root.visible = nF > 0;
-    if (nF > 0 && c) {
-      const ay = y0 + 3, ah = ph - 6;
-      const eating = c.drinking > 0 && c.drinking < 1 ? c.drinking : 0;
-      const has = c.flasks > 0;
-      this.planes.draw(plate(ui.p(aw), ui.p(ah), 'alcove'), ui.p(ax), ui.p(ay));
-      // the jelly's pink glow lights the hollow (and flares while eating)
-      const glow = this.clam.glow * (eating ? 1 : 0.5);
-      if (glow > 0.02) ui.fill(ax + 3, ay + 6, aw - 6, ah - 11, '#ff6aa8', glow * 0.22);
-      this.clam.update(dt, { has, eating });
-      this.clam.root.scale.setScalar(29);
-      this.clam.root.rotation.set(0, 0, 0);
-      const ccx = ax + aw / 2 - 4, ccy = ay + ah * 0.52;
-      S.put(this.clam.root, ccx, ccy, 14);
-      this.clamAt = { x: ccx, y: ccy - 6 };
-      // the count: "x2" at the top right, coral when none are left
-      const cnt = String(Math.max(0, c.flasks));
-      const xw = ui.bigW('x', 5.5);
-      ui.big('x', ax + 5, ay + 5, 5.5, { color: has ? PAL.dim : PAL.coral1 });
-      ui.big(cnt, ax + 6 + xw, ay + 1.5, 9, { color: has ? PAL.cream : PAL.coral });
-      // the charge pips down the alcove's right edge
-      const pip = GLYPH.clamPip(), off = GLYPH.clamPipOff(), gs = Math.max(1, Math.round(ui.k));
-      for (let i = 0; i < Math.min(nF, 4); i++) {
-        const on = i < c.flasks, bounce = eating && i === c.flasks ? Math.sin(this.t * 20) * 0.6 : 0;
-        ui.ui.img(on ? pip : off, ui.p(ax + aw - 3) - pip.width * gs, ui.p(ay + 13 + i * 6.5 + bounce), { w: pip.width * gs, h: pip.height * gs });
-      }
-      // the hanging tag: [R] HEAL on a brass plate on two cords
-      // (a touch screen has its own HEAL key: no keycap)
-      const kw = PixelUI.touch ? 0 : ui.ui.keycapW(HEAL_ITEM.key) / ui.k;
-      const lw = ui.bigW(HEAL_ITEM.verb, 6);
-      const tw = kw + lw + 24, tx = ax + aw / 2 - tw / 2 - 2, tyy = y0 + ph + 3;
-      for (const cx2 of [tx + 4, tx + tw - 5]) { ui.fill(cx2, y0 + ph - 1, 1, 4, '#2a1a0c'); ui.fill(cx2 + 1, y0 + ph - 1, 1, 4, '#c8a070'); }
-      this.planes.draw(plate(ui.p(tw), ui.p(16), 'brass'), ui.p(tx), ui.p(tyy), { shadow: 1 });
-      if (!PixelUI.touch) ui.ui.keycap(HEAL_ITEM.key, ui.p(tx + 3), ui.p(tyy + 1.5), false, eating > 0);
-      ui.big(HEAL_ITEM.verb, tx + 6 + kw, tyy + 5, 6, { color: has ? '#2a1608' : '#7a3a2a', outline: null, shadow: null });
-      if (!has && Math.sin(this.t * 3) > 0) ui.big('EMPTY', ax + aw / 2, ay + ah - 9, 4.5, { color: PAL.coral2, align: 'center' });
-    }
-    // the heal's sparkles: pink flecks arcing from the clam into the HP tube, twinkling as they land
-    for (const q of this.healSparks) {
-      if (q.t < 0) continue;
-      const k = easeOut(q.t / 0.55), x = lerp(q.x0, q.x1, k), y = lerp(q.y0, q.y1, k) - Math.sin(k * Math.PI) * q.arc;
-      const a = 1 - clamp01((q.t - 0.55) / 0.35);
-      const big2 = q.t > 0.5 && q.t < 0.65;
-      ui.fill(x - (big2 ? 1 : 0), y, big2 ? 3 : 1, 1, '#ffd8ec', a); ui.fill(x, y - (big2 ? 1 : 0), 1, big2 ? 3 : 1, '#ffd8ec', a);
-      ui.fill(x, y, 1, 1, '#ffffff', a);
-    }
-    return { right, bottom: Math.max(y0 + ph + (nF ? 19 : 0), pc.y + PR + 4) };
-  }
-
-  // ---------------------------------------------------------------- the resource strip: pearls, keys, bombs, the pack
-  private resources(ui: DUi, s: HudData, vit: { bottom: number }) {
-    const S = this.stage;
-    const y = vit.bottom + 3, h = 22, x0 = M + 2;
-    const cap = 9.5;
-    type Cell = { k: 'pearls' | 'keys' | 'bombs' | 'pack'; num: string; sub?: string; bad?: boolean; scale: number };
-    const cells: Cell[] = [
-      { k: 'pearls', num: String(Math.max(0, s.pearls)), scale: 13 },
-      { k: 'keys', num: String(Math.max(0, s.keys)), scale: 15 },
-      { k: 'bombs', num: String(Math.max(0, s.bombs)), scale: 15 },
-    ];
-    const full = !!s.pack && (s.pack.full || s.pack.used >= s.pack.total);
-    if (s.pack) cells.push({ k: 'pack', num: String(s.pack.used), sub: `/${s.pack.total}`, bad: full, scale: 15 });
-    this.models.pack.visible = !!s.pack;
-    // widths: a medallion for the model, then the numeral window sized for two digits (a number never jumps)
-    const digitW = ui.bigW('0', cap);
-    const ws = cells.map((c) => 20 + Math.max(2, c.num.length) * digitW + (c.sub ? ui.bigW(c.sub, 5.5) + 1 : 0) + 9);
-    const W = ws.reduce((a, b) => a + b, 0) + 4;
-    this.planes.draw(plate(ui.p(W), ui.p(h), 'brass'), ui.p(x0), ui.p(y), { shadow: 2 });
-    this.shimmer(ui, x0, y, W, h, 1.7);
-    let cx = x0 + 2;
-    cells.forEach((c, i) => {
-      const w = ws[i], r = this.rolls[c.k], pop = this.pop[c.k];
-      // the model's medallion and the recessed numeral window
-      const md = h - 4;
-      this.planes.draw(plate(ui.p(md), ui.p(md), 'disc'), ui.p(cx + 1), ui.p(y + 2));
-      const wx = cx + md + 2, ww = w - md - 5;
-      this.planes.draw(plate(ui.p(ww), ui.p(h - 6), 'well'), ui.p(wx), ui.p(y + 3));
-      // the turning model (spins once on a change)
-      const m = this.models[c.k];
-      m.scale.setScalar(c.scale * (1 + Math.sin(pop * Math.PI) * 0.25));
-      m.rotation.set(0.18, Math.sin(this.t * 1.2 + i * 1.7) * 0.5 + pop * Math.PI * 2, c.k === 'pack' ? Math.sin(this.t * 60) * 0.1 * pop : 0);
-      S.put(m, cx + 1 + md / 2, y + h / 2 + (c.k === 'pearls' ? 0 : 0.5), 12);
-      // the number rolls to its new value inside the window, flashing brass
-      const col = c.bad ? PAL.coral : r.flash > 0 ? lerpHex(PAL.cream, PAL.brass2, r.flash) : PAL.cream;
-      const ny = y + (h - cap) / 2;
-      const subW = c.sub ? ui.bigW(c.sub, 5.5) + 1 : 0;
-      const ncx = wx + (ww - subW) / 2;
-      ui.ui.clip(ui.p(wx) + 1, ui.p(y + 3) + 1, ui.p(ww) - 2, ui.p(h - 6) - 2);
-      const e = easeOut(r.t);
-      if (r.t < 1 && r.old !== r.v) {
-        const dir = r.v > r.old ? 1 : -1;
-        ui.big(String(Math.max(0, r.old)), ncx, ny - dir * e * (h - 4), cap, { color: PAL.cream, alpha: 1 - e, align: 'center' });
-        ui.big(c.num, ncx, ny + dir * (1 - e) * (h - 4), cap, { color: col, align: 'center' });
-      } else ui.big(c.num, ncx, ny, cap, { color: col, align: 'center' });
-      ui.ui.unclip();
-      if (c.sub) ui.big(c.sub, ncx + ui.bigW(c.num, cap) / 2 + 1, ny + cap - 5.5, 5.5, { color: c.bad ? PAL.coral2 : PAL.dim });
-      if (c.bad && Math.sin(this.t * 6) > -0.2) ui.big('PACK FULL', wx + ww / 2, y + h + 2, 5, { color: PAL.coral, align: 'center' });
-      // floating deltas rise off the window
-      for (const d of r.delta) {
-        const a = 1 - clamp01((d.t - 0.6) / 0.5);
-        ui.big((d.n > 0 ? '+' : '') + d.n, wx + ww / 2, y - 3 - d.t * 10, 6, { color: d.n > 0 ? PAL.kelp2 : PAL.coral2, alpha: a, align: 'center' });
-      }
-      cx += w;
-    });
-  }
-
-  // ---------------------------------------------------------------- top right: the navigation instrument (no map)
-  /**
-   * an ODOMETER: `digits` number drums in a brass-lipped slot showing `v` (metres). The units drum turns smoothly
-   * with the value; each higher drum turns only while every drum below it rolls over from 9 to 0, like a real one.
-   */
-  private odometer(ui: DUi, x: number, y: number, v: number, digits: number, cw: number, ch: number, cap: number, col: string) {
-    const W = digits * cw;
-    this.planes.draw(plate(ui.p(W + 4), ui.p(ch + 4), 'well', { face: '#2a1a0c' }), ui.p(x - 2), ui.p(y - 2));
-    v = Math.max(0, v);
-    for (let i = 0; i < digits; i++) {
-      const pw = 10 ** i, lower = v % pw, step = Math.floor(v / pw) % 10;
-      // the carry: this drum turns during the last metre of the drums below it
-      const pos = i === 0 ? v % 10 : step + (lower > pw - 1 ? lower - (pw - 1) : 0);
-      const d0 = Math.floor(pos) % 10, fr = pos - Math.floor(pos);
-      const dx = x + (digits - 1 - i) * cw;
-      this.planes.draw(plate(ui.p(cw), ui.p(ch), 'drum'), ui.p(dx), ui.p(y));
-      const lead = i > 0 && v < pw - 0.5;
-      ui.ui.clip(ui.p(dx) + 1, ui.p(y) + 1, ui.p(cw) - 2, ui.p(ch) - 2);
-      const ty = y + (ch - cap) / 2 - 0.5;
-      ui.big(String(d0), dx + cw / 2, ty - fr * ch, cap, { color: lead ? '#a08a64' : col, outline: null, shadow: null, align: 'center' });
-      if (fr > 0.001) ui.big(String((d0 + 1) % 10), dx + cw / 2, ty + (1 - fr) * ch, cap, { color: lead ? '#a08a64' : col, outline: null, shadow: null, align: 'center' });
-      ui.ui.unclip();
-      // the drum's curve: shade rows at the top and bottom of the slot over the digits
-      ui.fill(dx + 1, y + 1, cw - 2, 1, '#3a2410', 0.35); ui.fill(dx + 1, y + ch - 2, cw - 2, 1, '#3a2410', 0.45);
-    }
-    return W;
-  }
-
-  private nav(ui: DUi, dt: number, s: HudData, leftLimit: number): number {
-    const d = s.depth ?? null;
-    const far = s.far ?? (s.strip as { far?: number } | null | undefined)?.far;
-    const area = (s.area ?? s.place?.name ?? s.strip?.name ?? '').toUpperCase();
-    const stage = s.stage ?? (s.place?.floors ? { floor: s.place.floor ?? 1, floors: s.place.floors } : null) ?? (s.strip ? { floor: s.strip.floor, floors: s.strip.floors } : null);
-    const route = (s.place?.route ?? '').toUpperCase();
-    this.gauge.root.visible = !!d;
-    if (!area && !d && far === undefined) return ui.w;
-    const gc = { x: ui.w - M - PR - 4, y: M + PR + 3 };
-    const x1 = d ? gc.x : ui.w - M;
-    const cw = 8, ch = 13, dcap = 8.5;
-    const farDig = Math.max(3, String(Math.round(far ?? 0)).length), depDig = Math.max(3, String(Math.round(d?.m ?? 0)).length);
-    const g1 = GLYPH.house(), g2 = GLYPH.down(), gs = Math.max(1, Math.round(ui.k));
-    // the readouts' widths decide the board's (a glyph, the drums, the unit)
-    const unitW = ui.bigW('M', 6);
-    const r1w = far !== undefined ? g1.width * gs / ui.k + 3 + farDig * cw + 3 + unitW : 0;
-    const r2w = d ? g2.width * gs / ui.k + 3 + ui.bigW('-', 8) + 1 + depDig * cw + 3 + unitW : 0;
-    const gemsW = stage && stage.floors > 0 ? stage.floors * 8 + ui.bigW(`${stage.floor}/${stage.floors}`, 6) + 12 : 0;
-    const content = Math.max(r1w + (r1w && r2w ? 14 : 0) + r2w, (area ? ui.bigW(area, 6.5) + 26 : 0) + gemsW + 6);
-    const NW = Math.max(150, Math.min(13 + content + (d ? PR + 9 : 8), 290, x1 - leftLimit - 24));
-    const x0 = x1 - NW, y0 = gc.y - 23, h = 48;
-    this.planes.draw(plate(ui.p(NW), ui.p(h), 'lacquer', { rope: [4], plank: 22 }), ui.p(x0), ui.p(y0), { shadow: 2 });
-    this.shimmer(ui, x0, y0, NW, h, 3.1);
-    const cr = d ? gc.x - PR - 9 : x1 - 8;
-    const cl = x0 + 13;
-    // row 1: the area's name on a brass plate, the stage gems + "1/3"
-    if (area) {
-      const aw = Math.min(ui.bigW(area, 6.5) + 26, cr - cl - gemsW + 3);
-      this.planes.draw(plate(ui.p(aw), ui.p(14), 'brass'), ui.p(cl - 3), ui.p(y0 + 4));
-      ui.ui.clip(ui.p(cl + 6), ui.p(y0 + 4), ui.p(aw - 18), ui.p(14));
-      ui.big(area, cl + 9, y0 + 7.5, 6.5, { color: '#2a1608', outline: null, shadow: null });
-      ui.ui.unclip();
-      // the route taken at the last crossroads, as a little sign tag hung under the board
-      if (route) {
-        const rw2 = ui.bigW(route, 4.5) + 12, rx2 = cl + 4, ry2 = y0 + h + 1;
-        for (const sx of [rx2 + 3, rx2 + rw2 - 4]) ui.fill(sx, y0 + h - 2, 0.5, 4, '#2a1a0c');
-        this.planes.draw(plate(ui.p(rw2), ui.p(11), 'board', { barnacles: false, algae: false, plank: 11 }), ui.p(rx2), ui.p(ry2 + 1));
-        ui.big(route, rx2 + 6, ry2 + 4, 4.5, { color: PAL.cream });
-      }
-    }
-    if (stage && stage.floors > 0) {
-      const st = `${stage.floor}/${stage.floors}`;
-      const sw = ui.bigW(st, 6);
-      ui.big(st, cr, y0 + 7, 6, { color: PAL.cream, align: 'right' });
-      for (let i = 0; i < stage.floors; i++) {
-        const px = cr - sw - 7 - (stage.floors - 1 - i) * 8, py = y0 + 10;
-        const on = i < stage.floor, cur = i === stage.floor - 1;
-        gem(ui.ui, ui.p(px), ui.p(py), Math.max(2, ui.p(cur ? 3.5 : 3)), cur ? '#f2c66d' : '#c8913a', on);
-      }
-    }
-    // row 2: the odometers: metres FROM HOME, the DEPTH
-    const ry = y0 + 22;
-    let rx = cl - 1;
-    if (far !== undefined) {
-      this.farShown = this.farShown < 0 ? far : lerp(this.farShown, far, 1 - Math.exp(-dt * 4));
-      ui.ui.img(g1, ui.p(rx), ui.p(ry + 1), { w: g1.width * gs, h: g1.height * gs });
-      rx += g1.width * gs / ui.k + 3;
-      const w = this.odometer(ui, rx, ry, this.farShown, farDig, cw, ch, dcap, '#2a1a0c');
-      ui.big('M', rx + w + 3, ry + 5, 6, { color: PAL.cream });
-      ui.big('FROM HOME', rx, ry + ch + 3, 4.5, { color: PAL.dim });
-      rx += w + 3 + unitW + 14;
-    }
-    if (d) {
-      this.depthShown = this.depthShown < 0 ? d.m : lerp(this.depthShown, d.m, 1 - Math.exp(-dt * 8));
-      const dx = Math.max(rx, cr - (r2w - 2));
-      ui.ui.img(g2, ui.p(dx), ui.p(ry + 3), { w: g2.width * gs, h: g2.height * gs });
-      let ox = dx + g2.width * gs / ui.k + 3;
-      ox += ui.big('-', ox, ry + 3, 8, { color: d.descending ? PAL.sea2 : PAL.cream }) + 1;
-      const w = this.odometer(ui, ox, ry, this.depthShown, depDig, cw, ch, dcap, d.descending ? '#1d5a96' : '#2a1a0c');
-      ui.big('M', ox + w + 3, ry + 5, 6, { color: PAL.cream });
-      const zone = (d.zone ?? '').toUpperCase();
-      ui.big(zone ? zone + ' ZONE' : 'DEPTH', ox, ry + ch + 3, 4.5, { color: d.descending ? PAL.sea2 : PAL.dim });
-      this.gauge.update(dt, this.t, d, ui.k, ui.k);
-      this.stage.put(this.gauge.root, gc.x, gc.y, 0);
-    }
-    return x0;
-  }
-
-  // ---------------------------------------------------------------- bottom centre: the boss
-  private bossBar(ui: DUi, dt: number, b: BossBar | null, handR = 10) {
-    if (!b) return;
-    const ease = easeOutBack(this.bossIn * 1.6), fade = clamp01(this.bossIn * 3);
-    let BW = Math.max(180, Math.min(320, ui.w - 2 * 184)), cx = ui.w / 2;
-    if (cx - BW / 2 - 14 < handR) { BW = Math.max(120, Math.min(320, ui.w - 10 - handR - 28)); cx = Math.max(handR + 14 + BW / 2, (handR + ui.w - 10) / 2); }
-    const shake = Math.sin(this.t * 70) * this.bossShake * 2;
-    const bx = cx - BW / 2 + shake, py = ui.h - 37 + (1 - ease) * 48;
-    // the carved harpoon: health inlaid in red coral lacquer, chunks chipping off on hits, iron collars at the phase
-    // thresholds, poise as a gold twine under the shaft
-    this.harpoon.draw(ui.ui, ui.p(bx - 26), ui.p(py + 9), ui.p(BW + 48), {
-      v: this.bossShown, chip: this.bossChip, flash: this.bossFlash, phase: b.phase, phases: b.phases, poise: b.poise, t: this.t, dt, alpha: fade,
-    });
-    // the name ribbon stamps down onto the plate
-    const name = b.name.toUpperCase();
-    const st = clamp01((this.bossIn - 0.15) * 4), sEase = easeOutBack(st);
-    const nw = ui.bigW(name, 9);
-    const rw = nw + 58, rh = 29;
-    const ry = py - 21 - (1 - sEase) * 10;
-    if (st > 0) {
-      this.planes.draw(plate(ui.p(rw), ui.p(rh), 'nameplate'), ui.p(cx - rw / 2 + shake), ui.p(ry), { alpha: st, shadow: 2 });
-      ui.big(name, cx + shake, ry + (rh - 9) / 2 - 1, 9, { color: PAL.cream, color2: '#ffd8c8', align: 'center', alpha: st });
-      if (b.title) ui.big(clean(b.title).toUpperCase(), cx, ry - 8, 5, { color: '#f0d0c0', align: 'center', alpha: st });
-      if (this.bossIn < 0.4 && st >= 1 && !this.bossStamped) { this.bossStamped = true; audio.play('thud_heavy1', { vol: 0.4, dry: true }); }
-    }
-    if (this.bossIn < 0.1) this.bossStamped = false;
-  }
-  private bossStamped = false;
-  /** the free span of the top row (between the vitals and the navigation instrument), D */
-  private topGap: [number, number] = [0, 9999];
 
   // ---------------------------------------------------------------- bottom left: the ability medallions
   /**
@@ -1206,4 +1081,46 @@ function vignette(w: number, h: number): HTMLCanvasElement {
 function lerpHex(a: string, b: string, t: number) {
   const A = new THREE.Color(a), B = new THREE.Color(b);
   return '#' + A.lerp(B, clamp01(t)).getHexString();
+}
+
+// ------------------------------------------------------------------ pixel line helpers (UI px)
+/** a rope from (x0, y0) to (x1, y1), w px thick: twisted strands (two tones alternating along it), a dark edge */
+function ropePx(P: PixelUI, x0: number, y0: number, x1: number, y1: number, w: number) {
+  const lo = '#5a3a1c', mid = '#a8834e', hi = '#d8b878';
+  const n = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+  const steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
+  for (let i = 0; i <= n; i++) {
+    const x = Math.round(x0 + ((x1 - x0) * i) / n), y = Math.round(y0 + ((y1 - y0) * i) / n);
+    const tw = Math.floor(i / Math.max(1, w * 2)) % 2 === 0;
+    if (steep) { P.fill(x - 1, y, 1, 1, lo); P.fill(x, y, w, 1, tw ? hi : mid); P.fill(x + w, y, 1, 1, lo); }
+    else { P.fill(x, y - 1, 1, 1, lo); P.fill(x, y, 1, w, tw ? hi : mid); P.fill(x, y + w, 1, 1, lo); }
+  }
+}
+/** a hairline crack from (x0, y0) to (x1, y1): an ink line with a pale lip under it */
+function linePx(P: PixelUI, x0: number, y0: number, x1: number, y1: number, hi: string, ink: string) {
+  const n = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+  for (let i = 0; i <= n; i++) {
+    const x = Math.round(x0 + ((x1 - x0) * i) / n), y = Math.round(y0 + ((y1 - y0) * i) / n);
+    P.fill(x, y + 1, 1, 1, hi, 0.55);
+    P.fill(x, y, 1, 1, ink);
+  }
+}
+/** the scar left where a phase notch broke off the boss bar: a short zigzag crack down through the bar at x */
+function crackMark(P: PixelUI, x: number, cy: number, gs: number, half: number) {
+  let px = x, py = cy - half;
+  const pts: [number, number][] = [[px, py]];
+  for (let i = 0; py < cy + half; i++) { py += 2 * gs; px = x + ((i % 2) ? gs : -gs); pts.push([px, Math.min(py, cy + half)]); }
+  for (let i = 0; i < pts.length - 1; i++) linePx(P, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], '#fff4dc', '#170d14');
+}
+/** the kill's cracks across a boss bar (D, about its centre): a long jagged split along it and a few branching down */
+function makeCracks(L: number, H: number): [number, number][][] {
+  const out: [number, number][][] = [];
+  const main: [number, number][] = [];
+  for (let x = -L / 2 + 2; x <= L / 2 - 2; x += 5 + Math.random() * 5) main.push([x, (Math.random() - 0.5) * H * 0.5]);
+  out.push(main);
+  for (let i = 0; i < 6; i++) {
+    const s = main[Math.floor(Math.random() * main.length)], dir = Math.random() < 0.5 ? -1 : 1;
+    out.push([[s[0], s[1]], [s[0] + (Math.random() - 0.5) * 6, s[1] + dir * H * 0.3], [s[0] + (Math.random() - 0.5) * 8, dir * H * 0.48]]);
+  }
+  return out;
 }

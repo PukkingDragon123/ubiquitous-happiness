@@ -90,10 +90,12 @@ import { buildFish } from '../fish';
 import { rollClearReward, rollGear, rollShop, rollMaterial, rollChest, rollKillDrops, rollBig, bigChance, type Reward } from '../dungeon/rewards';
 import { DungeonHud, type DungeonHudState, type HudAnchor, type MailState, type Prompt, type DepthHud } from '../dungeon/hud';
 import type { PixelUI } from '../ui/pixel/ui';
+import type { HudSign } from '../ui/hud3';
 import { runSpec, type TouchSpec } from '../ui/touch';
 import { plate, PAL } from '../ui/obj/plates';
 import { Pedestal, ShopStock, Chest, type ShopStand } from '../dungeon/contents';
 import { Critters, registerCritterCodex, type CritterHost } from '../dungeon/critters';
+import { healMasks } from '../combat/types';
 
 // ------------------------------------------------------------------ save / resume
 export interface DungeonTally extends RunTally { rooms: number; floors: number; pearls: number; chests?: number; far?: number; fish?: number; giants?: number }
@@ -270,6 +272,8 @@ export class DungeonScreen implements Screen {
   private retryPanel: PausePanel | null = null;
   private retryInfo = { name: '', attempt: 0, time: 0 };
   private attemptN = 0;
+  /** v8g: the boss bar's note (mode / rush / attempt) */
+  private bossNote = '';
   private scal = masteryScalars(0);
   private perks = new Set<string>();
   private mail: MailState | null = null;
@@ -487,7 +491,7 @@ export class DungeonScreen implements Screen {
     this.routes = s.floors.map((_, k) => (s.routes?.[k] ?? 'main'));
     this.checkY = typeof s.checkY === 'number' ? s.checkY : null;
     this.startFloor(s.floorIdx, s, s.plan.depth0, s.plan.far0 ?? 0);
-    this.player.hp = Math.max(1, Math.min(this.player.maxHp, s.hp));
+    this.player.hp = Math.max(1, Math.min(this.player.maxHp, Math.round(s.hp)));
     this.hpSync = null;
   }
 
@@ -611,7 +615,7 @@ export class DungeonScreen implements Screen {
     this.game.post.cut?.();
     if (!save) {
       (this.player as unknown as { combat?: { refill?: () => void } }).combat?.refill?.();
-      if (i > 0) this.player.hp = Math.min(this.player.maxHp, this.player.hp + 2);
+      if (i > 0) this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
       // item heals on a new floor (the Lucky Starfish) land on run.hp: sync first so the frame loop carries them over
       this.run.hp = this.hpSync = this.player.hp;
       this.world.emit('enterNode', { type: 'floor', n: i });
@@ -871,7 +875,10 @@ export class DungeonScreen implements Screen {
         f.ents.push(b);
         const info = b.bar?.();
         const g = this.gallery, tag = g ? `${g.mode !== 'normal' ? g.mode.toUpperCase() + ' - ' : ''}${g.rush ? `RUSH ${g.i + 1} OF ${g.ids.length} - ` : ''}` : '';
-        this.title3d(info?.name ?? 'THE BOSS', `${tag}${info?.title ?? ''}${this.attemptN > 1 ? ` - ATTEMPT ${this.attemptN}` : ''}`, T3D.danger, 3.2, { x: (a.x0 + a.x1) / 2, y: a.floor + 8 });
+        // v8g: no title card; the boss's own 3D bar builds in at the bottom with the name painted on, and its title line
+        // carries the mode / rush / attempt note
+        void info;
+        this.bossNote = `${tag}${this.attemptN > 1 ? `ATTEMPT ${this.attemptN}` : ''}`.replace(/ - $/, '');
         audio.play('boss_growl', { vol: 0.7 }); audio.play('roar1', { vol: 0.4 });
         this.game.addShake(0.4);
       });
@@ -1126,7 +1133,7 @@ export class DungeonScreen implements Screen {
         return true;
       case 'heart':
         if (pl.hp >= pl.maxHp) return false;
-        pl.heal(p.value, w);
+        pl.heal(healMasks(p.value), w);
         return true;
       case 'key': this.keys++; w.sfx('hook_clink1', p.x, 0.6, 1.3); w.sfx('k_confirm2', p.x, 0.3); return true;
       case 'bomb': this.bombs++; w.sfx('inflate1', p.x, 0.4, 1.4); return true;
@@ -1230,7 +1237,7 @@ export class DungeonScreen implements Screen {
     if (s.kind === 'item' && !packFits(this.run, s.id!)) { this.dlg.bark('crab', "Your bag's stuffed. Make room, then we talk.", 2.6); this.packFull(s.id!, st.x, st.y + 1.5); return; }
     this.run.coins -= s.price;
     if (s.kind === 'item') { packAdd(this.run, s.id!); this.installStats(); this.applyStats(); this.hud.l.pickup(s.id!); w.emit('itemPicked', { id: s.id, bought: true }); }
-    else if (s.kind === 'heart') this.player.heal(2, w);
+    else if (s.kind === 'heart') this.player.heal(1, w);
     else if (s.kind === 'key') this.keys++;
     else this.bombs++;
     this.shop!.sell(st);
@@ -1502,7 +1509,7 @@ export class DungeonScreen implements Screen {
   }
 
   // ---- the route words for a lane's board, in a crisp HUD tag when you swim up to it (the boards stay big + simple)
-  private signTag: { key: string; t: number; a: number; name: string; note: string; danger: number; bx: number; by: number; bh: number } | null = null;
+  private signTag: { key: string; t: number; a: number; name: string; note: string; danger: number; bx: number; by: number; bh: number; bw: number } | null = null;
   private updateSignTag(dt: number, prompt: Prompt | null) {
     const p = this.player, lvl = this.level;
     let best: { f: ForkPlan; i: number; b: { x: number; y: number; w: number; h: number }; d: number } | null = null;
@@ -1520,7 +1527,7 @@ export class DungeonScreen implements Screen {
     if (best && !(prompt && prompt.label && !prompt.at)) {
       const l = best.f.lanes[best.i], key = `${best.f.id}:${best.i}`;
       const note = `${l.note}${l.giant && !/GIANT/.test(l.note) ? ' - GIANTS' : ''}`;
-      if (!this.signTag || this.signTag.key !== key) this.signTag = { key, t: 0, a: this.signTag?.a ?? 0, name: l.name, note, danger: l.danger, bx: best.b.x, by: best.b.y, bh: best.b.h };
+      if (!this.signTag || this.signTag.key !== key) this.signTag = { key, t: 0, a: this.signTag?.a ?? 0, name: l.name, note, danger: l.danger, bx: best.b.x, by: best.b.y, bh: best.b.h, bw: best.b.w };
       this.signTag.t += dt; this.signTag.a = Math.min(1, this.signTag.a + dt * 5);
     } else if (this.signTag) {
       this.signTag.a -= dt * 4;
@@ -1535,22 +1542,40 @@ export class DungeonScreen implements Screen {
     const tw = Math.max(ui.measure(s.name, 'title'), ui.measure(s.note, 'body'));
     const w = Math.round(tw + 22), h = Math.round(ui.lh('title') + ui.lh('body') + 12);
     const pop = 1 - (1 - Math.min(1, s.t * 6)) ** 3, a = s.a;
-    const x = Math.max(6, Math.min(ui.w - w - 6, Math.round(at.on ? at.x - w / 2 : ui.w / 2 - w / 2)));
-    // over the board, or under it when over would sit on the instruments (the vitals + resources top left, the
-    // navigation plate top right) or off the top: the tag never covers the board it reads
-    const hud = (yy: number) => (x < ui.w * 0.36 && yy < ui.h * 0.31) || (x + w > ui.w * 0.66 && yy < ui.h * 0.2) || yy < 6;
-    let y = Math.round((at.on ? at.y : ui.h * 0.45) - h - 8);
-    const flip = hud(y);
-    if (flip) y = Math.round(under.y + 10);
-    y = Math.max(6, Math.min(ui.h - h - 46, y)) + Math.round((1 - pop) * (flip ? -6 : 6));
+    // v8g: the tag never covers the board it reads, the HUD (the cluster top left, the hanging sign top right) or
+    // the blobfish: over the board, else beside it on the side away from the blobfish, else under it
+    const p = this.player, pa = this.anchor(p.x - 1.0, p.y + 1.1), pb = this.anchor(p.x + 1.0, p.y - 1.0);
+    const fish = { x0: Math.min(pa.x, pb.x), x1: Math.max(pa.x, pb.x), y0: Math.min(pa.y, pb.y), y1: Math.max(pa.y, pb.y) };
+    const bad = (xx: number, yy: number) => (xx < ui.w * 0.36 && yy < ui.h * 0.31) || (xx + w > ui.w * 0.7 && yy < ui.h * 0.22) 
+      || (xx < fish.x1 + 4 && xx + w > fish.x0 - 4 && yy < fish.y1 + 4 && yy + h > fish.y0 - 4)
+      || (at.on && xx < bR + 2 && xx + w > bL - 2 && yy < under.y + 2 && yy + h > at.y - 2);
+    const bx = at.on ? at.x : ui.w / 2, by = at.on ? at.y : ui.h * 0.45;
+    const side = fish.x0 + fish.x1 < 2 * bx ? 1 : -1, mid = (at.y + under.y) / 2 - h / 2;
+    const bL = this.anchor(s.bx - s.bw / 2, s.by).x, bR = this.anchor(s.bx + s.bw / 2, s.by).x;
+    const bl = bL - 8 - w, br = bR + 8;
+    const cands: [number, number, number][] = [
+      [bx - w / 2, by - h - 8, 0], [bx - w / 2, under.y + 10, 1],
+      [side > 0 ? br : bl, mid, 0], [side > 0 ? bl : br, mid, 0],
+    ];
+    // (each spot is judged where it would really sit: pushed back on screen)
+    const cx = (v: number) => Math.max(6, Math.min(ui.w - w - 6, Math.round(v))), cy = (v: number) => Math.max(6, Math.min(ui.h - h - 46, Math.round(v)));
+    const pick = cands.find(([px, py]) => !bad(cx(px), cy(py))) ?? cands[0];
+    const flip = pick[2] === 1;
+    const x = cx(pick[0]);
+    const y = cy(pick[1]) + Math.round((1 - pop) * (flip ? -6 : 6));
     const rim = s.danger >= 2 ? PAL.coral : PAL.brass;
     ui.img(plate(w, h, 'lacquer', { rim, corners: false }), x + 2, y + 2, { alpha: 0.35 * a });
     ui.img(plate(w, h, 'lacquer', { rim, corners: false }), x, y, { alpha: a });
     ui.text(s.name, x + Math.round((w - ui.measure(s.name, 'title')) / 2), y + 6, { font: 'title', color: PAL.cream, alpha: a });
     ui.text(s.note, x + Math.round((w - ui.measure(s.note, 'body')) / 2), y + 6 + ui.lh('title'), { font: 'body', color: s.danger >= 2 ? PAL.coral2 : PAL.kelp2, alpha: a });
-    // a little pointer to the board (down from over it, up from under it)
-    const px = Math.round(Math.max(x + 8, Math.min(x + w - 9, at.x)));
-    for (let i = 0; i < 4; i++) ui.fill(px - 3 + i, flip ? y - i : y + h - 1 + i, 7 - i * 2, 1, PAL.ink2, a);
+    // a little pointer to the board (down from over it, up from under it, sideways from beside it)
+    if (x > bx || x + w < bx) {
+      const right = x > bx, py = Math.round(y + h / 2);
+      for (let i = 0; i < 4; i++) ui.fill(right ? x - i : x + w - 1 + i, py - 3 + i, 1, 7 - i * 2, PAL.ink2, a);
+    } else {
+      const px = Math.round(Math.max(x + 8, Math.min(x + w - 9, at.x)));
+      for (let i = 0; i < 4; i++) ui.fill(px - 3 + i, flip ? y - i : y + h - 1 + i, 7 - i * 2, 1, PAL.ink2, a);
+    }
   }
 
   /** an undecided fork whose choice the player is at: the camera frames its lanes */
@@ -1800,7 +1825,7 @@ export class DungeonScreen implements Screen {
     this.after(more ? 4 : 7, () => {
       if (this.ended || this.gallery !== g) return;
       this.ended = true;
-      if (more) this.game.go('dungeon', { gallery: { ...g, i: g.i + 1, hp: Math.min(this.player.maxHp, this.player.hp + 2) } } as DungeonEnter);
+      if (more) this.game.go('dungeon', { gallery: { ...g, i: g.i + 1, hp: Math.min(this.player.maxHp, this.player.hp + 1) } } as DungeonEnter);
       else this.game.go('title', { quick: true });
     });
   }
@@ -1950,7 +1975,7 @@ export class DungeonScreen implements Screen {
     this.t3d.update(dt, this.camera);
     audio.listenerX = this.camLook.x;
     audio.setUnderwater(this.camera.position.y < 0.2 ? 0.55 : 0.15);
-    const low = p.alive && p.hp <= 2;
+    const low = p.alive && p.hp <= 1;
     this.heartbeat -= dt;
     if (low && this.heartbeat <= 0) { this.heartbeat = 1.0; audio.play('heartbeat1', { vol: 0.5 }); POST.uPulse.value = 1; }
     POST.uPulse.value *= Math.exp(-dt * 3);
@@ -2134,6 +2159,21 @@ export class DungeonScreen implements Screen {
     return { x: sx, y: sy, on: v.z < 1 && sx >= 0 && sx <= ui.w && sy >= 0 && sy <= ui.h };
   }
 
+  /** v8g: the hanging sign's content: the area, a pip per encounter on this floor, the boss's mark, the rope home */
+  private hudSign(): HudSign | null {
+    const area = this.floors[this.floorIdx];
+    if (!area || !this.plan) return null;
+    const arenas = this.plan.arenas ?? [];
+    const pips = arenas.filter((a) => a.kind !== 'boss').map((a) => ({ kind: a.kind === 'challenge' ? 'challenge' as const : 'arena' as const, done: !!a.cleared }));
+    const b = arenas.find((a) => a.kind === 'boss');
+    // the rope home: past the boss on the last planned floor, then every second floor of the deep (startFloor's rule)
+    const ropeAt = (i: number) => i === this.planned - 1 || (i >= this.planned && (i - this.planned) % 2 === 1);
+    let ropeIn: number | null = null;
+    if (!this.beach && this.planned > 0) for (let n = 0; n < 8; n++) if (ropeAt(this.floorIdx + n)) { ropeIn = n; break; }
+    if (this.gallery) ropeIn = null;
+    return { name: AREA_NAME(area), pips, boss: b ? { done: !!b.cleared } : null, ropeIn };
+  }
+
   /** everything the HUD shows (L's HudData + prompts / menus); agent L can also read dungeon.hudState() */
   hudState(prompt: Prompt | null = null): DungeonHudState {
     const p = this.player;
@@ -2154,6 +2194,7 @@ export class DungeonScreen implements Screen {
         skills: p.skillHud(),
         fight: !!this.fight,
         dry: this.beach ? (() => { const b = this.beach!.hud(); return { v: b.dry, land: b.onLand, wave: b.wave }; })() : null,
+        hat: p.model.gear.hat, sign: this.hudSign(), bossNote: this.bossNote,
     };
     Object.assign(data, { place: { name: AREA_NAME(this.floors[this.floorIdx]), floor: this.floorIdx + 1, floors: this.planned, route: this.plan.route !== 'main' ? routeOf(this.plan.route).note : '' } });
     return {

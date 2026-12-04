@@ -787,7 +787,7 @@ export class WhaleShark extends BossBase {
     this.acidTick -= dt;
     if (p.alive && p.y - p.r * 0.5 < s.acidY) {
       if (this.acidTick <= 0) {
-        this.acidTick = 0.65;
+        this.acidTick = 1.25; // (v8g: a whole mask a tick)
         w.hurtPlayer(0.5, p.x, p.y - 1, 'spike');
         w.fx.poison(p.x, p.y - 0.2, 6); w.sfx('steam', p.x, 0.5, 1.3);
         if (!this.acidTold) { this.acidTold = true; callout(w, 'ACID! STAY ABOVE IT', p.x, p.y + 1.3, 'danger', 0.45); }
@@ -822,7 +822,7 @@ export class WhaleShark extends BossBase {
       const tx = p.x - p.facing * 1.6, ty = p.y + 1.1;
       j.x = damp(j.x, tx, 1.5, dt); j.y = damp(j.y, ty, 1.5, dt);
       j.obj.rotation.y = p.x > j.x ? 0.4 : Math.PI - 0.4;
-      if (this.turtleFree > 0.8 && this.turtleFree - dt <= 0.8) { const ph = pl(w); ph.heal?.(2, w); w.fx.heal(p.x, p.y + 0.5, 5); w.text.pop('IT NUZZLES YOU  +20 HP', p.x, p.y + 1.6, 'heal', { size: 0.42, life: 1.8 }); }
+      if (this.turtleFree > 0.8 && this.turtleFree - dt <= 0.8) { const ph = pl(w); ph.heal?.(1, w); w.fx.heal(p.x, p.y + 0.5, 5); w.text.pop('IT NUZZLES YOU  +1 MASK', p.x, p.y + 1.6, 'heal', { size: 0.42, life: 1.8 }); }
     }
     // ---- heartbeat of the giant, the walls throb with it
     this.beat -= dt;

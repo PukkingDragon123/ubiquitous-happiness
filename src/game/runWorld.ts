@@ -14,6 +14,7 @@ import type { Blobfish } from '../player/blobfish';
 import { audio } from '../audio/audio';
 import { ITEMS, getItem, itemMesh, RARITY_COLOR } from './items';
 import { resolveDrop } from './population';
+import { healMasks } from '../combat/types';
 
 /** a terrain stand-in until buildArea() installs the real one */
 const FLAT: Terrain = {
@@ -54,7 +55,7 @@ export class RunWorld implements World {
   emit(ev: string, data: Record<string, unknown> = {}) {
     this.run.fire(ev, data);
     for (const fn of this.listeners.get(ev) || []) fn(data);
-    if (ev === 'heal') this.player.heal((data.amount as number) ?? 1, this);
+    if (ev === 'heal') this.player.heal(healMasks((data.amount as number) ?? 1), this);
   }
   /** remove every entity (area change / end of run) */
   clear() {
@@ -122,7 +123,7 @@ export class LootPickup implements Entity {
       w.sfx('pickup_sparkle1', this.x, 0.6); w.sfx('jin_catch', this.x, 0.35);
       w.emit('itemPicked', { id: this.what.item });
     }
-    if (this.what.heal) (w.player as unknown as Blobfish).heal(this.what.heal, w);
+    if (this.what.heal) (w.player as unknown as Blobfish).heal(healMasks(this.what.heal), w);
     (w as RunWorld).onLoot?.(this.what, this.x, this.y);
   }
 }

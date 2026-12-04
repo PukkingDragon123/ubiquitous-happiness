@@ -5,6 +5,7 @@ import type { Entity, World, Team } from './types';
 import { Px, ramp } from '../gfx/px';
 import { uw } from '../gfx/shaders/underwater';
 import { damp } from '../core/math';
+import { healMasks } from '../combat/types';
 
 let coinGeo: THREE.CylinderGeometry | null = null;
 let coinMat: THREE.MeshStandardMaterial | null = null;
@@ -97,7 +98,7 @@ export class Pickup implements Entity {
       w.emit('itemPicked', { id: this.what.item });
     }
     if (this.what.heal) {
-      (w.player as unknown as { heal(n: number, w: World): void }).heal(this.what.heal, w);
+      (w.player as unknown as { heal(n: number, w: World): void }).heal(healMasks(this.what.heal), w);
     }
   }
 }

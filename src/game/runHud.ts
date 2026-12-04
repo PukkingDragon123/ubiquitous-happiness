@@ -137,11 +137,12 @@ export class RunHud {
   // ---------------------------------------------------------------- top left: hearts + area
   private hearts(s: HudState) {
     const ui = this.ui;
-    const n = Math.ceil(s.maxHp / 2);
-    const low = s.hp <= 2 && s.hp > 0;
+    // (v8g: one heart per mask)
+    const n = s.maxHp;
+    const low = s.hp <= 1 && s.hp > 0;
     for (let i = 0; i < n; i++) {
-      const v = s.hp - i * 2;
-      const art = v >= 2 ? ART.heart : v === 1 ? ART.heartHalf : ART.heartEmpty;
+      const v = s.hp - i;
+      const art = v >= 1 ? ART.heart : ART.heartEmpty;
       const bob = low && v > 0 && Math.floor(this.t * 4 + i) % 4 === 0 ? -1 : 0;
       ui.img(art, 5 + (i % 10) * 10, 5 + Math.floor(i / 10) * 9 + bob);
     }

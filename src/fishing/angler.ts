@@ -16,6 +16,7 @@ import type { Blobfish } from '../player/blobfish';
 import { clamp, damp, smooth } from '../core/math';
 import { audio } from '../audio/audio';
 import { float, Floater } from '../gfx/water/sim';
+import { healMasks } from '../combat/types';
 
 // ------------------------------------------------------------------ rig adapter (humans module or stand-in)
 export interface AnglerRig {
@@ -435,7 +436,7 @@ export class Angler implements Entity {
       this.unhook(w, p);
       // the bait is yours, and maybe a piece of their tackle
       const b = this.bait ? BAITS[this.bait.baitKind] : BAITS.worm;
-      p.heal(b.heal + w.run.stats().biteHeal, w);
+      p.heal(healMasks(b.heal + w.run.stats().biteHeal), w);
       w.run.coins += b.coins; w.run.baitStolen++;
       w.text.pop(`${b.name.toUpperCase()} STOLEN!`, p.x, p.y + 1.5, 'gold', { size: 0.36, life: 1.8 });
       w.sfx('chomp1', p.x, 0.8); w.sfx('coin', p.x, 0.6);
@@ -528,7 +529,7 @@ export class BaitEntity implements Entity {
     // free bait: eat it
     this.eaten = true;
     const b = BAITS[this.baitKind];
-    p.heal(b.heal + w.run.stats().biteHeal, w);
+    p.heal(healMasks(b.heal + w.run.stats().biteHeal), w);
     w.run.coins += b.coins; w.run.baitStolen++;
     w.text.pop(`+${b.coins}`, this.x, this.y + 0.4, 'gold', { size: 0.34 });
     w.sfx('chomp1', this.x, 0.8); w.sfx('gulp', this.x, 0.6);

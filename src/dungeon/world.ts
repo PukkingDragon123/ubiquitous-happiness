@@ -15,6 +15,7 @@ import { audio } from '../audio/audio';
 import { ITEMS } from '../game/items';
 import { resolveDrop } from '../game/population';
 import { Pickup, type PickKind, type PickOpts } from './pickups';
+import { healMasks } from '../combat/types';
 
 const FLAT: Terrain = { sdf: (_x, y) => y + 12, normal: () => ({ x: 0, y: 1 }), floorAt: () => -12, snags: () => [] };
 
@@ -58,7 +59,7 @@ export class DungeonWorld implements World {
   emit(ev: string, data: Record<string, unknown> = {}) {
     this.run.fire(ev, data);
     for (const fn of this.listeners.get(ev) || []) fn(data);
-    if (ev === 'heal') this.player.heal((data.amount as number) ?? 1, this);
+    if (ev === 'heal') this.player.heal(healMasks((data.amount as number) ?? 1), this);
   }
   /** remove every entity except the player-owned ones the caller keeps (room change) */
   clearRoom(keep: (e: Entity) => boolean = () => false) {

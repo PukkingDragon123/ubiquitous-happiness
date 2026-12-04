@@ -28,6 +28,7 @@ import { eventLayout } from './events';
 import { setupBoss } from '../fishing/boss';
 import { populate, ambientSpawn, ambush, creatureElite, resolveDrop } from './population';
 import { abilityLevels } from './items';
+import { healMasks } from '../combat/types';
 
 interface RideableLike { alive: boolean; x: number; y: number; vx: number; vy: number; carry(dt: number, p: Blobfish): void; seatX(): number; seatY(): number }
 
@@ -299,7 +300,7 @@ export class DiveWorld implements World {
   emit(ev: string, data: Record<string, unknown> = {}) {
     this.run.fire(ev, data);
     for (const fn of this.listeners.get(ev) || []) fn(data);
-    if (ev === 'heal') this.player.heal((data.amount as number) ?? 1, this);
+    if (ev === 'heal') this.player.heal(healMasks((data.amount as number) ?? 1), this);
   }
 }
 

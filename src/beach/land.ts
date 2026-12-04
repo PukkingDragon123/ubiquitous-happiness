@@ -155,7 +155,8 @@ export class LandHop {
     if (this.dry <= 0 && this.active) {
       this.chipT -= dt;
       if (this.chipT <= 0) {
-        this.chipT = 2.4;
+        // (v8g masks: one mask per tick, so the ticks are slower than the old half-heart chip)
+        this.chipT = 4;
         callout(w, 'DRYING OUT!', p.x, p.y + 1.4, 'danger', 0.5);
         w.sfx('steam1', p.x, 0.7, 0.9);
         if (!(w as World & { god?: boolean }).god) p.damage(0.5, p.x, p.y - 0.2, w);

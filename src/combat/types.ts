@@ -3,31 +3,57 @@
 // levels (agent J: continuous side-scrolling floors with arena-lock encounters and roaming groups).
 import type { Entity, World, DamageKind } from '../game/types';
 
-// ------------------------------------------------------------------ health as HP (v6)
+// ------------------------------------------------------------------ health as MASKS (v8g U10)
 /**
- * Health is shown as HIT POINTS everywhere the player reads it (the HUD, heal pops, item stat text, the shop, the run
- * summary). Internally the player's hp / maxHp stay in their old small units (one unit = the old half heart; a new
- * blobfish has 6), so balance code is untouched: every displayed number is units x HP_PER.
- *   hpOf(6) -> 60      hpText(2) -> '20 HP'      hpDelta(-1) -> '-10 HP'
+ * Health is MASKS, Hollow-Knight style: a new blobfish has BASE_MASKS (5) little blobfish masks, items add whole
+ * masks, and the player's hp / maxHp count masks. Every blow costs WHOLE masks, decided in ONE place (masksFor):
+ * attackers still speak the old damage scale (the half-heart units: contact 0.5, a jab 1, a combo blow 1.5, a big
+ * telegraphed hit 2..3), and the player's damage() maps that through masksFor:
+ *   chip / contact / a normal hit (< 1.95)   -> 1 mask
+ *   heavy or telegraphed big attacks (>= 1.95) -> 2 masks   (Hard mode's x1.35 turns every 1.5 blow into 2, like an
+ *                                                           Ascended boss in Godhome)
+ *   anything absurd (Radiant's x99)          -> every mask
+ * Chip sources (beach drying, quicksand, stomach acid, spikes, a boss's body) go through the same damage() and cost
+ * one mask per tick; their tick rates are set for masks (src/beach/land.ts, src/bosses/whaleShark.ts).
+ * Heals restore masks: a Healing Clam gives clamHeal(maxHp) (2 of 5), sea grapes and small heals 1.
  */
-export const HP_PER = 10;
-/** internal health units -> displayed HP */
-export function hpOf(units: number): number { return Math.round(units * HP_PER); }
-/** '60 HP' */
-export function hpText(units: number): string { return `${hpOf(units)} HP`; }
-/** '+20 HP' / '-10 HP' */
-export function hpDelta(units: number): string { const v = hpOf(units); return `${v > 0 ? '+' : ''}${v} HP`; }
+export const BASE_MASKS = 5;
+/** the most masks a build can stack (the HUD row wraps after 8) */
+export const MAX_MASKS = 12;
+/** THE conversion: an attack's damage (old units, after the attacker's multipliers) -> masks it costs */
+export function masksFor(dmg: number): number {
+  if (!(dmg > 0)) return 0;
+  if (dmg >= 8) return 99;
+  return dmg >= 1.95 ? 2 : 1;
+}
+/** an old-unit heal amount (bait bites, events, legacy pickups that still say "2") -> masks restored */
+export function healMasks(units: number): number { return units > 0 ? Math.max(1, Math.round(units / 2)) : 0; }
+/** what a Healing Clam restores */
+export function clamHeal(maxMasks: number): number { return Math.max(2, Math.round(maxMasks * 0.4)); }
+/** kept for callers: health is counted in masks now (1 per mask) */
+export const HP_PER = 1;
+/** health -> the number shown (masks) */
+export function hpOf(masks: number): number { return Math.round(masks); }
+/** '1 mask' / '3 masks' */
+export function hpText(masks: number): string { const n = Math.round(masks); return `${n} mask${n === 1 ? '' : 's'}`; }
+/** '+1 MASK' / '-2 MASKS' */
+export function hpDelta(masks: number): string { const n = Math.round(masks); return `${n > 0 ? '+' : ''}${n} MASK${Math.abs(n) === 1 ? '' : 'S'}`; }
+/** an old HP figure (60 per full blobfish, 20 per old heart) -> masks */
+const hpToMasks = (hp: number) => Math.max(1, Math.round(hp / 20));
 
 /**
- * rewrite old heart wording in a stat / help line as HP: '+1 Heart' -> '+20 Max HP' (a heart was 2 units),
- * 'heal half a heart' -> 'heal 10 HP', '2 half-hearts' -> '20 HP'. For text built elsewhere that still says hearts.
+ * rewrite old health wording in a stat / help line as masks: '+20 Max HP' -> '+1 Mask', 'heal 10 HP' -> 'heal 1 mask',
+ * '+1 Heart' -> '+1 Mask'. For text built elsewhere that still says hearts or HP.
  */
 export function hpify(s: string): string {
+  const m = (n: number, cap = false) => `${n} ${cap ? 'Mask' : 'mask'}${n === 1 ? '' : 's'}`;
   return s
-    .replace(/\bhalf an? heart\b/gi, `${hpOf(1)} HP`)
-    .replace(/([+-]?)(\d+(?:\.\d+)?) half[- ]hearts?\b/gi, (_m, sg: string, n: string) => `${sg}${hpOf(Number(n))} HP`)
-    .replace(/([+-])(\d+(?:\.\d+)?) (?:max )?hearts?\b/gi, (_m, sg: string, n: string) => `${sg}${hpOf(Number(n) * 2)} Max HP`)
-    .replace(/(\d+(?:\.\d+)?) hearts?\b/gi, (_m, n: string) => `${hpOf(Number(n) * 2)} HP`);
+    .replace(/\bhalf an? heart\b/gi, m(1))
+    .replace(/([+-]?)(\d+(?:\.\d+)?) half[- ]hearts?\b/gi, (_m, sg: string, n: string) => `${sg}${m(healMasks(Number(n)))}`)
+    .replace(/([+-])(\d+(?:\.\d+)?) (?:max )?hearts?\b/gi, (_m, sg: string, n: string) => `${sg}${m(Math.max(1, Math.round(Number(n))), true)}`)
+    .replace(/(\d+(?:\.\d+)?) hearts?\b/gi, (_m, n: string) => m(Math.max(1, Math.round(Number(n)))))
+    .replace(/([+-]?)(\d+) Max HP\b/g, (_m, sg: string, n: string) => `${sg}${m(hpToMasks(Number(n)), true)}`)
+    .replace(/([+-]?)(\d+) HP\b/g, (_m, sg: string, n: string) => `${sg}${m(hpToMasks(Number(n)))}`);
 }
 
 /**
@@ -94,7 +120,12 @@ export interface SpawnOpts {
 }
 
 /** what the HUD reads off a boss (agent L draws it) */
-export interface BossBar { name: string; title: string; hp: number; max: number; phase: number; phases: number; poise: number; visible: boolean }
+export interface BossBar {
+  name: string; title: string; hp: number; max: number; phase: number; phases: number; poise: number; visible: boolean;
+  /** v8g: the boss's id (its 3D bar's motif), the hp fractions where phases 2.. start (the bar's notches), staggered
+   *  right now, and its state ('intro' | 'fight' | 'transition' | 'dying' | 'dead') */
+  id?: string; phaseAt?: number[]; stagger?: boolean; state?: string;
+}
 
 export type BossEntity = Entity & {
   isBoss: true;

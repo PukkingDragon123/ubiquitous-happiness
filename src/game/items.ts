@@ -26,6 +26,7 @@ import { BASE_STATS, Run, type AbilityId, type ItemInst, type Stats } from './ru
 import type { Rng } from '../core/rng';
 import { paintIcon } from '../backpack/icons';
 import { voxelMesh } from '../backpack/voxel';
+import { MAX_MASKS } from '../combat/types';
 
 export type ItemKind = 'tool' | 'material' | 'trinket' | 'ability' | 'weapon' | 'armor';
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
@@ -185,7 +186,7 @@ const DEFS: ItemDef[] = [
     desc: 'Points to whatever you want most. Usually snacks.', stats: (s, l) => { s.speed += 0.2 * l; s.luck += 0.3 * l; } },
   { id: 'sharkNecklace', name: 'Shark Tooth Necklace', kind: 'trinket', shape: [[0, 0], [1, 0]], rarity: 'epic', tags: ['warrior'], maxLevel: 3,
     desc: 'Wear the bite you survived.', stats: (s, l) => { s.swordDmg += 0.3 * l; },
-    note: (l) => `Kills: ${12 * l}% chance to heal 10 HP`,
+    note: (l) => `Kills: ${12 * l}% chance to heal 1 mask`,
     hook: (run, it) => run.on('kill', (d) => { if (chance(0.12 * (it.level || 1)) && heal(run, 1)) proc(run, it.id, 'Chomp!', d); }) },
   { id: 'anglerLantern', name: 'Anglerfish Lantern', kind: 'trinket', shape: [[0, 0], [0, 1]], rarity: 'epic', tags: ['summoner', 'fire'], maxLevel: 3, glow: 1.2,
     desc: 'Borrowed from a very angry fish.', stats: (s, l) => { s.magnet += 0.6 * l; s.luck += 0.4 * l; },
@@ -208,20 +209,20 @@ const DEFS: ItemDef[] = [
     note: (l) => `+${(0.25 * l).toFixed(2)} luck` },
   { id: 'starfish', name: 'Lucky Starfish', kind: 'trinket', shape: [[0, 0]], rarity: 'uncommon', tags: ['summoner', 'water'], maxLevel: 3, look: 'soft',
     desc: 'Grows back whatever it loses. Teaches you to, too.',
-    note: (l) => `New area: heal ${l * 10} HP`,
-    hook: (run, it) => run.on('enterNode', () => { if (heal(run, it.level || 1)) proc(run, it.id, 'Regrow!'); }) },
+    note: (l) => `New area: heal ${l >= 3 ? 2 : 1} mask${l >= 3 ? 's' : ''}`,
+    hook: (run, it) => run.on('enterNode', () => { if (heal(run, (it.level || 1) >= 3 ? 2 : 1)) proc(run, it.id, 'Regrow!'); }) },
   { id: 'crabClaw', name: 'Crab Claw', kind: 'trinket', shape: [[0, 0]], rarity: 'uncommon', maxLevel: 3,
     desc: 'The crab wants it back. The crab can wait.', stats: (s, l) => { s.lineCut += 0.35 * l; s.swordDmg += 0.15 * l; } },
   { id: 'oldBoot', name: 'Old Boot', kind: 'trinket', shape: [[0, 0], [0, 1], [1, 1]], rarity: 'rare', tags: ['warrior'], maxLevel: 3, look: 'soft',
-    desc: 'The classic catch. Roomy, sturdy, mildly haunted.', stats: (s, l) => { s.maxHp += 2 * l; s.speed -= 0.3; } },
+    desc: 'The classic catch. Roomy, sturdy, mildly haunted.', stats: (s, l) => { s.maxHp += l; s.speed -= 0.3; } },
   { id: 'spiralShell', name: 'Spiral Shell', kind: 'trinket', shape: [[0, 0]], rarity: 'uncommon', tags: ['water'], maxLevel: 3,
     desc: 'Hold it to your ear: someone is fishing.', stats: (s, l) => { s.armor += 0.07 * l; } },
   { id: 'teacup', name: 'Chipped Teacup', kind: 'trinket', shape: [[0, 0]], rarity: 'uncommon', maxLevel: 3,
-    desc: 'Fell off a yacht mid-sip. Very civilised.', stats: (s, l) => { s.maxHp += 1 * l; } },
+    desc: 'Fell off a yacht mid-sip. Very civilised.', stats: (s, l) => { s.maxHp += Math.ceil(l / 2); } },
 
   // ---------------------------------------------------------------- ability cores
   { id: 'pumiceHeart', name: 'Pumice Heart', kind: 'ability', shape: [[0, 0], [1, 0], [0, 1], [1, 1]], rarity: 'legendary', tags: ['warrior', 'fire'], maxLevel: 3, grants: 'rockBody', glow: 0.9,
-    desc: 'A stone heart with lava in its veins. Become the rock.', stats: (s, l) => { s.armor += 0.08 * l; s.maxHp += 2; } },
+    desc: 'A stone heart with lava in its veins. Become the rock.', stats: (s, l) => { s.armor += 0.08 * l; s.maxHp += 1; } },
   { id: 'laserLens', name: 'Laser Pointer Lens', kind: 'ability', shape: [[0, 0], [0, 1]], rarity: 'epic', tags: ['mage', 'fire'], maxLevel: 3, grants: 'laserEyes', look: 'metal', glow: 0.6, craftOnly: true,
     desc: 'Cats fear it. Fishermen will too.' },
   { id: 'bubbleWand', name: 'Bubble Wand', kind: 'ability', shape: [[0, 0], [0, 1]], rarity: 'rare', tags: ['mage', 'water'], maxLevel: 3, grants: 'bubbleShield', look: 'glass',
@@ -276,13 +277,13 @@ const DEFS: ItemDef[] = [
   { id: 'bronzeBlade', name: 'Bronze Shortsword', kind: 'weapon', shape: [[0, 0], [1, 0]], rarity: 'uncommon', maxLevel: 3, tags: ['warrior', 'metal'], look: 'metal',
     gear: { weapon: 'sword' }, desc: 'Greek, probably. Definitely sharp.', stats: (s, l) => { s.swordDmg += 0.4 * l; s.swordRate += 0.2 * l; } },
   { id: 'chainmail', name: 'Barnacle Chainmail', kind: 'armor', shape: [[0, 0], [1, 0], [0, 1], [1, 1]], rarity: 'rare', maxLevel: 3, tags: ['warrior', 'metal'], look: 'metal',
-    gear: { armor: 'chainmail' }, desc: 'Rings of rusted steel, barnacles included free.', stats: (s, l) => { s.armor += 0.08 * l; s.maxHp += 2; s.speed -= 0.2; } },
+    gear: { armor: 'chainmail' }, desc: 'Rings of rusted steel, barnacles included free.', stats: (s, l) => { s.armor += 0.08 * l; s.maxHp += 1; s.speed -= 0.2; } },
   { id: 'turtleShell', name: 'Turtle Shell Plate', kind: 'armor', shape: [[0, 0], [1, 0], [0, 1], [1, 1]], rarity: 'epic', maxLevel: 3, tags: ['warrior', 'summoner'],
-    gear: { armor: 'shellPlate' }, desc: 'On loan from a turtle who no longer needs it. Do not ask.', stats: (s, l) => { s.armor += 0.1 * l; s.maxHp += 2 * l; s.speed -= 0.35; } },
+    gear: { armor: 'shellPlate' }, desc: 'On loan from a turtle who no longer needs it. Do not ask.', stats: (s, l) => { s.armor += 0.1 * l; s.maxHp += l; s.speed -= 0.35; } },
   { id: 'clamShield', name: 'Clam Shield', kind: 'armor', shape: [[0, 0], [0, 1]], rarity: 'rare', maxLevel: 3, tags: ['warrior', 'water'],
     skill: 'shieldBash', desc: 'Half a giant clam. Bonk.', stats: (s, l) => { s.armor += 0.06 * l; } },
   { id: 'plumedHelm', name: 'Plumed Helm', kind: 'armor', shape: [[0, 0]], rarity: 'uncommon', maxLevel: 3, tags: ['warrior', 'metal'], look: 'metal',
-    gear: { hat: 'helmet' }, desc: 'The plume is a sea pen. It is fine with this.', stats: (s, l) => { s.maxHp += 1 * l; s.armor += 0.03; } },
+    gear: { hat: 'helmet' }, desc: 'The plume is a sea pen. It is fine with this.', stats: (s, l) => { s.maxHp += Math.ceil(l / 2); s.armor += 0.03; } },
   { id: 'warConch', name: 'War Conch', kind: 'trinket', shape: [[0, 0], [1, 0]], rarity: 'rare', maxLevel: 3, tags: ['warrior'],
     skill: 'warCry', desc: 'Blow it and every fish for a mile gets brave. Or deaf.', stats: (s, l) => { s.swordDmg += 0.2 * l; } },
   { id: 'heroCape', name: "Captain's Cape", kind: 'armor', shape: [[0, 0], [0, 1]], rarity: 'rare', maxLevel: 3, tags: ['warrior'], look: 'soft', thick: 0.5,
@@ -349,7 +350,7 @@ const DEFS: ItemDef[] = [
   { id: 'giantClam', name: 'Giant Clam', kind: 'armor', rarity: 'legendary', maxLevel: 3, tags: ['warrior', 'water'], look: 'soft',
     shape: [[1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3]],
     desc: 'You live in it now. It has opinions about the rent.',
-    stats: (s, l) => { s.armor += 0.08 + 0.04 * l; s.maxHp += 2; s.pressureResist += 0.15 * l; } },
+    stats: (s, l) => { s.armor += 0.08 + 0.04 * l; s.maxHp += 1; s.pressureResist += 0.15 * l; } },
   { id: 'shipWheel', name: "Ship's Wheel", kind: 'trinket', rarity: 'epic', maxLevel: 3, tags: ['tinkerer'], look: 'wood',
     shape: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]],
     desc: 'Steer your fate. It only turns left, but so does the current.',
@@ -406,7 +407,7 @@ const DEFS: ItemDef[] = [
     desc: 'Left behind when a queue of hermit crabs all moved up one shell. Somebody got an upgrade.', stats: (s) => { s.armor += 0.01; } },
   { id: 'shellArmor', name: 'Hermit Shell Armour', kind: 'armor', shape: [[0, 0], [1, 0], [0, 1], [1, 1]], rarity: 'rare', maxLevel: 3, tags: ['warrior', 'water'], craftOnly: true,
     gear: { armor: 'shellPlate' }, desc: 'Three spare shells laced over your back like a hermit crab would. Tuck in when things get bitey.',
-    stats: (s, l) => { s.armor += 0.06 * l; s.maxHp += 1 * l; }, note: (l) => `Getting hurt: ${15 * l}% chance to tuck in and heal 10 HP` },
+    stats: (s, l) => { s.armor += 0.06 * l; s.maxHp += Math.ceil(l / 2); }, note: (l) => `Getting hurt: ${15 * l}% chance to tuck in and heal 1 mask` },
   { id: 'slugInk', name: 'Slug-Ink Bomb', kind: 'ability', shape: [[0, 0]], rarity: 'rare', maxLevel: 3, tags: ['rogue', 'poison'], look: 'glass', craftOnly: true, glow: 0.4,
     desc: 'Violet sea-hare ink packed into a puffer skin. Your puffer-bombs burst into a toxic cloud.',
     stats: (s, l) => { s.poison += 0.2 * l; }, note: (l) => `Bombs leave an ink cloud: ${l + 1} poison ticks on every fish in it` },
@@ -415,7 +416,7 @@ const DEFS: ItemDef[] = [
     stats: (s, l) => { s.luck += 0.2 * l; s.magnet += 0.2; }, note: (l) => `Opening a chest: +${l} pearl${l > 1 ? 's' : ''}` },
   { id: 'bunnyCharm', name: 'Sea Bunny Charm', kind: 'trinket', shape: [[0, 0]], rarity: 'rare', maxLevel: 3, tags: ['summoner', 'water'], look: 'soft', craftOnly: true,
     desc: 'A fluffy little sea slug carved in pumice, black-tipped ears and all. Lucky, fast and very soft.',
-    stats: (s, l) => { s.speed += 0.25 * l; s.luck += 0.2 * l; }, note: (l) => `Every ${Math.round(30 / l)} s: heal 10 HP` },
+    stats: (s, l) => { s.speed += 0.25 * l; s.luck += 0.2 * l; }, note: (l) => `Every ${Math.round(30 / l)} s: heal 1 mask` },
   { id: 'nudiBait', name: 'Nudibranch Bait', kind: 'tool', shape: [[0, 0]], rarity: 'uncommon', maxLevel: 3, tags: ['rogue', 'poison'], look: 'soft', craftOnly: true,
     desc: 'A bright, toxic slug-shaped lure on a hook. Fish that bite you regret it; fishermen\'s lines hate it.',
     stats: (s, l) => { s.lineCut += 0.3 * l; }, note: (l) => `A fish that bites you is poisoned (${l + 1} ticks); stolen bait +2 coins`,
@@ -423,7 +424,7 @@ const DEFS: ItemDef[] = [
   { id: 'giantShell', name: 'Giant Hermit Shell', kind: 'armor', rarity: 'epic', maxLevel: 3, tags: ['warrior', 'water'], look: 'soft', craftOnly: true,
     shape: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2]], gear: { armor: 'shellPlate' },
     desc: 'A knobbed triton the giant hermit outgrew, barnacles and all. You could live in it. You might.',
-    stats: (s, l) => { s.armor += 0.08 + 0.04 * l; s.maxHp += 2 * l; s.pressureResist += 0.1 * l; s.speed -= 0.2; }, note: (l) => `Getting hurt: ${15 + 10 * l}% chance to tuck in and heal 10 HP` },
+    stats: (s, l) => { s.armor += 0.08 + 0.04 * l; s.maxHp += l; s.pressureResist += 0.1 * l; s.speed -= 0.2; }, note: (l) => `Getting hurt: ${15 + 10 * l}% chance to tuck in and heal 1 mask` },
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(DEFS.map((d) => [d.id, d]));
@@ -669,7 +670,7 @@ const STAT_CLAMP = (s: Stats) => {
   s.pressureResist = Math.min(1, Math.max(0, s.pressureResist));
   s.speed = Math.max(2.5, s.speed);
   s.swordRate = Math.min(8, s.swordRate);
-  s.maxHp = Math.max(2, Math.round(s.maxHp));
+  s.maxHp = Math.max(1, Math.min(MAX_MASKS, Math.round(s.maxHp)));
 };
 
 // ------------------------------------------------------------------ build sets (tags stack into bonuses at 2 / 4 / 6)
@@ -682,7 +683,7 @@ export const SETS: Record<string, SetDef> = {
     { n: 6, text: '30% of spells are free, +2 Mana/s', stats: (s) => { s.manaRegen += 2; } },
   ] },
   warrior: { tag: 'warrior', name: 'Reefguard', color: '#ff8a5a', kind: 'build', tiers: [
-    { n: 2, text: '+20 Max HP, +5% Armor', stats: (s) => { s.maxHp += 2; s.armor += 0.05; } },
+    { n: 2, text: '+1 Mask, +5% Armor', stats: (s) => { s.maxHp += 1; s.armor += 0.05; } },
     { n: 4, text: '+0.5 Sword Dmg, warrior skills +20%', stats: (s) => { s.swordDmg += 0.5; } },
     { n: 6, text: 'Spin attacks unleash a shockwave, +10% Armor', stats: (s) => { s.armor += 0.1; } },
   ] },
@@ -707,7 +708,7 @@ export const SETS: Record<string, SetDef> = {
   ] },
   frost: { tag: 'frost', name: 'Brine Frost', color: '#8ae0ff', kind: 'element', tiers: [
     { n: 2, text: '+5% Armor', stats: (s) => { s.armor += 0.05; } },
-    { n: 4, text: '+20 Max HP, +5% Armor', stats: (s) => { s.maxHp += 2; s.armor += 0.05; } },
+    { n: 4, text: '+1 Mask, +5% Armor', stats: (s) => { s.maxHp += 1; s.armor += 0.05; } },
   ] },
   shock: { tag: 'shock', name: 'Stormbound', color: '#c8f4ff', kind: 'element', tiers: [
     { n: 2, text: '+0.3 Swing Rate', stats: (s) => { s.swordRate += 0.3; } },
@@ -830,7 +831,7 @@ export function installItemSystem(run: Run) {
 
 // ------------------------------------------------------------------ stat text for item tags
 export const STAT_LABEL: Partial<Record<keyof Stats, [string, number]>> = {
-  maxHp: ['Max HP', 0], speed: ['Speed', 2], accel: ['Accel', 0], dashPower: ['Dash', 1], swordDmg: ['Sword Dmg', 2],
+  maxHp: ['Mask', 0], speed: ['Speed', 2], accel: ['Accel', 0], dashPower: ['Dash', 1], swordDmg: ['Sword Dmg', 2],
   swordReach: ['Reach', 2], swordRate: ['Swing Rate', 2], lineCut: ['Line Cut', 2], struggle: ['Struggle', 2],
   reelResist: ['Reel Resist', 0], pressureResist: ['Pressure', 0], luck: ['Luck', 2], magnet: ['Pull', 1], armor: ['Armor', 0], biteHeal: ['Bite Heal', 0],
   maxMana: ['Mana', 0], manaRegen: ['Mana/s', 1], spellPower: ['Spell Power', 0], summonPower: ['Summon Power', 0], gadgetPower: ['Gadget Power', 0],
@@ -853,7 +854,8 @@ export function statLines(id: string, level = 1): StatLine[] {
       const [label, dec] = STAT_LABEL[k]!;
       let v: string;
       if (PCT.has(k)) v = `${Math.round(diff * 100)}%`;
-      else if (k === 'maxHp' || k === 'biteHeal') v = `${Math.round(diff * 10)}`;
+      else if (k === 'biteHeal') v = `${Math.round(diff * 10)}`;
+      else if (k === 'maxHp') { const n = Math.round(diff); out.push({ key: k, text: `${n > 0 ? '+' : ''}${n} ${Math.abs(n) === 1 ? 'Mask' : 'Masks'}`, good: n > 0 }); continue; }
       else v = diff.toFixed(dec).replace(/\.?0+$/, '') || '0';
       out.push({ key: k, text: `${diff > 0 ? '+' : ''}${v} ${label}`, good: diff > 0 });
     }

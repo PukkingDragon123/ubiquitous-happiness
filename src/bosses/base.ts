@@ -75,7 +75,7 @@ export abstract class BossBase implements BossEntity {
   fightT = 0;
   /** contact damage (internal units) and the body's share of r that hurts; 0 turns contact off */
   contact = 0.5;
-  protected contactK = 0.8;
+  protected contactK = 0.7;
   private contactCd = 0;
   /** anti-mash: when the recent blows outside an opening landed, the retort's cooldown */
   private mash: number[] = [];
@@ -124,7 +124,10 @@ export abstract class BossBase implements BossEntity {
   head() { return { x: this.x, y: this.y + this.r + 0.4 }; }
 
   bar(): BossBar {
-    return { name: this.bossName, title: this.title, hp: Math.max(0, this.hp), max: this.maxHp, phase: this.phase, phases: this.phases, poise: clamp(this.core.poise / this.core.poiseMax, 0, 1), visible: this.state !== 'dormant' && this.state !== 'dead' };
+    return {
+      name: this.bossName, title: this.title, hp: Math.max(0, this.hp), max: this.maxHp, phase: this.phase, phases: this.phases, poise: clamp(this.core.poise / this.core.poiseMax, 0, 1), visible: this.state !== 'dormant' && this.state !== 'dead',
+      id: this.bossId, phaseAt: this.phaseAt, stagger: this.core.phase === 'stagger', state: this.state,
+    };
   }
 
   // ---------------------------------------------------------------- per frame
@@ -278,7 +281,7 @@ export abstract class BossBase implements BossEntity {
       for (const q of this.contactCircles()) {
         if (Math.hypot(p.x - q.x, p.y - q.y) < q.r + p.r * 0.7) {
           const res = attackPlayer(w, { src: null, dmg: this.contact * (this.bossMode === 'radiant' ? 1 : this.core.dmgMul), x: q.x, y: q.y, kind: 'crush', unblockable: true, knock: 7, name: 'contact' });
-          if (res === 'hit') this.contactCd = 1.1;
+          if (res === 'hit') this.contactCd = 1.6; // (v8g: a bump costs a whole mask: rarer, and only the body's core)
           break;
         }
       }

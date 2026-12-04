@@ -6,14 +6,16 @@
 //   HEAVY    keep holding attack (or middle mouse / U) to charge, release: a guard-breaking thrust
 //   PARRY    K / right mouse (tap)    0.15 s perfect window: deflect, stagger the attacker, riposte (x3 crit)
 //            pressed a touch late it's a block
-//   BLOCK    K / right mouse (hold)   drains stamina; at 0 the guard breaks
+//   BLOCK    K / right mouse (hold)   drains ENERGY; at 0 the guard breaks
+//   ENERGY   v8g U10                  ONE meter (the HUD's electric coil): every swing, dodge, dash and block spends
+//                                     it, and bullet time burns it on real time. `focus` is a 0..1 view of it.
 //   DART     SHIFT (tap)              a quick dart along the move keys (no direction: a backstep), ~0.26 s i-frames
-//   AIM DASH SHIFT (hold)  v8f        BULLET TIME: the world drops to ~20% speed while FOCUS (a short meter) drains;
+//   AIM DASH SHIFT (hold)  v8f        BULLET TIME: the world drops to ~20% speed while ENERGY burns;
 //                                     aim with the mouse / right stick / a drag off the touch DASH key (keys: the
 //                                     move keys); a chevron line shows the path and its range, a gold lock the foe
 //                                     it will strike. Let go (or run dry) to DASH-STRIKE along the line (i-frames,
-//                                     cuts everything on the path). FOCUS refills over time and on every hit.
-//   COMBOS   v8f                      - a dash-strike that lands RESETS the dash (free, a little FOCUS back): chain
+//                                     cuts everything on the path). ENERGY refills over time and on every hit.
+//   COMBOS   v8f                      - a dash-strike that lands RESETS the dash (free, a little ENERGY back): chain
 //                                       foe to foe; resets diminish (damage and refill fall off each link) and the
 //                                       chain caps at 5 links (3 on a boss), then the dash costs stamina again
 //                                     - SHIFT cancels the recovery of any attack (dash-cancel)
@@ -23,10 +25,10 @@
 //                                       or a long lull ends it. Hit-stop and a faint flash punctuate the big ones.
 //   PARRY x DASH  v8f                 the old hold-to-charge dash is gone (the aim dash replaces it). Guard is shut
 //                                     while aiming (no reading an attack in slow motion and parrying at leisure);
-//                                     after a perfect parry the riposte window makes FOCUS free and a dash-strike
+//                                     after a perfect parry the riposte window makes bullet time free and a dash-strike
 //                                     through the parried foe is a riposte (x2.5, guard-breaking).
-//   HEAL     R / H                    a HEALING CLAM (HEAL_ITEM): crack it open and slurp the heal-jelly; heals half
-//                                     your max HP; a hit before the slurp knocks it out of your fins
+//   HEAL     R / H                    a HEALING CLAM (HEAL_ITEM): crack it open and slurp the heal-jelly; restores 2 masks
+//                                     (40% of them); a hit before the slurp knocks it out of your fins
 //   SKILLS   1-4                      unchanged (mana)
 // Stamina regenerates after a short delay. hud() exposes everything the HUD needs.
 import * as THREE from 'three';
@@ -40,7 +42,7 @@ import { strike } from '../skills/combat';
 import { manaBoltShot } from '../skills/projectiles';
 import { withBlow, coreOf } from './core';
 import { parryFlash, clang, impact, callout } from './feel';
-import { HEAL_ITEM, hpDelta } from './types';
+import { HEAL_ITEM, hpDelta, clamHeal } from './types';
 import { AimLine } from './aimLine';
 import { audio } from '../audio/audio';
 
@@ -51,10 +53,10 @@ type Act = 'light' | 'heavy' | 'dodge' | 'parry' | 'drink';
 interface MoveSpec { startup: number; active: number; recovery: number; stamina: number; dmg: number; poise: number; reach: number; lunge: number; cancel: number }
 /** base timings (s) at sword rate 2.6; recovery scales with the weapon's rate */
 const MOVES: Record<AttackId, MoveSpec> = {
-  light1: { startup: 0.1, active: 0.09, recovery: 0.24, stamina: 12, dmg: 1, poise: 12, reach: 1, lunge: 4.2, cancel: 0.24 },
-  light2: { startup: 0.09, active: 0.09, recovery: 0.24, stamina: 12, dmg: 1, poise: 12, reach: 1, lunge: 4.6, cancel: 0.23 },
-  light3: { startup: 0.13, active: 0.2, recovery: 0.34, stamina: 16, dmg: 1.6, poise: 26, reach: 1.25, lunge: 3, cancel: 0.42 },
-  heavy: { startup: 0.07, active: 0.14, recovery: 0.46, stamina: 24, dmg: 2.4, poise: 55, reach: 1.35, lunge: 10, cancel: 0.5 },
+  light1: { startup: 0.1, active: 0.09, recovery: 0.24, stamina: 10, dmg: 1, poise: 12, reach: 1, lunge: 4.2, cancel: 0.24 },
+  light2: { startup: 0.09, active: 0.09, recovery: 0.24, stamina: 10, dmg: 1, poise: 12, reach: 1, lunge: 4.6, cancel: 0.23 },
+  light3: { startup: 0.13, active: 0.2, recovery: 0.34, stamina: 14, dmg: 1.6, poise: 26, reach: 1.25, lunge: 3, cancel: 0.42 },
+  heavy: { startup: 0.07, active: 0.14, recovery: 0.46, stamina: 22, dmg: 2.4, poise: 55, reach: 1.35, lunge: 10, cancel: 0.5 },
   riposte: { startup: 0.12, active: 0.16, recovery: 0.3, stamina: 0, dmg: 3, poise: 99, reach: 1.3, lunge: 8, cancel: 0.4 },
   /** v8f: attack out of a dash: an uppercut that launches */
   launcher: { startup: 0.06, active: 0.13, recovery: 0.26, stamina: 8, dmg: 1.3, poise: 34, reach: 1.2, lunge: 3.2, cancel: 0.26 },
@@ -62,17 +64,18 @@ const MOVES: Record<AttackId, MoveSpec> = {
 export const PARRY_WINDOW = 0.15;
 const LATE_WINDOW = 0.12;
 const PARRY_RECOVER = 0.22;
-const DODGE = { dur: 0.34, iframes: 0.26, stamina: 20, cancel: 0.2 };
+const DODGE = { dur: 0.34, iframes: 0.26, stamina: 18, cancel: 0.2 };
 /** v8f aim dash: the dash-strike (fixed range; the aim line previews it) */
-const DASH = { dur: 0.22, len: 7.2, stamina: 16, recover: 0.2 };
+const DASH = { dur: 0.22, len: 7.2, stamina: 14, recover: 0.2 };
 /**
  * v8f bullet time. tap: a hold shorter than this (real s) is a dart; scale: the world's speed while aiming; ramp: real
- * s to sink into it; drain / regen: FOCUS per real s (full = 1); regenDelay: real s after aiming before it refills;
- * min: below this no bullet time starts (a hold just darts); maxAim: real s cap even with FOCUS to spare
+ * s to sink into it; drain: ENERGY burnt per real s while aiming (full = 1: a full coil gives ~2.6 s of slow motion);
+ * regenDelay: s after aiming before ENERGY refills (v8g U10: stamina and focus are one ENERGY meter, refilled together);
+ * min: below this no bullet time starts (a hold just darts); maxAim: real s cap even with ENERGY to spare
  */
-export const AIM = { tap: 0.13, scale: 0.2, ramp: 0.07, drain: 1 / 1.8, regen: 0.2, regenDelay: 0.8, min: 0.12, maxAim: 3 };
-/** v8f chains: a dash-strike hit resets the dash for `window` (game) s; links capped; FOCUS back per link (x decay^n) */
-const CHAIN = { window: 0.9, cap: 5, bossCap: 3, refill: 0.32, decay: 0.72, dmgFall: 0.13, dmgMin: 0.45 };
+export const AIM = { tap: 0.13, scale: 0.2, ramp: 0.07, drain: 1 / 2.6, regenDelay: 0.7, min: 0.18, maxAim: 3 };
+/** v8f chains: a dash-strike hit resets the dash for `window` (game) s; links capped; ENERGY back per link (x decay^n) */
+const CHAIN = { window: 0.9, cap: 5, bossCap: 3, refill: 0.22, decay: 0.72, dmgFall: 0.13, dmgMin: 0.45 };
 /** v8f streak: game s without a blow before it drops; rank thresholds (style points) */
 const STREAK_DROP = 2.6;
 export const RANKS: [number, string][] = [[0, ''], [5, 'NEAT'], [11, 'SLICK'], [19, 'STYLISH'], [30, 'SAVAGE'], [44, 'SUBLIME'], [62, 'ABYSSAL']];
@@ -126,9 +129,9 @@ export class PlayerCombat implements Defender {
   private dashHits = new Set<Entity>();
   private dashTick = 0;
   // ---- v8f aim dash + bullet time
-  /** FOCUS: the bullet-time meter, 0..1 */
-  focus = 1;
-  private focusWait = 0;
+  /** v8g U10: FOCUS is no longer its own meter: a 0..1 view of the one ENERGY meter (stamina) */
+  get focus(): number { return this.staminaMax > 0 ? clamp(this.stamina / this.staminaMax, 0, 1) : 0; }
+  set focus(v: number) { this.stamina = clamp(v, 0, 1) * this.staminaMax; }
   /** real seconds in the current aim; the bullet-time factor (1 = off) */
   private aimReal = 0; private btK = 1; private aimWhoosh = false;
   /** the foe the aim is locked on, the dash length (a wall can cut it short), the dash's lock */
@@ -245,10 +248,10 @@ export class PlayerCombat implements Defender {
     const free = !p.hooked && (!p.outOfWater || !!p.land?.active) && p.rock < 0.5 && !p.riding;
     // (hooked, grabbed, beached, riding: no aiming)
     if (this.move === 'aim' && (!free || !p.alive)) { this.btK = 1; this.end(); }
-    // ---- v8f: FOCUS refills (after a beat), the streak drops after a lull, a lapsed chain resets
+    // ---- v8f: the streak drops after a lull, a lapsed chain resets
     const real = w.game.realDt;
     this.streakClock = w.time;
-    if (this.move !== 'aim') { this.dashCharge = 0; this.focusWait -= real; if (this.focusWait <= 0) this.focus = Math.min(1, this.focus + AIM.regen * real); }
+    if (this.move !== 'aim') this.dashCharge = 0; // (ENERGY refills above, with the rest of the meter)
     if (this.streak > 0 && w.time - this.streakAt > STREAK_DROP) this.endStreak(w);
     if (this.chainN > 0 && w.time > this.chainUntil && this.move !== 'dash' && this.move !== 'aim') this.chainN = 0;
     this.rankPop = Math.max(0, this.rankPop - real * 2.5);
@@ -278,8 +281,8 @@ export class PlayerCombat implements Defender {
     if (this.whirlT > 0) this.whirlT -= dt;
     // ---- v8f bullet time: held only while aiming (the Game lets it lapse on its own the moment we stop asking)
     if (this.move === 'aim' && p.alive) { if (this.btK < 1) w.game.bullet(this.btK, this.aimWhoosh); } else this.btK = 1;
-    // a dart taken with no FOCUS while Shift stays held: say why there is no slow motion (once)
-    if (this.noFocusDart && this.dashHold > 0.3) { this.noFocusDart = false; callout(w, 'NO FOCUS', p.x, p.y + 0.95, 'hint', 0.26); w.sfx('k_err1', p.x, 0.25); }
+    // a dart taken with too little ENERGY while Shift stays held: say why there is no slow motion (once)
+    if (this.noFocusDart && this.dashHold > 0.3) { this.noFocusDart = false; callout(w, 'NO ENERGY', p.x, p.y + 0.95, 'hint', 0.26); w.sfx('k_err1', p.x, 0.25); }
     if (this.dashHold < 0) this.noFocusDart = false;
     this.drawAim(w);
   }
@@ -412,15 +415,15 @@ export class PlayerCombat implements Defender {
   }
 
   // ------------------------------------------------------------------ v8f: the aim dash
-  /** Shift went down (and the move can be cancelled): straight into the aim (bullet time) when there is FOCUS (or a
-   *  live chain reset); a quick release turns it back into a dart. With no FOCUS left it is a plain dart at once. */
+  /** Shift went down (and the move can be cancelled): straight into the aim (bullet time) when there is ENERGY (or a
+   *  live chain reset); a quick release turns it back into a dart. With too little ENERGY it is a plain dart at once. */
   private startAimOrDart(w: World) {
     const p = this.p, chain = this.chainReady(w);
     const held = w.game.input.held('dash');
     if (!held && !chain) { this.startDodge(w); return; }
     if (!chain && this.stamina <= 0) { this.noStamina(w); return; }
     if (!chain && this.focus < AIM.min && this.riposteT <= 0) {
-      // no FOCUS: just the dart, at once (held on, it says why)
+      // too little ENERGY: just the dart, at once (held on, it says why)
       this.startDodge(w);
       this.noFocusDart = true;
       return;
@@ -503,14 +506,14 @@ export class PlayerCombat implements Defender {
     this.aimLock = this.findLock(w, d.x, d.y, this.aimLen, cone);
     if (this.aimLock) { const e = this.aimLock; this.dashDir.set(e.x - p.x, e.y - p.y).normalize(); this.aimLen = this.reach(w, this.dashDir.x, this.dashDir.y, DASH.len); }
     p.aim.copy(this.dashDir);
-    // bullet time sinks in fast; FOCUS drains on real time (free in a riposte window)
+    // bullet time sinks in fast; ENERGY burns on real time (free in a riposte window)
     const sink = clamp(this.aimReal / AIM.ramp, 0, 1);
     this.btK = 1 - (1 - AIM.scale) * sink;
     if (this.aimReal > AIM.tap && this.riposteT <= 0) this.focus = Math.max(0, this.focus - AIM.drain * real * (chain ? 0.6 : 1));
-    this.focusWait = AIM.regenDelay;
+    this.staminaDelay = Math.max(this.staminaDelay, AIM.regenDelay);
     this.dashCharge = this.aimLock ? 1 : 0.6;
     this.glow = Math.max(this.glow, 0.3 + (this.aimLock ? 0.35 : 0));
-    // a soft tick, faster as FOCUS runs low; sparkles drawn in
+    // a soft tick, faster as ENERGY runs low; sparkles drawn in
     this.dashTick -= real;
     if (this.dashTick <= 0 && this.aimWhoosh) { this.dashTick = 0.12 + this.focus * 0.22; audio.play('k_tick1', { vol: 0.12 + (1 - this.focus) * 0.12, rate: 0.9 + (1 - this.focus) * 0.7, dry: true }); }
     if (this.aimLock && !this.chargeDing) { this.chargeDing = true; audio.play('k_glass', { vol: 0.25, rate: 2.1, dry: true }); }
@@ -580,7 +583,7 @@ export class PlayerCombat implements Defender {
     this.dashFrom.set(p.x, p.y);
   }
 
-  /** a dash-strike landed: one more link; the dash comes back (until the cap) with a little FOCUS */
+  /** a dash-strike landed: one more link; the dash comes back (until the cap) with a little ENERGY */
   private chainLink(w: World, e: Entity) {
     const p = this.p, boss = !!e.isBoss;
     this.chainN++;
@@ -626,7 +629,7 @@ export class PlayerCombat implements Defender {
       if (r >= 3) { w.game.flash('#ffe8b0', 0.06); audio.play('shimmer1', { vol: 0.22, rate: 1 + r * 0.05, dry: true }); }
       w.emit('combo', { hits: this.streak, rank: RANKS[r][1] });
     }
-    // every blow puts a sliver of FOCUS back
+    // every blow puts a sliver of ENERGY back
     this.focus = Math.min(1, this.focus + 0.04);
   }
   private endStreak(w: World) {
@@ -738,7 +741,7 @@ export class PlayerCombat implements Defender {
           this.gulped = true;
           this.flasks--;
           const before = p.hp;
-          p.heal(Math.max(1, Math.ceil(p.maxHp * this.flaskHeal)), w);
+          p.heal(clamHeal(p.maxHp), w);
           // the slurp: pink heal-jelly sparkles swirl up round the blobfish, a soft ring, and the HP it gave
           w.fx.emit('sparkle', p.x, p.y + 0.3, { n: 10, spread: 0.45, vy: 1.1, color: '#ff9ac8' });
           w.fx.emit('ring', p.x, p.y, { size: 0.4, size1: 1.8, life: 0.4, color: '#ffb8e0', spread: 0, add: true, z: 0.5 });

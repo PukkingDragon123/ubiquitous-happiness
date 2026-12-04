@@ -20,6 +20,7 @@
 // Drop-in for SkillCard3D where a skill is shown as an object (w / h / root / update), minus the card's ledger.
 import * as THREE from 'three';
 import { Px, R, hx, type C } from '../pixel/decor';
+import { W as WOOD } from '../pixel/wood';
 import { ramp } from './pixtex';
 import { skillItem } from '../../game/items';
 import { modelIcon } from './studio';
@@ -45,6 +46,7 @@ function paintRing(d: number, seed: number): HTMLCanvasElement {
   if (hit) return hit;
   const px = new Px(d, d), c = d / 2, ro = d / 2 - 0.5, ri = innerR(d);
   const B = R.brass; // 8 tones dark -> light
+  const O = WOOD.oak as unknown as C[]; // v8g: the band is oak (wood.ts)
   const ink = hx('#120a06');
   for (let y = 0; y < d; y++) for (let x = 0; x < d; x++) {
     const dx = x + 0.5 - c, dy = y + 0.5 - c, r = Math.hypot(dx, dy);
@@ -56,10 +58,10 @@ function paintRing(d: number, seed: number): HTMLCanvasElement {
       let t: C;
       if (r > ro - 1) t = ink;                                                                   // outline
       else if (r > ro - 2) t = lit > 0.3 ? B[7] : lit > -0.3 ? B[5] : B[3];                       // the lit lip
-      else if (u > 0.5) {                                                                        // the knurled band
-        const tick = Math.floor(((ang + Math.PI) / (Math.PI * 2)) * Math.round(d * 1.3)) % 2 === 0;
-        t = tick ? (lit > 0.2 ? B[6] : lit > -0.4 ? B[4] : B[2]) : (lit > 0.2 ? B[5] : lit > -0.4 ? B[3] : B[1]);
-      } else if (u > 0.36) t = B[1];                                                             // the engraved groove
+      else if (u > 0.5) {                                                                        // v8g: an oak band, its grain running round
+        const g = Math.floor(r * 2.2 + ang * 3) % 3 === 0 ? -1 : 0;
+        t = O[Math.max(0, Math.min(9, (lit > 0.2 ? 7 : lit > -0.4 ? 5 : 3) + g))];
+      } else if (u > 0.36) t = O[1];                                                             // the cut between oak and brass
       else if (u > 0.2) t = lit > 0 ? B[6] : B[4];                                               // its lit lower lip
       else if (r < ri + 1) t = ink;                                                              // the inner ink
       else t = lit > 0.4 ? B[3] : lit > -0.4 ? B[4] : B[5];                                      // the inner bevel (lit bottom-right)
@@ -94,8 +96,7 @@ function paintRing(d: number, seed: number): HTMLCanvasElement {
     }
     px.set(gx - 1, gy - 1, hx('#ffffff'));
   };
-  gemAt(Math.PI * 0.5, [hx('#3a0610'), hx('#8a1424'), hx('#d03040'), hx('#ff8a90')]);
-  if (d >= 30) gemAt(Math.PI * 1.5, [hx('#06200e'), hx('#146a32'), hx('#2fb060'), hx('#9af0b0')]);
+  void gemAt; // (v8g: the wooden kit has no jewels on the rim)
   const cv = px.done();
   ringCache.set(key, cv);
   return cv;
@@ -453,7 +454,8 @@ export class AbilityMedallion {
     this.flashT = Math.max(0, this.flashT - dt * 3);
     (this.flash.material as THREE.MeshBasicMaterial).opacity = this.flashT * 0.7;
     // the selected halo breathes; the ready pulse spreads out and fades
-    (this.halo.material as THREE.MeshBasicMaterial).opacity = s.selected ? 0.55 + Math.sin(this.t * 4) * 0.2 : hov * 0.35;
+    // (v8g: a ready medallion keeps a soft warm glow; one cooling down or short of mana has none)
+    (this.halo.material as THREE.MeshBasicMaterial).opacity = s.selected ? 0.55 + Math.sin(this.t * 4) * 0.2 : Math.max(hov * 0.35, ready ? 0.24 + Math.sin(this.t * 2.4) * 0.08 : 0);
     this.pulseT += dt;
     const pk = Math.min(1, this.pulseT / 0.55);
     this.pulse.visible = pk < 1;

@@ -34,7 +34,7 @@ import { PausePanel } from '../title/pages';
 export interface HudAnchor { x: number; y: number; on: boolean }
 export interface Prompt {
   key: string; label: string; at?: HudAnchor; bad?: boolean;
-  /** a shop stand: the goods (an item id, or 'heart' (sold as SEA GRAPES: +20 HP) | 'key' | 'bomb') and the price in
+  /** a shop stand: the goods (an item id, or 'heart' (sold as SEA GRAPES: +1 mask) | 'key' | 'bomb') and the price in
    *  pearls; `bad` = can't afford */
   shop?: { id: string; name: string; price: number };
 }
@@ -157,7 +157,7 @@ export class DungeonHud {
     const col = d ? RARITY_COLOR[d.rarity] : PAL.cream;
     // (v6: no hearts: the health goods are SEA GRAPES that restore HP)
     const name = d ? d.name : sh.id === 'heart' ? 'Sea Grapes' : sh.name;
-    const kind = d ? `${d.rarity} ${d.kind}`.toUpperCase() : sh.id === 'heart' ? `RESTORES ${hpText(2)}` : sh.id === 'key' ? 'OPENS A LOCKED CHEST' : 'BLASTS CRACKED ROCK';
+    const kind = d ? `${d.rarity} ${d.kind}`.toUpperCase() : sh.id === 'heart' ? `RESTORES ${hpText(1).toUpperCase()}` : sh.id === 'key' ? 'OPENS A LOCKED CHEST' : 'BLASTS CRACKED ROCK';
     const lines = d ? statLines(sh.id, 1).slice(0, 2).map((l) => hpify(l.text)) : [];
     if (d && !lines.length) lines.push(...wrap(d.desc, 'small', 150, ui.hd).slice(0, 2));
     const a = this.promptA, pop = 1 - (1 - a) ** 3;
@@ -346,12 +346,12 @@ export class DungeonHud {
   /** the run's pause screen (the shared PausePanel): where you are, RESUME / BACKPACK / QUIT TO HOME */
   private pauseCard(s: DungeonHudState, dt: number): string | null {
     if (this.pauseF === 1) this.pausePanel.open('resume');
-    // where you are: the area, metres from home, the depth
+    // where you are and the satchel's full counts (v8g: the HUD only shows them for a moment on a pickup)
     const parts = s.where.split('·').map((q) => q.trim()).filter(Boolean);
     const area = parts[0] ?? '';
-    const far = parts.find((q) => /FROM HOME/.test(q)) ?? '';
-    const dep = parts.find((q) => /^-?\d+ M$/.test(q)) ?? '';
-    const sub = [area, far, dep ? dep.replace('-', '') + ' DEEP' : ''].filter(Boolean).join('  -  ');
+    const d = s.data, pk = d.pack;
+    const counts = [`${d.pearls} PEARL${d.pearls === 1 ? '' : 'S'}`, `${d.keys} KEY${d.keys === 1 ? '' : 'S'}`, `${d.bombs} BOMB${d.bombs === 1 ? '' : 'S'}`, pk ? `PACK ${pk.used}/${pk.total}` : ''];
+    const sub = [area, ...counts].filter(Boolean).join('  -  ');
     const id = this.pausePanel.draw(this.ui, dt, {
       title: 'PAUSED', sub,
       items: [{ id: 'resume', label: 'RESUME' }, { id: 'bag', label: 'BACKPACK' }, { id: 'quit', label: 'QUIT TO HOME', danger: true }],

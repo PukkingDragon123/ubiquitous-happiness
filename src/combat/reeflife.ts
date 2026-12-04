@@ -31,16 +31,16 @@ class Venom implements Entity {
     const p = w.player;
     if (!p.alive) { this.alive = false; return; }
     if (Math.random() < dt * 8) w.fx.emit('poison', p.x + R(-0.3, 0.3), p.y + R(-0.2, 0.3), { n: 1 });
-    if (this.t > 1.05 * (this.n + 1)) {
+    // (v8g masks: one late sting costs a whole mask, and it respects the i-frames of the hit that injected it)
+    if (this.t > 1.6 * (this.n + 1)) {
       this.n++;
-      p.invuln = 0;
       w.hurtPlayer(0.5, p.x, p.y + 0.4, 'spike');
       w.text.pop('VENOM', p.x, p.y + 0.9, 'magic', { size: 0.26, life: 0.7 });
       if (this.n >= this.ticks) this.alive = false;
     }
   }
 }
-export function venom(w: World, ticks = 2) { w.add(new Venom(ticks)); }
+export function venom(w: World, ticks = 1) { w.add(new Venom(Math.min(1, ticks))); }
 
 // =========================================================================================== lionfish
 const L_RAM: MoveDef = { id: 'ram', windup: 0.6, active: 0.24, recover: 0.6, dmg: 1, kind: 'spike', knock: 4 };

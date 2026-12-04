@@ -443,7 +443,7 @@ export class Gimmicks {
     if (L.sink > 0.92 && L.active) {
       this.sinkT -= dt;
       if (this.sinkT <= 0) {
-        this.sinkT = 2.2;
+        this.sinkT = 3.2;
         callout(w, 'SINKING!', p.x, p.y + 1.4, 'danger', 0.46);
         this.host.hint(w.game.input.touchMode ? 'QUICKSAND: HOLD THE STICK UP, THEN LET GO TO SPRING OUT' : 'QUICKSAND: HOLD SPACE / W TO CHARGE, LET GO TO SPRING OUT', 3);
         if (!(w as World & { god?: boolean }).god) p.damage(0.5, p.x, p.y - 0.4, w);

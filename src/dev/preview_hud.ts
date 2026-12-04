@@ -59,7 +59,7 @@ export default function make(game: Game): Screen {
   let summary: RunSummaryCard | null = demo === 'summary' ? new RunSummaryCard({ result: (q.get('result') as 'extracted' | 'surfaced' | 'lost' | null) ?? 'extracted', depth: 182, distance: 940, time: 412, floors: 3, kills: { fish: 31, giants: 2 }, loot: q.get('loot') === '0' ? [] : ['amethyst', 'giantClam', 'pearl', 'harpoonGun', 'rustyHook', 'copperOre', 'kelp', 'shipWheel'], pearls: 37, record: true, cause: q.get('result') === 'lost' ? 'Taken by The Harpoon King' : q.get('result') === 'surfaced' ? undefined : 'Sent home with the manatee' }) : null;
   if (summary) summary.t = Number(q.get('st') || 0);
   const combat: PlayerCombatHud = { stamina: 100, staminaMax: 100, staminaDelay: 0, flasks: 2, flasksMax: 3, drinking: 0, guard: 'idle', parryWindow: 0, lastParry: null, lastParryAge: 9, charge: 0, move: null, iframes: false };
-  const s: HudData = { hp: 6, maxHp: 10, soul: q.get('soul') === '1' ? 2 : 0, area: 'Sunlit Reef', stage: { floor: 1, floors: 3 }, far: 0, combat, mana: 40, maxMana: 60, pearls: 7, keys: 1, bombs: 2, pack: { used: 14, total: 25 }, strip: q.get('strip') === '1' ? STRIP : null, boss: null,
+  const s: HudData = { hp: 5, maxHp: 5, sign: { name: 'Sunlit Reef', pips: [{ kind: 'arena', done: true }, { kind: 'challenge', done: false }, { kind: 'arena', done: false }], boss: { done: false }, ropeIn: 2 }, soul: q.get('soul') === '1' ? 2 : 0, area: 'Sunlit Reef', stage: { floor: 1, floors: 3 }, far: 0, combat, mana: 40, maxMana: 60, pearls: 7, keys: 1, bombs: 2, pack: { used: 14, total: 25 }, strip: q.get('strip') === '1' ? STRIP : null, boss: null,
     skills: { sel: 1, mana: 40, maxMana: 60, slots: [{ id: 'manaBolt', name: 'Mana Volley', cd: 0, cdMax: 4, mana: 10, color: '#6a9aff' }, { id: 'frostNova', name: 'Frost Nova', cd: 2, cdMax: 6, mana: 20, color: '#8ae8ff' }, null, { id: 'chainZap', name: 'Chain', cd: 0, cdMax: 5, mana: 80, color: '#ffe04a' }] } };
   return {
     name: 'hudpreview', scene, camera, underwater: false,
@@ -76,10 +76,10 @@ export default function make(game: Game): Screen {
     update(dt) {
       t += dt;
       // scripted beats
-      // (v6) health: full -> a bite -> bruised -> critical (deflating) -> a healing clam (open, slurp, +HP) -> a new
-      // floor refills the clams. &hp=<units> pins it.
+      // health in masks (v8g): full -> a bite -> bruised -> the last mask -> a healing clam -> a new floor refills the
+      // clams. &hp=<masks> pins it.
       const ph = t % 14;
-      s.hp = q.get('hp') ? Number(q.get('hp')) : ph < 2.5 ? 10 : ph < 4.5 ? 8 : ph < 6.5 ? 5 : ph < 9 ? 2 : ph < 9.72 ? 2 : 7;
+      s.hp = q.get('hp') ? Number(q.get('hp')) : ph < 2.5 ? 5 : ph < 4.5 ? 4 : ph < 6.5 ? 3 : ph < 9 ? 1 : ph < 9.72 ? 1 : 3;
       combat.stamina = Math.max(0, 100 - ((t * 37) % 140));
       combat.staminaDelay = combat.stamina < 40 ? 0.5 : 0;
       combat.drinking = ph >= 9 && ph < 10.2 ? (ph - 9) / 1.2 : 0;
@@ -93,7 +93,7 @@ export default function make(game: Game): Screen {
       s.keys = 1 + (Math.floor(t / 5) % 2);
       s.pack = { used: 14 + (Math.floor(t / 3) % 12), total: 25 };
       STRIP.player = 20 + ((t * 9) % 300);
-      s.boss = q.get('boss') === '0' ? null : { name: 'The Harpoon King', title: 'Terror of the Reef', hp: 1000 - ((t * 60) % 1000), max: 1000, phase: 1 + Math.floor(((t * 60) % 1000) / 340), phases: 3, poise: 0.6, visible: true };
+      s.boss = q.get('boss') === '0' ? null : { id: q.get('bossId') ?? 'kingCrab', name: 'King Krakkus', title: 'Warlord of the Reef', hp: 1000 - ((t * 60) % 1000), max: 1000, phase: 1 + Math.floor((t * 60 % 1000) / 340), phases: 3, phaseAt: [0.66, 0.33], poise: 0.6, visible: true };
       if (demo === 'pickup') { if (Math.floor(t / 1.1) !== Math.floor((t - dt) / 1.1)) hud.pickup(['giantClam', 'amethyst', 'harpoonGun', 'pearl', 'shipWheel'][Math.floor(t / 1.1) % 5]); }
       else if (Math.floor(t / 6) !== Math.floor((t - dt) / 6)) hud.pickup('pearl');
       hud.draw(dt, s, game.input);
