@@ -36,7 +36,7 @@ import type { PlayerCombatHud, BossBar } from '../combat/types';
 import { ITEMS, RARITY_COLOR, statLines } from '../game/items';
 import type { SkillHudState } from '../skills/hud';
 import { UiStage, PlanePool } from './obj/stage';
-import { pixelize, pixelShade, ramp } from './obj/pixtex';
+import { pixelShadeAll, pixelShade, ramp } from './obj/pixtex';
 import { Portrait } from './obj/portrait';
 import { ChibiMask, type ChibiKind } from './obj/chibiMask';
 import { HealClam3D } from './obj/clam';
@@ -49,6 +49,8 @@ import { hudModel, itemModel } from '../backpack/models';
 import { audio } from '../audio/audio';
 import { skin } from './pixel/skins';
 import { PAL, plate, bigText, bigMeasure, solid, GLYPH, type BigOpts } from './obj/plates';
+import { softBackdrop } from './pixel/float';
+import { itemTurntable, drawTurntable } from './obj/icon3d';
 
 export type PoiType = 'treasure' | 'shop' | 'post' | 'challenge' | 'secret' | 'boss' | 'arena' | 'start';
 
@@ -183,7 +185,9 @@ interface Fx { kind: 'puff' | 'chip' | 'glint' | 'spark'; x: number; y: number; 
 // layout (D)
 const M = 8;
 /** the portrait's roundel: centre, radius */
-const PCX = M + 27, PCY = M + 27, PRAD = 24;
+const PCX = M + 46, PCY = M + 46, PRAD = 46;
+/** v8h R10: the blobfish is BIG ("your blobfish floating there big"): its model scale (D) */
+const PSCALE = 44;
 /** the ability medallions: diameter, first centre x, spacing */
 const MD = 46, HX = M + 25, HS = 51;
 /** masks per row before the plank wraps */
@@ -191,7 +195,7 @@ const PER_ROW = 8;
 /** v8g: HUD words float free (outlined, shadowed); the old plates behind toasts and cards stay off */
 const BOXES = false as boolean;
 /** the masks' spacing (D) */
-const MSTEP = 15;
+const MSTEP = 22;
 const PEARL_GEO = new THREE.SphereGeometry(1, 12, 8);
 
 export class Hud {
@@ -322,7 +326,7 @@ export class Hud {
     ui.k = Math.max(0.75, pui.h / 360);
     this.stage.ui.scale.setScalar(ui.k);
     // the pixel treatment (painted pages + banded ramp light) on every HUD object, new children included
-    if ((this.pixT -= dt) <= 0) { this.pixT = 0.5; pixelize(this.stage.ui); }
+    if ((this.pixT -= dt) <= 0) { this.pixT = 0.5; pixelShadeAll(this.stage.ui); }
     this.animate(dt, s);
     const on = !s.hidden;
     for (const o of this.stage.ui.children) o.visible = on;
@@ -423,15 +427,15 @@ export class Hud {
     const hasEn = !!c && c.staminaMax > 0;
     const en = hasEn ? clamp01(c!.stamina / c!.staminaMax) : undefined;
     this.portrait.update(dt, { masks: hasHp ? masks : 3, maxMasks: hasHp ? maxM : 3, energy: en, dry: s.dry ? s.dry.v : null, land: !!s.dry?.land, hat: s.hat });
-    this.portrait.root.scale.setScalar(21);
-    this.stage.put(this.portrait.root, PCX + 5 + shake, PCY + 3, 20);
+    this.portrait.root.scale.setScalar(PSCALE);
+    this.stage.put(this.portrait.root, PCX + 3 + shake, PCY + 4, 20);
     // the masks: a row of chibi blobfish
-    const mx0 = PCX + PRAD + 15, my0 = M + 9;
+    const mx0 = PCX + PRAD + 10, my0 = M + 16;
     if (hasHp) this.maskRow(ui, masks, maxM, mx0, my0);
     for (let i = hasHp ? maxM : 0; i < this.chibis.length; i++) this.chibis[i].root.visible = false;
     let right = hasHp ? mx0 + (Math.min(PER_ROW, maxM) - 0.5) * MSTEP + (rows > 1 ? MSTEP / 2 : 0) : PCX + PRAD;
     // the ENERGY coil under the masks
-    const coilX = ui.p(PCX + PRAD + 5), coilY = ui.p((hasHp ? my0 + 8 + (rows - 1) * 14 : M) + 2), coilW = Math.round(112 * k), coilH = Math.max(9, Math.round(11 * k));
+    const coilX = ui.p(PCX + PRAD + 3), coilY = ui.p((hasHp ? my0 + 13 + (rows - 1) * 20 : M) + 2), coilW = Math.round(140 * k), coilH = Math.max(10, Math.round(12 * k));
     if (hasEn) {
       this.planes.draw(coilBase(coilW, coilH), coilX, coilY, { shadow: 1 });
       this.coil(P, coilX, coilY, coilW, coilH, c!, !!s.fight);
@@ -445,9 +449,9 @@ export class Hud {
     for (const p of this.pearls) p.visible = false;
     if (nF > 0 && c) {
       const eating = c.drinking > 0 && c.drinking < 1 ? c.drinking : 0, has = c.flasks > 0;
-      const clx = PCX + PRAD + 19, cly = (hasEn ? (coilY + coilH) / k : bottom) + 11;
+      const clx = PCX + PRAD + 14, cly = (hasEn ? (coilY + coilH) / k : bottom) + 11;
       this.clam.update(dt, { has, eating });
-      this.clam.root.scale.setScalar(30);
+      this.clam.root.scale.setScalar(24);
       this.clam.root.rotation.set(0.22, -0.2, 0);
       this.stage.put(this.clam.root, clx, cly, 18);
       let px = clx + 18;
@@ -486,10 +490,10 @@ export class Hud {
     while (this.chibis.length < maxM) { const m = new ChibiMask(this.chibis.length); this.chibis.push(m); this.stage.ui.add(m.root); }
     for (let i = 0; i < maxM; i++) {
       const row = Math.floor(i / PER_ROW), col = i % PER_ROW;
-      let x = x0 + col * MSTEP + (row ? MSTEP / 2 : 0), y = y0 + row * 14;
+      let x = x0 + col * MSTEP + (row ? MSTEP / 2 : 0), y = y0 + row * 20;
       const lost = this.t - this.lostAt[i], healed = this.t - this.healAt[i];
       let kind: ChibiKind = i < masks ? 'full' : 'empty';
-      let sc = 6.2;
+      let sc = 9.2;
       if (i >= masks && lost > -1 && lost < 0.6) {
         if (lost < 0) kind = 'full'; // (a two-mask blow: the second waits its turn)
         else {
@@ -673,44 +677,71 @@ export class Hud {
       audio.play('shimmer2', { vol: 0.18, dry: true });
     }
     this.signT += dt;
-    const right = ui.w - M - 2;
-    // the old name floats up and fades
+    const right = ui.w - M - 4;
+    // v8h R10: minimal and alive: the area's name floats in light gold over a thin hand-inked line, the encounter
+    // gems sitting ON the line. A new area: the old name lifts away letter by letter, the line re-draws from the right,
+    // the new letters drop in one after another with a white flash, a glint runs down the line, the gems pop in turn.
     if (this.signOld) {
       const o = this.signOld; o.t += dt;
-      const e = clamp01(o.t / 0.5);
-      this.floatText(ui, o.name, right, 8 - e * 14, cap, { color: '#fff4dc', color2: '#ffd890', align: 'right', alpha: 1 - e });
-      if (o.t > 0.5) this.signOld = null;
+      const ow = ui.bigW(o.name, cap);
+      [...o.name].forEach((ch, i) => {
+        const e = clamp01((o.t - i * 0.025) / 0.4);
+        if (ch !== ' ' && e < 1) ui.big(ch, right - ow + ui.bigW(o.name.slice(0, i), cap), 8 - easeOut(e) * 12, cap, { color: '#fff4dc', color2: '#ffd890', alpha: 1 - e });
+      });
+      if (o.t > 0.4 + o.name.length * 0.025) this.signOld = null;
     }
-    // the new one drops in letter by letter, then floats with a slow wave
-    const dl = this.signOld ? Math.max(0, this.signT - 0.3) : this.signT;
-    const a = clamp01(dl * 3);
-    const nw = ui.bigW(name, cap);
-    const y0 = 8 - (1 - easeOutBack(clamp01(dl * 2.4))) * 12;
-    this.floatText(ui, name, right, y0, cap, { color: '#fff4dc', color2: '#ffd890', align: 'right', alpha: a, wave: s.fight ? 0.4 : 1 });
-    let left = right - nw;
-    // 3D pips: a gem per encounter (lit when cleared), the boss's mark, the rope home's ring
+    const dl = this.signOld ? Math.max(0, this.signT - 0.25) : this.signT;
+    const nw = ui.bigW(name, cap), x0 = right - nw;
+    const wave = s.fight ? 0.35 : 0.9;
+    let shown = 0;
+    [...name].forEach((ch, i) => {
+      const at = 0.18 + i * 0.045, e = clamp01((dl - at) / 0.32);
+      if (ch === ' ' || e <= 0) return;
+      shown++;
+      const lx = x0 + ui.bigW(name.slice(0, i), cap);
+      const dy = (1 - easeOutBack(e)) * -10 + Math.sin(this.realT * 2.2 - i * 0.45) * wave * clamp01(dl - at - 0.3);
+      const flash = clamp01(1 - (dl - at) / 0.22);
+      ui.big(ch, lx, 8 + dy, cap, { color: flash > 0.4 ? '#ffffff' : '#fff2d6', color2: flash > 0.4 ? '#fff4c8' : '#f2c46a', alpha: clamp01(e * 2) });
+    });
+    void shown;
+    let left = x0;
+    // the line: drawn right to left under the name, a glint running along it now and then
+    const lineY = 8 + cap + 6, P = ui.ui, c = P.ctx;
+    const lk = easeOut(clamp01(dl / 0.5));
+    const lx1 = ui.p(right + 2), lx0 = ui.p(right + 2 - (nw + 8) * lk), ly = ui.p(lineY);
+    if (lk > 0.01) {
+      c.save(); c.lineCap = 'round';
+      const seg = (w: number, col: string) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(lx0, ly); c.quadraticCurveTo((lx0 + lx1) / 2, ly + 1.2, lx1, ly); c.stroke(); };
+      seg(3.2, 'rgba(10,6,14,0.55)'); seg(1.3, '#e8c27a');
+      c.fillStyle = '#f6dca0'; c.beginPath(); c.arc(lx0, ly, 1.7, 0, Math.PI * 2); c.fill();
+      const gp = ((this.realT + 0.6) % 5.5) / 1.1;
+      const gx = dl < 1.2 ? lx1 - (lx1 - lx0) * clamp01(dl / 1.0) : gp < 1 ? lx1 - (lx1 - lx0) * gp : -99;
+      if (gx > lx0 - 1) { c.globalAlpha = 0.9; c.fillStyle = '#ffffff'; c.shadowColor = '#ffe8a0'; c.shadowBlur = 8; c.beginPath(); c.arc(gx, ly, 1.6, 0, Math.PI * 2); c.fill(); }
+      c.restore();
+    }
+    // 3D pips: a gem per encounter (lit when cleared), the boss's mark, the rope home's ring, sitting on the line
     const marks: { kind: 'arena' | 'challenge' | 'boss' | 'rope'; done: boolean }[] = [...sg.pips.map((p) => ({ kind: p.kind, done: p.done }))];
     if (sg.boss) marks.push({ kind: 'boss', done: sg.boss.done });
     if (sg.ropeIn === 0) marks.push({ kind: 'rope', done: false });
-    const PS = 11, py = y0 + cap + 9;
-    let px = right - (marks.length - 1) * PS - 4;
+    const PS = 10, py = lineY;
+    const px = right - (marks.length - 1) * PS - 3;
     marks.forEach((mk, i) => {
       const m = this.pipMesh(i, mk.kind);
       const mat = m.material as THREE.MeshStandardMaterial;
-      const col = mk.kind === 'boss' ? (mk.done ? '#6a5a60' : '#ff4a3a') : mk.kind === 'rope' ? '#e8c070' : mk.done ? (mk.kind === 'challenge' ? '#ffcf4a' : '#6ef0b0') : '#3a3448';
-      mat.color.set(col); mat.emissive.set(mk.done || mk.kind === 'boss' ? col : '#000000'); mat.emissiveIntensity = mk.done ? 0.35 : mk.kind === 'boss' ? 0.25 : 0;
-      m.visible = a > 0.5;
-      const pop = clamp01((dl - 0.4 - i * 0.06) * 5);
-      m.scale.setScalar((mk.kind === 'boss' ? 5.2 : mk.kind === 'rope' ? 4 : 3.4) * easeOutBack(pop));
-      m.rotation.set(0.4, this.realT * (mk.done ? 1.6 : 0.6) + i, mk.kind === 'rope' ? Math.PI / 2 : 0);
-      this.stage.put(m, px + i * PS, py + Math.sin(this.realT * 2.2 + i * 0.7) * 1.2, 24);
+      const col = mk.kind === 'boss' ? (mk.done ? '#6a5a60' : '#ff4a3a') : mk.kind === 'rope' ? '#e8c070' : mk.done ? (mk.kind === 'challenge' ? '#ffcf4a' : '#6ef0b0') : '#5a5068';
+      mat.color.set(col); mat.emissive.set(mk.done || mk.kind === 'boss' ? col : '#000000'); mat.emissiveIntensity = mk.done ? 0.45 : mk.kind === 'boss' ? 0.3 + 0.2 * Math.sin(this.realT * 3) : 0;
+      const pop = clamp01((dl - 0.55 - i * 0.07) * 6);
+      m.visible = pop > 0;
+      m.scale.setScalar((mk.kind === 'boss' ? 4.6 : mk.kind === 'rope' ? 3.6 : 3) * easeOutBack(pop));
+      m.rotation.set(0.4, this.realT * (mk.done ? 1.6 : 0.5) + i, mk.kind === 'rope' ? Math.PI / 2 : 0);
+      this.stage.put(m, px + i * PS, py + Math.sin(this.realT * 2 + i * 0.8) * 0.8, 24);
     });
     if (marks.length) left = Math.min(left, px - 6);
-    // the rope home, the one number that decides something: under the pips at the start of a floor and after the boss
+    // the rope home, the one number that decides something: under the line at the start of a floor and after the boss
     if (sg.ropeIn !== null && (this.signT < 7 || !!sg.boss?.done)) {
-      const txt = sg.ropeIn === 0 ? 'ROPE HOME PAST THE BOSS' : `ROPE HOME IN ${sg.ropeIn} FLOOR${sg.ropeIn === 1 ? '' : 'S'}`;
-      const ta = clamp01(dl * 2 - 0.8) * (this.signT < 7 || sg.boss?.done ? 1 : 0);
-      if (ta > 0) this.floatText(ui, txt, right, py + 9, 5.5, { color: '#8ff1da', align: 'right', alpha: ta });
+      const txt = sg.ropeIn === 0 ? 'rope home past the boss' : `rope home in ${sg.ropeIn} floor${sg.ropeIn === 1 ? '' : 's'}`;
+      const ta = clamp01(dl * 2 - 1.4) * (sg.boss?.done ? 1 : clamp01(7 - this.signT));
+      if (ta > 0) P.text(txt, ui.p(right), ui.p(lineY + 7), { font: 'small', color: '#9cf0dc', align: 'right', alpha: ta });
     }
     return left - 4;
   }
@@ -987,7 +1018,8 @@ export class Hud {
     const cw = Math.round(Math.max(134, Math.max(ui.bigW(n.name, 7), ui.bigW(head, 4.5) + 12) + 50)), ch = 33;
     const inK = easeOutBack(n.t * 3.2), outK = clamp01((n.t - life + 0.35) / 0.35) ** 2;
     const x = ui.w - this.rightM(ui) - cw + (1 - inK) * (cw + 24) + outK * (cw + 24), y = n.y, a = 1 - outK;
-    this.planes.draw(skin('paper', ui.p(cw), ui.p(ch), ui.ui.hd), ui.p(x), ui.p(y), { w: ui.p(cw), h: ui.p(ch), alpha: a, shadow: 2 });
+    // v8h R10: no journal slip: the note floats over a soft haze beside its live 3D creature
+    softBackdrop(ui.ui.ctx, ui.p(x), ui.p(y - 2), ui.p(cw + 6), ui.p(ch + 4), 0.7 * a);
     if (BOXES) this.planes.draw(plate(ui.p(27), ui.p(27), 'disc', { face: '#b8d4cc', rim: PAL.brass }), ui.p(x + 4), ui.p(y + 3), { alpha: a });
     if (n.model) {
       n.model.visible = a > 0.05;
@@ -995,10 +1027,9 @@ export class Hud {
       n.model.rotation.set(0.15, -0.7 + Math.sin(this.t * 1.4) * 0.5, 0);
       this.stage.put(n.model, x + 17.5, y + 16.5, 40);
     }
-    const g = GLYPH.book(), gs = Math.max(1, Math.round(ui.k));
-    ui.ui.img(g, ui.p(x + 36), ui.p(y + 6), { w: g.width * gs, h: g.height * gs, alpha: a });
-    ui.big(head, x + 38 + g.width * gs / ui.k + 2, y + 6, 4.5, { color: '#8a5a24', outline: null, shadow: null, alpha: a });
-    ui.big(n.name, x + 36, y + 16, 7.5, { color: '#2a1a0c', outline: null, shadow: '#d9c59b', alpha: a });
+    drawTurntable(ui.ui.ctx, itemTurntable('recipeScroll'), ui.p(x + 35), ui.p(y + 3), ui.p(10), ui.p(10), { t: this.t, turn: 0.5, alpha: a });
+    ui.big(head, x + 47, y + 5, 4.5, { color: '#ffd77a', alpha: a });
+    ui.big(n.name, x + 36, y + 16, 7.5, { color: '#f6ecd2', alpha: a });
   }
 
   // ---------------------------------------------------------------- title toasts and the floor's area card

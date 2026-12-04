@@ -23,12 +23,12 @@ import { ITEMS, RARITY_COLOR, getItem } from '../game/items';
 import { audio } from '../audio/audio';
 import { UiStage, PlanePool } from './obj/stage';
 import { itemModel } from '../backpack/models';
-import { pixelize, ramp } from './obj/pixtex';
+import { pixelShadeAll, ramp } from './obj/pixtex';
 import { PAL, plate, bigText, bigMeasure, GLYPH, solid, caustics, Px, hash } from './obj/plates';
 import { woodFrame, woodWell, woodCached, stud, type Inset } from './pixel/wood';
 import { uiDensity } from './pixel/hd';
 import { clamProp } from './obj/clam';
-import { hudArt } from './hudArt';
+import { itemTurntable, propTurntable, drawTurntable, type Turntable } from './obj/icon3d';
 import { BlobModel } from '../player/blobModel';
 import { retro } from '../gfx/retro';
 
@@ -83,7 +83,7 @@ const LOOKS: Record<Variant, Look> = {
 };
 const VAR_OF: Record<RunSummary['result'], Variant> = { lost: 'lost', surfaced: 'surfaced', extracted: 'mail', quit: 'quit' };
 
-interface Tile { key: string; label: string; value: number; fmt: (v: number) => string; glyph: HTMLCanvasElement; sub?: string; badge?: string }
+interface Tile { key: string; label: string; value: number; fmt: (v: number) => string; glyph: Turntable; sub?: string; badge?: string }
 
 /** the soft body the summary's blobfish is driven with: still, with a slow breath */
 const STILL = { t: 0, disp(_a: number, out: { x: number; y: number }) { out.x = 0; out.y = 0; return out; } };
@@ -124,7 +124,7 @@ export class RunSummaryCard {
       stage.attach(ui); planes.begin();
       stage.ui.scale.setScalar(1);
     }
-    if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) pixelize(stage.ui);
+    if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) pixelShadeAll(stage.ui);
     const kk = stage.ui.scale.x || 1;
     ui.block(0, 0, ui.w, ui.h);
     const fadeIn = Math.min(1, t * 2.5);
@@ -217,49 +217,45 @@ export class RunSummaryCard {
     carvedLine(ui, s.cause ?? L.line, bx + W / 2, by + 52, la, L);
 
     // ------------------------------------------------ the stats, inlaid in carved recesses, counting up in turn
-    const tiles: Tile[] = [{ key: 'depth', label: 'DEEPEST', value: Math.round(s.depth), fmt: (v) => `-${v} M`, glyph: GLYPH.down(), sub: s.floors ? `${s.floors} STAGE${s.floors > 1 ? 'S' : ''}` : undefined, badge: s.record ? 'NEW RECORD' : undefined }];
-    if (s.distance !== undefined) tiles.push({ key: 'far', label: 'FROM HOME', value: Math.round(s.distance), fmt: (v) => `${v} M`, glyph: GLYPH.house() });
-    if (s.time !== undefined) tiles.push({ key: 'time', label: 'TIME', value: Math.round(s.time), fmt: (v) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`, glyph: GLYPH.clock() });
-    if (s.kills) tiles.push({ key: 'kills', label: 'FISH BEATEN', value: s.kills.fish, fmt: (v) => String(v), glyph: GLYPH.fish(), sub: s.kills.giants ? `+ ${s.kills.giants} GIANT${s.kills.giants > 1 ? 'S' : ''}` : undefined });
-    if (s.pearls !== undefined) tiles.push({ key: 'pearls', label: 'PEARLS', value: s.pearls, fmt: (v) => String(v), glyph: hudArt('pearl') });
+    const tiles: Tile[] = [{ key: 'depth', label: 'DEEPEST', value: Math.round(s.depth), fmt: (v) => `-${v} M`, glyph: itemTurntable('leadSinker'), sub: s.floors ? `${s.floors} STAGE${s.floors > 1 ? 'S' : ''}` : undefined, badge: s.record ? 'NEW RECORD' : undefined }];
+    if (s.distance !== undefined) tiles.push({ key: 'far', label: 'FROM HOME', value: Math.round(s.distance), fmt: (v) => `${v} M`, glyph: itemTurntable('compass') });
+    if (s.time !== undefined) tiles.push({ key: 'time', label: 'TIME', value: Math.round(s.time), fmt: (v) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`, glyph: itemTurntable('clockworkHeart') });
+    if (s.kills) tiles.push({ key: 'kills', label: 'FISH BEATEN', value: s.kills.fish, fmt: (v) => String(v), glyph: itemTurntable('luckyLure'), sub: s.kills.giants ? `+ ${s.kills.giants} GIANT${s.kills.giants > 1 ? 'S' : ''}` : undefined });
+    if (s.pearls !== undefined) tiles.push({ key: 'pearls', label: 'PEARLS', value: s.pearls, fmt: (v) => String(v), glyph: propTurntable('pearlCoin', 72) });
     const lx0 = bx + 30, rx0 = bx + W - 30, ty = by + 68, th = 60, gap = 5;
     const colW = Math.floor((rx0 - lx0 + gap) / tiles.length);
     tiles.forEach((tl, i) => {
       const t0 = titleEnd + 0.25 + i * 0.2, kk2 = Math.min(1, Math.max(0, (t - t0) / 0.7));
       const ta = Math.min(1, Math.max(0, (t - t0) * 6));
       const cx = lx0 + i * colW, cw = colW - gap;
-      // the recess is cut first (it pops in), then the value counts up
-      if (t > t0 - 0.12) planes.draw(recess(cw, th, this.v), cx, ty, { alpha: Math.min(1, (t - t0 + 0.12) * 8) });
+      // v8h R10: no recess boxes: the stat FLOATS (a live 3D glyph over the label, the value in big numerals); a thin
+      // carved groove separates the columns
+      if (i > 0 && t > t0 - 0.12) ui.fill(cx - Math.round(gap / 2) - 1, ty + 8, 1, th - 16, '#000000', 0.25 * Math.min(1, (t - t0 + 0.12) * 8));
       if (ta <= 0) return;
       const v = Math.round(tl.value * (1 - (1 - kk2) ** 3));
       if (v !== this.ticked[tl.key] && kk2 < 1 && Math.floor(t * 30) !== Math.floor((t - dt) * 30)) audio.play('k_tick1', { vol: 0.12, dry: true, rate: 0.8 + kk2 * 0.7 });
       if (kk2 >= 1 && this.ticked[tl.key] !== tl.value) audio.play('k_tick2', { vol: 0.3, dry: true });
       this.ticked[tl.key] = v;
-      // the label with its glyph (the glyph steps back to 1x, then out, when the recess is narrow)
-      const g = tl.glyph, tw0 = ui.measure(tl.label, 'small'), lyy = ty + 7;
-      const gs = g.width * 2 + 4 + tw0 <= cw - 10 ? 2 : g.width + 3 + tw0 <= cw - 8 ? 1 : 0;
-      const lw = (gs ? g.width * gs + 4 : 0) + tw0;
+      // the label with its little live 3D glyph
+      const tw0 = ui.measure(tl.label, 'small'), lyy = ty + 6, gsz = 16;
+      const lw = gsz + 3 + tw0;
       const gx0 = Math.round(cx + cw / 2 - lw / 2);
-      if (gs) ui.img(g, gx0, lyy + Math.round(ui.cap('small') / 2 - g.height * gs / 2), { w: g.width * gs, h: g.height * gs, alpha: ta });
-      ui.text(tl.label, gx0 + (gs ? g.width * gs + 4 : 0), lyy, { font: 'small', color: L.label, shadow: '#0a0604', alpha: ta });
+      drawTurntable(ui.ctx, tl.glyph, gx0, lyy + ui.liftOff + Math.round(ui.cap('small') / 2 - gsz / 2), gsz, gsz, { t: t + i * 0.7, turn: 0.5, alpha: ta, popAge: t - t0 });
+      ui.text(tl.label, gx0 + gsz + 3, lyy, { font: 'small', color: '#e8d6b0', alpha: ta });
       const land = kk2 >= 1 ? Math.max(0, 1 - (t - t0 - 0.7) * 5) : 0;
       const vs = tl.fmt(v), vcap = bigMeasure(ui, tl.fmt(tl.value), { cap: 18 }) > cw - 8 ? 14 : 18;
       bigText(ui, vs, cx + cw / 2, ty + 23 + (18 - vcap) / 2 - Math.round(land * 2), { cap: vcap, color: land > 0 ? '#ffffff' : L.value, color2: lost ? '#c8bca0' : undefined, outline: '#140a04', shadow: '#000000', align: 'center', alpha: ta });
       if (tl.badge && kk2 >= 1) {
-        // the record: a red wax seal under the number, pressed in with a bounce
-        const bw = Math.min(cw - 2, ui.measure(tl.badge, 'small') + 18), bxx = Math.round(cx + cw / 2 - bw / 2), byy = ty + 44;
-        const pulse = Math.max(0, 1 - (t - t0 - 0.7) * 2);
-        planes.draw(plate(bw, 13, 'ribbon', { rim: '#b8342c' }), bxx, byy - Math.round(pulse * 2));
-        ui.img(GLYPH.star(), bxx + 4, byy + 3 - Math.round(pulse * 2));
-        ui.text(tl.badge, bxx + 14, byy + 3 - Math.round(pulse * 2), { font: 'small', color: '#fff0e0', shadow: '#3a0a08' });
-      } else if (tl.sub) ui.text(tl.sub, cx + cw / 2, ty + 45, { font: 'small', color: L.label, shadow: '#0a0604', align: 'center', alpha: ta });
+        // the record: floating red-gold words that stamp in with a bounce and shimmer
+        const pulse = Math.max(0, 1 - (t - t0 - 0.7) * 2), byy = ty + 45 - Math.round(pulse * 3);
+        ui.wave(tl.badge, cx + cw / 2, byy, { font: 'small', color: '#ffb48a', align: 'center', glow: '#ff6a4a', glowA: 0.35 + 0.25 * Math.sin(t * 4), scale: 1 + pulse * 0.4 }, 1);
+      } else if (tl.sub) ui.text(tl.sub, cx + cw / 2, ty + 45, { font: 'small', color: '#cfc0a0', align: 'center', alpha: ta });
     });
 
     // ------------------------------------------------ MADE IT HOME: a window of dark water set into the board
     const T2 = titleEnd + 0.35 + tiles.length * 0.2 + 0.3;
     const wy = ty + th + 17, wh = Math.max(50, by + H - 50 - wy);
     const sa = Math.min(1, Math.max(0, (t - T2) * 4));
-    planes.draw(plate(rx0 - lx0 + 8, wh + 8, 'brass'), lx0 - 4, wy - 4, { alpha: sa });
     planes.draw(plate(rx0 - lx0, wh, 'well', { face: '#123a44' }), lx0, wy, { alpha: sa });
     // oak display shelves across the window (two when it is tall enough: a little cabinet), each lit along its
     // front edge, with a dark gap under it where the next shelf's shadow falls
@@ -276,9 +272,8 @@ export class RunSummaryCard {
       for (const bxk of [lx0 + 10, rx0 - 14]) { planes.draw(solid('#2b1d22'), bxk, sy + 7, { w: 4, h: 2, alpha: sa }); planes.draw(solid('#2b1d22'), bxk + 1, sy + 9, { w: 2, h: 1, alpha: sa }); }
     }
     const lbl = loot.length ? `MADE IT HOME - ${loot.length} THING${loot.length > 1 ? 'S' : ''}` : 'MADE IT HOME';
-    const pw = ui.measure(lbl, 'small') + 28;
-    planes.draw(plate(pw, 18, 'brass'), lx0 + 10, wy - 13, { alpha: sa });
-    ui.text(lbl, lx0 + 24, wy - 13 + Math.round((18 - ui.cap('small')) / 2), { font: 'small', color: '#2a1608', shadow: null, alpha: sa });
+    // v8h R10: the heading floats over the window's top edge (no brass plaque)
+    ui.wave(lbl, lx0 + 12, wy - 11, { font: 'body', color: '#ffd77a', alpha: sa }, 0.8);
     const floorY = wy + wh - 8;
     if (loot.length) {
       const slot = 56, per = Math.max(1, Math.floor((rx0 - lx0 - 10) / slot)), cap = per * shelves;

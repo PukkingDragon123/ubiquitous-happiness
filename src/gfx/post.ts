@@ -615,10 +615,13 @@ export class Post {
    */
   private renderStagesPixel(scene: THREE.Scene, cam: THREE.OrthographicCamera, stages: THREE.Object3D[]) {
     const r = this.renderer;
-    const k = Math.max(1, Math.round(stages[0].scale.x));
+    // v8h R10: no more low-res UI miniatures: the stages render at FULL device resolution (4x MSAA), their ink hull
+    // a crisp line about 0.8 UI px wide
+    const uiK = Math.max(1, stages[0].scale.x);
+    const k = 1;
     const devW = cam.right - cam.left, devH = cam.top - cam.bottom;
     const W = Math.max(1, Math.ceil(devW / k)), H = Math.max(1, Math.ceil(devH / k));
-    if (!this.stageRT) this.stageRT = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false });
+    if (!this.stageRT) this.stageRT = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, generateMipmaps: false, samples: 4 });
     if (this.stageRT.width !== W || this.stageRT.height !== H) this.stageRT.setSize(W, H);
     const sc = this.stageCam;
     sc.left = cam.left; sc.right = cam.left + W * k; sc.top = cam.top; sc.bottom = cam.top - H * k; sc.near = cam.near; sc.far = cam.far;
@@ -627,7 +630,7 @@ export class Post {
     const hidden: THREE.Object3D[] = [];
     for (const c of scene.children) if (c.visible && !stages.includes(c)) { c.visible = false; hidden.push(c); }
     const hp = INK.uHullPx.value, hr = INK.uHullRes.value.clone();
-    INK.uHullPx.value = 1; INK.uHullRes.value.set(W, H);
+    INK.uHullPx.value = Math.max(1.25, uiK * 0.8); INK.uHullRes.value.set(W, H);
     const cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha();
     r.setRenderTarget(this.stageRT); r.setClearColor(0x000000, 0); r.clear(true, true, true);
     r.render(scene, sc);

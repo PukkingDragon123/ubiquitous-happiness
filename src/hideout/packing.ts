@@ -22,7 +22,8 @@
 //   const p = new Packing(house); p.open({ beat, env }); each frame in packing mode: p.update(dt, ui, input, cam, ray, h, live)
 //   swimming out: p.cineUpdate(dt, ui, input, live) -> true when the run should start;  p.door / p.bars / p.look
 //   p.config() -> TableConfig (RunConfig + pack + mats, start area 'reef')
-import { glyph } from '../ui/obj/glyphs';
+import { drawGlyph3d } from '../ui/obj/icon3d';
+import { softBackdrop, swoosh, kitIcon } from '../ui/pixel/float';
 import { uiSize } from '../ui/pixel/hd';
 import { hpOf } from '../combat/types';
 import * as THREE from 'three';
@@ -36,12 +37,9 @@ import { keyName, PixelUI } from '../ui/pixel/ui';
 import { drawLiveIcon, iconPop } from '../backpack/iconFx';
 import type { Input } from '../core/input';
 import { UiStage } from '../ui/obj/stage';
-import { skin } from '../ui/pixel/skins';
 import { AbilityMedallion } from '../ui/obj/medallion';
 import { audio } from '../audio/audio';
 import { K, itemHead, itemBody } from './itemCard';
-import { wellArt } from './panelArt';
-import { rope } from './seaFx';
 import { Kit } from './kit';
 import { MAT } from './tex';
 import { Px } from '../ui/pixel/decor';
@@ -574,7 +572,13 @@ export class Packing {
     this.drawMastery(ui, ui.w - SAT.w - 10 - 118 - 30, by, live);
     const kk = 0.5 + 0.5 * Math.sin(this.t * 3.2);
     const bx = ui.w - SAT.w - 10, bw = SAT.w, bh = 30;
-    if (!this.drag) { ui.fill(bx - 3, by - 3, bw + 6, bh + 6, '#8ee06a', 0.1 + 0.12 * kk); ui.rect(bx - 2, by - 2, bw + 4, bh + 4, '#5fae3f'); }
+    // v8h R10: the ready call is a soft green glow behind the words (no outline box)
+    if (!this.drag) {
+      const c = ui.ctx, gx = bx + bw / 2, gy = by + bh / 2 + ui.liftOff;
+      const g = c.createRadialGradient(gx, gy, 2, gx, gy, bw * 0.6);
+      g.addColorStop(0, `rgba(142,224,106,${0.22 + 0.14 * kk})`); g.addColorStop(1, 'rgba(142,224,106,0)');
+      c.save(); c.translate(gx, gy); c.scale(1, 0.4); c.translate(-gx, -gy); c.fillStyle = g; c.fillRect(gx - bw, gy - bw, bw * 2, bw * 2); c.restore();
+    }
     const canAct = live && !this.drag && this.uiK > 0.6;
     // a run in progress (quit to home): RESUME RUN over the dive; a new dive would abandon it, so it says so
     const saved = META.activeRun as unknown as { floorIdx?: number; areaIdx?: number } | null;
@@ -761,10 +765,10 @@ export class Packing {
     // the name in gold on the top rail, the gold count plaque on the bottom rail
     ui.text('THE SATCHEL', x + SAT.w / 2, y + Math.round((20 - ui.cap('small')) / 2), { font: 'small', color: '#e8c468', shadow: '#0a0402', align: 'center' });
     const used = this.cellsUsed(), cnt = ui.count('pack:cells', used, { dur: 0.35 });
+    // v8h R10: the count floats on the bottom rail (gold, it pops when it changes), no plaque
     const pw = 66, ph = 20, px = Math.round(x + SAT.w / 2 - pw / 2), py = y + SAT.pocketY + 4;
-    ui.frame('brass', px, py, pw, ph);
     const pulse = ui.countPulse('pack:cells');
-    ui.text(`${cnt}/${GRID_W * GRID_H}`, px + pw / 2, py + Math.round((ph - ui.cap('body')) / 2) - (pulse > 0.5 ? 1 : 0), { font: 'body', color: used >= GRID_W * GRID_H ? '#8a1a10' : '#3a2008', shadow: '#f8dc90', align: 'center' });
+    ui.text(`${cnt}/${GRID_W * GRID_H}`, px + pw / 2, py + Math.round((ph - ui.cap('title')) / 2), { font: 'title', color: used >= GRID_W * GRID_H ? '#ff9a84' : '#ffd77a', align: 'center', scale: 1 + pulse * 0.25, glow: pulse > 0.05 ? '#ffd77a' : undefined, glowA: pulse * 0.6 });
     // what is in the pockets
     const [gx0, gy0] = [x + SAT.gx, y + SAT.gy];
     this.gridAt = [gx0 + shake, gy0];
@@ -813,8 +817,9 @@ export class Packing {
   }
   /** the tally: what the packed gear makes of you, counting as it changes */
   private drawTally(ui: PixelUI, x: number, y: number, w: number) {
+    // v8h R10: the tally floats over a feathered haze (no plank box)
     const h = 56;
-    ui.img(wellArt(w, h, 'plank'), x, y);
+    softBackdrop(ui.ctx, x - 4, y - 2 + ui.liftOff, w + 8, h + 4, 0.7);
     ui.block(x, y, w, h);
     const packed = this.pack.filter((p) => p.gx >= 0 && !this.bagArrive.has(p.uid));
     const s = applyItems({ ...BASE_STATS, abilities: [], skills: [], sets: {}, gear: {} }, packed);
@@ -828,10 +833,9 @@ export class Packing {
       const fl = this.statFlash.get(row.k);
       if (fl) { fl.t -= ui.dt; if (fl.t <= 0) this.statFlash.delete(row.k); }
       if (fl) ui.fill(cx - 3, cy - 1, cw + 6, 13, fl.up ? '#7ef08a' : '#ff7a6a', 0.14 * Math.min(1, fl.t * 2));
-      // v8g: the stat glyphs (src/ui/obj/glyphs.ts), the same hand-placed icons as the bag's stat rows
-      const gl = glyph(row.icon);
-      ui.img(gl, cx - 1, cy + Math.round((12 - gl.height) / 2));
-      ui.text(row.label, cx + 15, cy + 1, { font: 'small', color: K.dim, shadow: K.ink2 });
+      // v8h R10: the stat glyphs as tiny live 3D models (src/ui/obj/icon3d.ts), the same as the bag's stat rows
+      drawGlyph3d(ui.ctx, row.icon, cx - 3, cy - 2 + ui.liftOff, 16, ui.t, { alpha: ui.fadeAlpha });
+      ui.text(row.label, cx + 15, cy + 1, { font: 'small', color: '#e0d2b4' });
       const shown = ui.count('pack:st:' + row.k, v, { sfx: false });
       const color = v > b ? K.kelpL : v < b ? K.coralL : K.cream;
       ui.text(row.fmt(shown), cx + cw, cy, { font: 'body', color, outline: K.ink2, align: 'right' });
@@ -874,10 +878,8 @@ export class Packing {
     const ry = ui.h - 66 + y0, x0 = 14, step = 42, n = Math.max(3, this.medals.length);
     const rw = n * step + 10;
     // the label and a slim gold cord (sagging gently between the hang points; never drawn over a medallion)
-    // v8g: the label on a little painted ochre plaque (the wood kit)
-    const lw = Math.ceil(ui.measure('ABILITIES', 'small')) + 14;
-    ui.img(skin('brass', lw, 13), x0, ry - 16);
-    ui.text('ABILITIES', x0 + 7, ry - 13, { font: 'small', color: '#2a1606', shadow: '#f8dc8a' });
+    // v8h R10: the label floats above the cord (gold, a gentle wave), no plaque
+    ui.wave('ABILITIES', x0 + 2, ry - 17, { font: 'body', color: '#ffd77a' }, 0.8);
     for (let xx = 0; xx < rw; xx++) {
       const u = (xx % step) / step, yy = ry + Math.round(Math.sin(u * Math.PI) * 2);
       ui.fill(x0 + xx, yy, 1, 2, '#1e0e04', 0.85); ui.fill(x0 + xx, yy, 1, 1, '#d8b060');
@@ -902,9 +904,7 @@ export class Packing {
       if (hov) { const it = skillItem(m.id); ui.tooltip([{ text: SKILL_NAMES[m.id] ?? (ABILITY_NAME as Record<string, string>)[m.id] ?? m.id, font: 'title', color: K.brass2 }, { text: it ? `from your ${it.name}` : 'granted by your gear', color: K.cream2, font: 'small' }], { kind: 'dark', maxW: 170 }); }
     }
     if (!this.medals.length) {
-      const hw = Math.ceil(ui.measure('pack gear to gain abilities', 'small')) + 14;
-      ui.img(skin('dark', hw, 17), x0, ry + 7);
-      ui.text('pack gear to gain abilities', x0 + 7, ry + 12, { font: 'small', color: '#fbf1d6', shadow: '#06141a' });
+      ui.text('pack gear to gain abilities', x0 + 4, ry + 10 + Math.round(Math.sin(this.t * 2) * 1), { font: 'small', color: '#d8ecf0' });
     }
   }
   /** the kit wall's name board, hung over the wall; page knobs when there is more than one page */
@@ -912,13 +912,11 @@ export class Packing {
     const top = this.scr(new THREE.Vector3(WALL.x, WALL.y0 + WALL.h + 0.34, WALL.z + 0.1), ui);
     if (!top) return null;
     const w = 150, h = 30, x = Math.round(top[0] - w / 2), y = Math.max(34, top[1] - h) + dy;
-    for (const rx of [x + 14, x + w - 18]) rope(ui, rx, 0, y + 2, true);
-    ui.seat(x, y, w, h);
-    ui.img(wellArt(w, h, 'plank'), x, y);
+    // v8h R10: the name FLOATS (gold, waving), the page line under it; no board
     ui.block(x, y, w, h);
-    ui.text('THE KIT WALL', x + w / 2, y + 4, { font: 'title', color: K.brass2, outline: K.ink2, align: 'center' });
+    ui.wave('THE KIT WALL', x + w / 2, y + 3, { font: 'title', color: '#ffd77a', align: 'center' }, 1);
     const sub = total ? (pages > 1 ? `page ${this.page + 1} of ${pages}  ·  ${total} things` : `${total} thing${total > 1 ? 's' : ''} to take`) : 'nothing hanging';
-    ui.text(sub, x + w / 2, y + 4 + ui.lh('title') - 3, { font: 'small', color: K.cream2, outline: K.ink2, align: 'center' });
+    ui.text(sub, x + w / 2, y + 4 + ui.lh('title') - 3, { font: 'small', color: '#f0e2c4', align: 'center' });
     if (pages > 1 && !this.drag) {
       if (ui.button('pack:pageL', '', x - 22, y + 6, 18, 18, { style: 'brass', icon: 'left', disabled: this.page <= 0 })) { this.page--; this.focus = null; audio.play('page1', { vol: 0.3 }); }
       if (ui.button('pack:pageR', '', x + w + 4, y + 6, 18, 18, { style: 'brass', icon: 'right', disabled: this.page >= pages - 1 })) { this.page++; this.focus = null; audio.play('page1', { vol: 0.3 }); }
@@ -932,8 +930,7 @@ export class Packing {
       const r = this.wallRects[i];
       if (!r || !e || e.kind !== 'mat' || this.hookArrive.has(e.key)) return;
       const s = `x${e.n}`, w = ui.measure(s, 'small') + 6, x = r[0] + r[2] - w + 2, y = r[1] - 4;
-      ui.fill(x, y, w, 11, '#0b1622', 0.75); ui.fill(x, y, w, 1, '#c8913a', 0.8);
-      ui.text(s, x + 3, y + 2, { font: 'small', color: K.brass2, shadow: null });
+      ui.text(s, x + 3, y + 2, { font: 'small', color: '#ffd77a' });
     });
     // the keyboard focus on the wall
     if (this.kbd && this.focus?.area === 'wall') { const r = this.wallRects[this.focus.i]; if (r) { const p = Math.round(Math.sin(this.t * 6) * 1.5); ui.brackets(r[0] - 3 - p, r[1] - 3 - p, r[2] + 6 + p * 2, r[3] + 6 + p * 2, '#f2c66d', 5); } }
@@ -947,12 +944,12 @@ export class Packing {
       if (nm === this.mastery) { audio.play('k_err1', { vol: 0.25, dry: true }); return; }
       this.mastery = nm; audio.play('k_tick2', { vol: 0.4, dry: true, rate: 0.8 + nm * 0.05 }); audio.play('clank2', { vol: 0.15 });
     };
-    ui.seat(x, y, w, h);
-    ui.frame('brass', x, y, w, h);
-    ui.text('MASTERY', x + 8, y + 4, { font: 'small', color: '#5a3410', shadow: null });
+    // v8h R10: floating words (MASTERY, its name, the big number), no brass plate
+    ui.text('MASTERY', x + 8, y + 3, { font: 'small', color: '#e8c468' });
     const num = ui.count('pack:mastery', this.mastery, { dur: 0.2, sfx: false });
-    ui.text(String(num), x + w - 16, y + Math.round((h - ui.cap('title')) / 2) - 1, { font: 'title', color: this.mastery ? '#8a1a10' : '#3a2008', shadow: '#f8dc90', align: 'center' });
-    ui.text(m.name, x + 8, y + 4 + ui.lh('small'), { font: 'small', color: '#3a2008', shadow: '#f0cc80' });
+    const mp = ui.countPulse('pack:mastery');
+    ui.text(String(num), x + w - 16, y + Math.round((h - ui.cap('title')) / 2) - 1, { font: 'title', color: this.mastery ? '#ff9a84' : '#ffd77a', align: 'center', scale: 1.25 + mp * 0.3, glow: this.mastery ? '#ff6a4a' : undefined, glowA: 0.35 });
+    ui.text(m.name, x + 8, y + 3 + ui.lh('small'), { font: 'body', color: '#f6e6c4' });
     const hov = ui.hover(x, y, w, h);
     if (live && !this.drag) {
       if (ui.button('pack:mLess', '', x - 18, y + 6, 16, 18, { style: 'dark', icon: 'left', disabled: this.mastery <= 0, sfx: '' })) setM(this.mastery - 1);
@@ -979,14 +976,12 @@ export class Packing {
     const y = Math.max(6, Math.min(ui.h - h - 6, Math.round(r[1] + r[3] / 2 - h / 2)));
     const a = Math.min(1, ui.anim('pack:card:' + s.id + s.from) * 8);
     const col = RARITY_COLOR[getItem(s.id).rarity];
-    ui.seat(x, y, w, h, a);
-    ui.frame('dark', x, y, w, h, a);
-    ui.fill(x + 4, y + 2, w - 8, 1, col, 0.8 * a);
-    // the notch toward the thing
+    // v8h R10: the card floats (a feathered haze, a rarity swoosh along the top), a chevron points at the thing
+    softBackdrop(ui.ctx, x - 6, y - 4 + ui.liftOff, w + 12, h + 8, 0.82 * a);
+    swoosh(ui.ctx, x + 6, x + w - 6, y + 2 + ui.liftOff, a, col, this.t, 1.2);
     const ny = Math.max(y + 8, Math.min(y + h - 10, Math.round(r[1] + r[3] / 2)));
-    const nx = x + w / 2 < r[0] + r[2] / 2 ? x + w : x - 1;
-    const dir = nx > x ? 1 : -1;
-    for (let i = 0; i < 4; i++) ui.fill(nx + dir * i, ny - 3 + i, 1, 7 - i * 2, i === 0 ? '#2a3a40' : '#16232f', a);
+    const dir = x + w / 2 < r[0] + r[2] / 2 ? 1 : -1;
+    kitIcon(ui.ctx, dir > 0 ? 'right' : 'left', (dir > 0 ? x + w + 1 : x - 9) + Math.round(Math.sin(this.t * 5) * dir), ny - 4 + ui.liftOff, 8, col, this.t, a);
     let yy = y + 7;
     yy += itemHead(ui, s.id, x + 8, yy, w - 16, opts);
     yy += itemBody(ui, s.id, x + 8, yy, w - 16, opts);
@@ -994,16 +989,15 @@ export class Packing {
     const verb = s.from === 'bag' ? 'unpack' : 'pack it';
     const kx = x + 8, ky = y + h - ui.lh('small') - 5;
     const kw = ui.keycap(this.kbd ? 'SPC' : keyName('CLICK'), kx, ky - 1, true);
-    ui.text(verb, kx + kw + 4, ky + 1, { font: 'small', color: K.dim, shadow: null });
-    ui.text(s.from === 'bag' ? 'drag: move' : 'drag: place', x + w - 8, ky + 1, { font: 'small', color: K.dim2, shadow: null, align: 'right' });
+    ui.text(verb, kx + kw + 4, ky + 1, { font: 'small', color: '#e8dcc0' });
+    ui.text(s.from === 'bag' ? 'drag: move' : 'drag: place', x + w - 8, ky + 1, { font: 'small', color: '#bfb49c', align: 'right' });
   }
   private flashCard(ui: PixelUI, cx: number, cy: number, title: string, sub = '') {
     const w = Math.max(ui.measure(title, 'title'), ui.measure(sub, 'small')) + 22, h = ui.lh('title') + (sub ? ui.lh('small') : 0) + 12;
     const x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
-    ui.seat(x, y, w, h);
-    ui.frame('dark', x, y, w, h);
-    ui.text(title, x + w / 2, y + 6, { font: 'title', color: K.coralL, shadow: K.ink2, align: 'center' });
-    if (sub) ui.text(sub, x + w / 2, y + 6 + ui.lh('title'), { font: 'small', color: K.dim, shadow: K.ink2, align: 'center' });
+    softBackdrop(ui.ctx, x - 8, y - 4, w + 16, h + 8, 0.8);
+    ui.text(title, x + w / 2, y + 6, { font: 'title', color: '#ff9a84', align: 'center', glow: '#ff6a4a', glowA: 0.3 });
+    if (sub) ui.text(sub, x + w / 2, y + 6 + ui.lh('title'), { font: 'small', color: '#e8dcc0', align: 'center' });
   }
   private emptyNote(ui: PixelUI) {
     const p = this.scr(new THREE.Vector3(WALL.x, WALL.y0 + WALL.h * 0.5, WALL.z + 0.2), ui);

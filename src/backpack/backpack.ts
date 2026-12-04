@@ -341,15 +341,10 @@ export class BackpackScreen implements Screen {
     const cap = `${fg.count('bp:used', used)}/${GRID_CELLS}`;
     const tw = fg.measure('BACKPACK', 'title'), cw = fg.measure(cap, 'body') + 10, ph = fg.cap('title') + 9;
     const pw = tw + 20 + cw + 4, px = Math.round(x + aw / 2 - pw / 2), py = y - 4;
-    fg.frame('brass', px, py, pw, ph);
-    fg.text('BACKPACK', px + 9, py + Math.round((ph - fg.cap('title')) / 2), { font: 'title', color: '#3a2008', shadow: '#f8dc90' });
-    const cx0 = px + pw - cw - 3;
-    // the counter: a little window let into the plate (a dark rim, a shadowed top row, a lit lower lip)
-    fg.fill(cx0, py + 3, cw, ph - 6, K.ink2);
-    fg.fill(cx0 + 1, py + 4, cw - 2, ph - 8, full ? '#5a1810' : K.teal1);
-    fg.fill(cx0 + 1, py + 4, cw - 2, 1, full ? '#3a0c08' : '#0b2a30');
-    fg.fill(cx0, py + ph - 3, cw, 1, '#f8d880');
-    fg.text(cap, cx0 + cw / 2, py + Math.round((ph - fg.cap('body')) / 2), { font: 'body', color: full ? K.coralL : K.cream, shadow: K.ink2, align: 'center' });
+    // v8h R10: no name plate: BACKPACK floats over the flap in waving gold, the count beside it pops as it changes
+    fg.wave('BACKPACK', px + 9, py - 6, { font: 'title', color: '#ffd77a' }, 1);
+    const cpul = fg.countPulse('bp:used');
+    fg.text(cap, px + pw - cw / 2 - 3, py - 4 + Math.round((fg.cap('title') - fg.cap('body')) / 2), { font: 'body', color: full ? '#ff9a84' : '#f0e4c8', align: 'center', scale: 1 + cpul * 0.3 });
     // an empty bag says what it is for
     if (!run.items.some((i) => i.gx >= 0) && !this.held) {
       const msg = 'Drag your finds into the pockets', mw = fg.measure(msg, 'body') + 20, my = Math.round(y + TOP + (GRID_H * C) / 2 - fg.lh('body') / 2) - 3;

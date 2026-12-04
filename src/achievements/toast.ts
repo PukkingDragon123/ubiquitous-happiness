@@ -10,7 +10,8 @@
 // open) it waits -- or ducks out with its clock paused -- until a lane frees up.
 import type { Game } from '../game/game';
 import { PixelUI } from '../ui/pixel/ui';
-import { KIT } from '../ui/pixel/skins';
+import { softBackdrop } from '../ui/pixel/float';
+import { star4 } from '../ui/obj/icon3d';
 import { audio } from '../audio/audio';
 import { easeOutBack } from '../core/math';
 import { medal } from './medals';
@@ -179,33 +180,23 @@ export class Toasts {
     else if (lane.from === 'top') y = Math.round(c.y - off * (c.y + H + 10));
     else if (lane.from === 'right') x = Math.round(c.x + off * (ui.w - c.x + 6));
     else x = Math.round(c.x - off * (c.x + W + 10));
-    const ctx = ui.ctx;
-    ui.fill(x + 3, y + 3, W, H, '#000000', 0.3);
-    ui.frame(lane.compact ? 'dark' : 'wood', x, y, W, H);
-    // a shine sweep across the inset
-    const ins = lane.compact ? 4 : 7;
-    const sx = x + ((t * 240) % (W + 90)) - 45;
-    ctx.save(); ctx.beginPath(); ctx.rect(x + ins, y + ins, W - 2 * ins, H - 2 * ins); ctx.clip();
-    for (let i = 0; i < H; i++) { ui.fill(sx + i * 0.5, y + i, 7, 1, '#ffffff', 0.12); ui.fill(sx + 11 + i * 0.5, y + i, 2, 1, '#ffffff', 0.09); }
-    ctx.restore();
+    // v8h R10: no board: the toast FLOATS over a soft haze: the medal swinging, the words in gold / cream with a
+    // shimmer passing over them, the reward bobbing on the right, four-point sparkles around it
+    softBackdrop(ui.ctx, x - 8, y - 4, W + 16, H + 8, 0.75);
     if (lane.compact) {
-      // one line: the reward in a little slot, the unlock text
-      ui.frame('slot', x + 5, y + 4, 20, 20);
-      ui.img(cosmeticIcon(c.reward), x + 5, y + 4, { w: 20, h: 20 });
-      ui.text(unlock, x + 30, y + Math.round((H - ui.cap('body')) / 2), { font: 'body', color: KIT.cream[3], outline: KIT.ink });
+      ui.img(cosmeticIcon(c.reward), x + 5, y + 4 + Math.round(Math.sin(t * 4) * 1), { w: 20, h: 20 });
+      ui.text(unlock, x + 30, y + Math.round((H - ui.cap('body')) / 2), { font: 'body', color: '#fbf0d6', glow: '#ffd77a', glowA: 0.2 + 0.2 * Math.sin(t * 5) });
       return;
     }
-    // the medal swinging on the left end, the reward in a recessed slot on the right
     ui.img(medal(a?.emblem ?? 'crown', a?.tier ?? 'gold'), x + 8, y + 6 + Math.round(Math.sin(t * 5) * 1));
     const ix = x + W - 38;
-    ui.frame('slot', ix, y + 9, 28, 28);
-    ui.img(cosmeticIcon(c.reward), ix + 4, y + 13);
+    ui.img(cosmeticIcon(c.reward), ix + 4, y + 13 + Math.round(Math.sin(t * 3.4) * 1.5));
     for (let i = 0; i < 5; i++) {
-      const ph = t * 3 + i * 1.7;
-      if (Math.sin(ph) > 0.4) { const tx = [x + 6, x + 34, x + 30, ix - 3, ix + 30][i], ty = y + [5, 9, 38, 8, 36][i]; ui.fill(tx, ty - 1, 1, 3, '#fff6c0'); ui.fill(tx - 1, ty, 3, 1, '#fff6c0'); }
+      const ph = t * 3 + i * 1.7, sk = Math.max(0, Math.sin(ph));
+      if (sk > 0.2) { const sx = [x + 6, x + 34, x + 30, ix - 3, ix + 30][i], sy = y + [5, 9, 38, 8, 36][i]; ui.ctx.save(); star4(ui.ctx, sx, sy, 1.5 + sk * 2, '#fff6c0', sk); ui.ctx.restore(); }
     }
     const tx = x + 42;
-    ui.text(label, tx, y + 11, { font: 'small', color: KIT.brass[3], outline: KIT.ink });
-    ui.text(unlock, tx, y + 24, { font: 'body', color: KIT.cream[3], outline: KIT.ink });
+    ui.wave(label, tx, y + 10, { font: 'small', color: '#ffd77a' }, 0.6);
+    ui.text(unlock, tx, y + 23, { font: 'body', color: '#fbf0d6', glow: '#ffd77a', glowA: Math.max(0, Math.sin(t * 2.4)) * 0.3 });
   }
 }

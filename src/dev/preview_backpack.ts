@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import type { Game, Screen } from '../game/game';
 import { Run } from '../game/run';
-import { ITEM_LIST, itemIcon, RARITY_COLOR, rollItem, findSpot } from '../game/items';
+import { ITEM_LIST, RARITY_COLOR, rollItem, findSpot } from '../game/items';
+import { itemStill } from '../ui/obj/icon3d';
 import { BackpackScreen } from '../backpack/backpack';
 import { Rng } from '../core/rng';
 
@@ -28,7 +29,8 @@ function sheet(game: Game): Screen {
     const x = (k % cols) * cw, y = Math.floor(k / cols) * ch;
     ctx.fillStyle = (k + Math.floor(k / cols)) % 2 ? '#323846' : '#2c3240';
     ctx.fillRect(x, y, cw, ch);
-    const ic = itemIcon(d.id, lv);
+    const ic = itemStill(d.id);
+    if (!ic) return;
     const s = Math.max(ic.width, ic.height) > 96 ? 0.5 : 1;
     ctx.drawImage(ic, x + (cw - ic.width * s) / 2, y + 4, ic.width * s, ic.height * s);
     ctx.fillStyle = RARITY_COLOR[d.rarity]; ctx.font = '10px monospace';

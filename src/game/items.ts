@@ -6,10 +6,8 @@
 //   rollItem(run.rng, 'loot', stats.luck)     a random item id from a pool, rarer with luck
 //   installItemSystem(run)                    recompute run.statFn + item hooks from the 5x5 grid (call after
 //                                             every backpack change; the backpack screen does it on close)
-//   itemIcon(id, level)                       painted pixel-art canvas, 32 px per grid cell
-//   itemMesh(id, level)                       the icon extruded into a voxel object (0.5 m per cell)
 //   setBonuses(run)                           build sets: tag counts + active 2/4/6 tiers (mage, warrior, ...)
-//   skillLevels(run) / skillIcon(skillId)     levels + icons of the skills granted by placed items
+//   skillLevels(run)                           levels of the skills granted by placed items
 //
 // Builds: items carry archetype tags (mage, warrior, summoner, tinkerer, rogue) and element tags (fire, frost,
 // shock, poison, water). Placed items of a tag stack into set bonuses at 2 / 4 / 6 (SETS below; stats here,
@@ -21,11 +19,8 @@
 // Hooks receive the event data the dive fires: 'hit' {target,dmg}, 'kill' {kind,x,y}, 'lineSnap' {x,y,how},
 // 'baitStolen' {bait}, 'hooked' {}, 'hurt' {dmg}, 'dash' {}, 'tick' {dt}, 'enterNode' {type}. When an item
 // does something visible it fires run.fire('proc', { id, text, x?, y? }) so the dive can pop floating text.
-import type * as THREE from 'three';
 import { BASE_STATS, Run, type AbilityId, type ItemInst, type Stats } from './run';
 import type { Rng } from '../core/rng';
-import { paintIcon } from '../backpack/icons';
-import { voxelMesh } from '../backpack/voxel';
 import { MAX_MASKS } from '../combat/types';
 
 export type ItemKind = 'tool' | 'material' | 'trinket' | 'ability' | 'weapon' | 'armor';
@@ -787,7 +782,6 @@ export function skillLevels(run: Run): Record<string, number> {
 /** the item that grants a skill (for icons / tooltips) */
 export function skillItem(skillId: string): ItemDef | null { return DEFS.find((d) => d.skill === skillId) ?? DEFS.find((d) => d.grants === skillId) ?? null; }
 /** a skill's icon: the granting item's painted icon */
-export function skillIcon(skillId: string): HTMLCanvasElement | null { const d = skillItem(skillId); return d ? itemIcon(d.id) : null; }
 
 /** highest level of each granted ability among placed cores (abilities scale with it) */
 export function abilityLevels(run: Run): Partial<Record<AbilityId, number>> {
@@ -879,41 +873,8 @@ export const ABILITY_NAME: Record<AbilityId, string> = {
 };
 
 // ------------------------------------------------------------------ art
-const iconCache = new Map<string, HTMLCanvasElement>();
-/** painted pixel-art icon: 32 px per cell of the (unrotated) shape */
-export function itemIcon(id: string, level = 1): HTMLCanvasElement {
-  const key = id + '|' + level;
-  let c = iconCache.get(key);
-  if (!c) { c = ICON_TILE[id] ? tiledIcon(getItem(id), level) : paintIcon(getItem(id), level); iconCache.set(key, c); }
-  return c;
-}
-
-/**
- * v3 gave some materials bigger shapes than their painters were drawn for (1 cell). Until the icon painter draws
- * them at the new size, their 1-cell art is tiled into every cell of the new shape (a little heap: alternate
- * cells mirrored). Remove an id here once src/backpack/icons.ts paints it natively at its shape.
- */
-export const ICON_TILE: Record<string, true> = {};
-function tiledIcon(d: ItemDef, level: number): HTMLCanvasElement {
-  const one = paintIcon({ ...d, shape: [[0, 0]] }, level);
-  const { w, h } = shapeSize(d.shape);
-  const cv = document.createElement('canvas');
-  cv.width = w * 32; cv.height = h * 32;
-  const x = cv.getContext('2d')!;
-  x.imageSmoothingEnabled = false;
-  d.shape.forEach(([cx, cy], i) => {
-    x.save();
-    if (i % 2) { x.translate(cx * 32 + 32, cy * 32); x.scale(-1, 1); x.drawImage(one, 0, 0); }
-    else x.drawImage(one, cx * 32, cy * 32);
-    x.restore();
-  });
-  return cv;
-}
+// (v8h R10: icons are live 3D turntables, src/ui/obj/icon3d.ts; world pickups are itemModel, src/backpack/models.ts)
 
 /** metres per grid cell for itemMesh (world pickups use it as-is; the backpack scales it to its pockets) */
 export const ITEM_CELL_M = 0.5;
 
-/** the icon extruded into a voxel object, centred, facing +z, 0.5 m per cell; rare items sparkle */
-export function itemMesh(id: string, level = 1): THREE.Object3D {
-  return voxelMesh(getItem(id), level, itemIcon(id, level));
-}

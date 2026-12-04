@@ -2,20 +2,18 @@
 // photographs 3D objects and little dioramas into 2D canvases.
 //
 //   photo(obj, 96, 64, { yaw, pitch, bg })      a lit studio shot of any object (canvas, display-ready sRGB)
-//   modelIcon('copperOre', 32)                   an item icon FORGED from its model (src/backpack/iconForge.ts)
 //   diorama(build, 120, 90)                      a card vignette: sea backdrop, god rays, sand, the subject
 //
 // Everything is cached by key; the studio runs in its own GL context so it never disturbs the game's renderer.
 import * as THREE from 'three';
 import { ITEMS } from '../../game/items';
-import { forgeItemIcon } from '../../backpack/icons';
 import { inkHull, removeHulls } from '../../gfx/ink';
 
 // v8f thin ink for studio shots: an inverted hull `HULL_PX` px wide at the render's own resolution (scaled with ss)
 const HULL_PX = { value: 3 }, HULL_RES = { value: new THREE.Vector2(256, 256) };
 
 let R: THREE.WebGLRenderer | null = null;
-/** the studio's private offscreen renderer (shared with the icon forge, src/backpack/iconForge.ts) */
+/** the studio's private offscreen renderer (shared with the 3D turntable icons, src/ui/obj/icon3d.ts) */
 export function studioRenderer(): THREE.WebGLRenderer | null { return renderer(); }
 function renderer(): THREE.WebGLRenderer | null {
   if (R) return R;
@@ -70,17 +68,6 @@ export function photo(obj: THREE.Object3D, w: number, h: number, o: PhotoOpts = 
   holder.remove(obj);
   out.getContext('2d')!.drawImage(r.domElement, 0, 0, w, h);
   return out;
-}
-
-/**
- * an item icon forged from its 3D model (src/backpack/iconForge.ts; w x h = the item's cells x `cell`), or null
- * when no GL is available (callers fall back to painted art). Kept for the medallions and older callers.
- */
-export function modelIcon(id: string, cell = 32, level = 1): HTMLCanvasElement | null {
-  const d = ITEMS[id];
-  if (!d || !renderer()) return null;
-  void level;
-  return forgeItemIcon(d, cell);
 }
 
 // ------------------------------------------------------------------ card dioramas

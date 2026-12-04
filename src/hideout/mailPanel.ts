@@ -14,9 +14,10 @@ import { META, type MailItem } from '../meta/meta';
 import { ITEMS, getItem, RARITY_COLOR } from '../game/items';
 import { audio } from '../audio/audio';
 import { easeInOut } from '../core/math';
-import { K, KIND_LABEL } from './itemCard';
+import { K, KIND_LABEL, gem } from './itemCard';
+import { drawTurntable, propTurntable, itemTurntable } from '../ui/obj/icon3d';
 import { drawLiveIcon } from '../backpack/iconFx';
-import { wellArt, rowArt, pearlArt, emptyMailArt } from './panelArt';
+import { wellArt } from './panelArt';
 import { SeaFx } from './seaFx';
 import { uiSize } from '../ui/pixel/hd';
 import { pop, panelLife, panelRect, frame, detail, fitCell } from './panels';
@@ -97,7 +98,7 @@ export class MailPanel {
     const live = list.filter((m) => !this.leaving.has(m.uid));
     // ---- header: the count, the purse
     const hy = inner.y + 3;
-    ui.icon('mail', inner.x + 10, hy + 3);
+    drawTurntable(ui.ctx, itemTurntable('bottleMessage'), inner.x + 6, hy - 3 + ui.liftOff, 16, 16, { t: ui.t, turn: 0.5, alpha: ui.fadeAlpha });
     const head = live.length ? `${live.length} PARCEL${live.length > 1 ? 'S' : ''} FROM THE SEA` : 'NOTHING WAITING';
     ui.text(head, inner.x + 24, hy + 1, { font: 'body', color: K.cream, shadow: K.ink2 });
     ui.text(live.length ? 'mailed with Marge, or carried home' : 'Marge brings what you send from her post office', inner.x + 24 + ui.measure(head, 'body') + 8, hy + 3, { font: 'small', color: K.dim2, shadow: K.ink2 });
@@ -147,23 +148,22 @@ export class MailPanel {
   /** the purse: a dark plaque with a pearl and the count (counting up as pearls land, bumping on each) */
   private drawPurse(ui: PixelUI, x: number, y: number, w: number, h: number, dt: number) {
     this.bump = Math.max(0, this.bump - dt * 4);
-    ui.img(wellArt(w, h), x, y);
-    const pa = pearlArt(9), b = this.bump > 0 ? 1 : 0;
-    const px = x + 6, py = y + Math.round((h - uiSize(pa)[1]) / 2) - b;
-    ui.img(pa, px, py);
-    this.purseAt = [px + 4, py + 4];
+    // v8h R10: no plaque: a live 3D pearl and the count floating in gold (it pops as pearls land)
+    const b = this.bump;
+    const ps = 18, px = x + 2, py = y + Math.round((h - ps) / 2);
+    drawTurntable(ui.ctx, propTurntable('pearlCoin', 72), px, py + ui.liftOff, ps, ps, { t: ui.t, turn: 0.6, alpha: ui.fadeAlpha, hover: b });
+    this.purseAt = [px + ps / 2, py + ps / 2];
     const shown = Math.round(Math.min(this.purse, pearls() + 999));
-    ui.text(String(shown), px + 14, y + Math.round((h - ui.cap('title')) / 2) - b, { font: 'title', color: this.bump > 0.5 ? K.brassW : K.brass2, outline: K.ink2 });
-    ui.text('PEARLS', x + w - 5, y + Math.round((h - ui.cap('small')) / 2) + 1, { font: 'small', color: K.dim, shadow: K.ink2, align: 'right' });
-    if (this.bump > 0.6) { ui.fill(px + 4, py - 3, 1, 2, K.brassW); ui.fill(px - 3, py + 4, 2, 1, K.brassW); ui.fill(px + 10, py + 4, 2, 1, K.brassW); }
+    ui.text(String(shown), px + ps + 3, y + Math.round((h - ui.cap('title')) / 2), { font: 'title', color: b > 0.5 ? '#fff4c0' : '#ffd77a', scale: 1 + b * 0.25, glow: b > 0.05 ? '#ffd77a' : undefined, glowA: b * 0.6 });
+    ui.text('PEARLS', x + w - 5, y + Math.round((h - ui.cap('small')) / 2) + 1, { font: 'small', color: '#d8ccb0', align: 'right' });
   }
   /** "+N (pearl)" price tag; align right: ends at x */
   private price(ui: PixelUI, v: number, x: number, y: number, align: 'left' | 'right' = 'left', dim = false, font: 'body' | 'small' = 'body') {
-    const t = `+${v}`, tw = ui.measure(t, font), pa = pearlArt(font === 'small' ? 6 : 7);
-    const x0 = align === 'right' ? x - tw - uiSize(pa)[0] - 2 : x;
-    ui.text(t, x0, y, { font, color: dim ? K.brass1 : K.brass2, shadow: K.ink2 });
-    ui.img(pa, x0 + tw + 2, y + Math.round((ui.cap(font) - uiSize(pa)[1]) / 2) + 1);
-    return tw + uiSize(pa)[0] + 2;
+    const t = `+${v}`, tw = ui.measure(t, font), ps = font === 'small' ? 9 : 11;
+    const x0 = align === 'right' ? x - tw - ps - 2 : x;
+    ui.text(t, x0, y, { font, color: dim ? '#c8a868' : '#ffd77a' });
+    drawTurntable(ui.ctx, propTurntable('pearlCoin', 72), x0 + tw + 2, y + Math.round((ui.cap(font) - ps) / 2) + ui.liftOff, ps, ps, { t: ui.t, still: true, alpha: ui.fadeAlpha * (dim ? 0.6 : 1) });
+    return tw + ps + 2;
   }
 
   /** the rows (my own list: eased rows close the gap a parcel leaves); returns the hovered parcel */
@@ -203,13 +203,13 @@ export class MailPanel {
     const d = known ? getItem(m.id) : null;
     const sel = this.sel === m.uid;
     const st = sel ? 'sel' : hov ? 'hover' : 'off';
-    ui.img(rowArt(w, ROW - 2, st, i, 26), x, y, { alpha });
+    void st; ui.rowFx('mail' + i, x, y, w, ROW - 2, sel, hov);
     if (l?.kind === 'dispose') ui.fill(x + 1, y + 1, w - 2, ROW - 4, K.coral, 0.4 * (1 - alpha) + 0.25 * Math.max(0, Math.sin(alpha * Math.PI)));
     if (l?.kind === 'receive') ui.fill(x + 1, y + 1, w - 2, ROW - 4, K.kelp, 0.3 * (1 - alpha));
     // the photo in its cubby, a rarity gem, the stack count
     if (known) drawLiveIcon(ui, m.id, { x: x + 3, y: y + 3, w: 24, h: 24, cell: fitCell(getItem(m.id).shape, 24, 24), level: m.level, key: `mail${m.id}${i}`, alpha, still: true });
     else ui.item(m.id, x + 5, y + 5, 20, 20, m.level, alpha);
-    if (d) { const g = RARITY_COLOR[d.rarity]; ui.fill(x + 23, y + 3, 4, 4, K.ink2, alpha); ui.fill(x + 24, y + 4, 2, 2, g, alpha); }
+    if (d) gem(ui, x + 25, y + 5, 2.4, RARITY_COLOR[d.rarity]);
     if (m.n > 1) ui.text(`x${m.n}`, x + 27, y + 19, { font: 'small', color: K.cream, outline: K.ink2, align: 'right', alpha });
     // name (its rarity colour), and under it what it is ... what Marge pays for it
     const BW = 52, rbx = x + w - BW - 6, dbx = rbx - BW - 4;
@@ -242,12 +242,11 @@ export class MailPanel {
 
   /** no mail: the mailbox with its flag down on the sand, and how mail gets here */
   private empty(ui: PixelUI, x: number, y: number, w: number, h: number) {
-    ui.img(wellArt(w, h), x, y);
-    const art = emptyMailArt();
-    const ax = x + Math.round((w - uiSize(art)[0]) / 2), ay = y + 10;
-    ui.img(art, ax, ay);
-    let yy = ay + uiSize(art)[1] + 6;
-    ui.text('NO MAIL TODAY', x + w / 2, yy, { font: 'title', color: K.brass2, outline: K.ink2, align: 'center' });
+    // v8h R10: a message in a bottle turning slowly over the boards (a live 3D model), no envelope sprite / well
+    const s3 = 64, ax = x + Math.round((w - s3) / 2), ay = y + 8;
+    drawTurntable(ui.ctx, itemTurntable('bottleMessage'), ax, ay + ui.liftOff + Math.sin(ui.t * 1.6) * 2, s3, s3, { t: ui.t, turn: 0.4, alpha: ui.fadeAlpha });
+    let yy = ay + s3 + 6;
+    ui.wave('NO MAIL TODAY', x + w / 2, yy, { font: 'title', color: '#ffd77a', align: 'center' }, 1);
     yy += ui.lh('title') + 2;
     const lines = ['On a dive, Marge waits at her post office buoy: mail loot home and it lands here, safe even if you sink.', 'Beat the last boss and everything you carry comes home here too.'];
     for (const l of lines) yy += ui.textBox(l, x + w / 2 - 150, yy, 300, { font: 'small', color: K.cream2, shadow: K.ink2, align: 'center' }) + 3;
@@ -256,7 +255,7 @@ export class MailPanel {
 
   /** pearls flying from where they were paid into the purse; each one lands with a tick and bumps the count */
   private drawFlyers(ui: PixelUI, dt: number) {
-    const [tx, ty] = this.purseAt, pa = pearlArt(7);
+    const [tx, ty] = this.purseAt, ptt = propTurntable('pearlCoin', 72);
     for (const f of this.flyers) {
       f.t += dt;
       const k = (f.t - f.delay) / f.dur;
@@ -271,7 +270,7 @@ export class MailPanel {
       }
       const e = easeInOut(k);
       const px = f.x0 + (tx - f.x0) * e, py = f.y0 + (ty - f.y0) * e - Math.sin(Math.PI * k) * f.arc;
-      ui.img(pa, Math.round(px - 3), Math.round(py - 3));
+      drawTurntable(ui.ctx, ptt, px - 5, py - 5 + ui.liftOff, 10, 10, { t: ui.t + f.delay * 3, turn: 2 });
       if (((f.t * 30) | 0) % 3 === 0) ui.fill(Math.round(px - 1), Math.round(py + 4), 1, 1, '#ffffff', 0.5);
     }
     this.flyers = this.flyers.filter((f) => f.t - f.delay < f.dur + 0.05);

@@ -13,6 +13,9 @@ import { setTextDensity, drawText, type TextOpts, type FontName } from '../ui/pi
 import { clamp01, damp } from '../core/math';
 import { audio } from '../audio/audio';
 import { signBoard, woodCached, W, type Ramp } from '../ui/pixel/wood';
+import { swoosh } from '../ui/pixel/float';
+
+const lift = (c: string) => { const v = parseInt(c.slice(1), 16); return '#' + [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((k) => Math.round(k + (255 - k) * 0.3).toString(16).padStart(2, '0')).join(''); };
 
 export type ItemId = 'new' | 'continue' | 'settings' | 'credits' | 'bosses';
 export interface MenuItem<T extends string = ItemId> {
@@ -171,38 +174,28 @@ export class TitleMenu<T extends string = ItemId> {
       const paint: Paint = it.warn || it.danger ? 'red' : BY_ID[it.id] ?? CYCLE[i % CYCLE.length];
       return { it, i, s, on, w, bx, by, theta, k, paint };
     });
-    // ---- the ropes behind the boards: from the top down through every board's eyes
-    let prev: [number, number, number, number] | null = null;
-    const eyes = geo.map((g) => {
-      const le = Math.round(g.w * 0.16) + 1, re = Math.round(g.w * 0.84) - 1, s = Math.sin(g.theta), cx = g.w / 2;
-      return [g.bx + le, g.by + 2 + Math.round((le - cx) * s), g.bx + re, g.by + 2 + Math.round((re - cx) * s)] as [number, number, number, number];
-    });
-    geo.forEach((g, i) => {
-      if (g.k <= 0) return;
-      const e = eyes[i];
-      const from: [number, number, number, number] = prev ?? [e[0], top, e[2], top];
-      ropeSeg(ui, from[0], from[1], e[0], e[1]); ropeSeg(ui, from[2], from[3], e[2], e[3]);
-      prev = [e[0], e[1] + 4, e[2], e[3] + 4];
-    });
-    // ---- the boards, bottom first: a board still coming down passes BEHIND the ones already hanging above it
-    for (const g of [...geo].reverse()) {
-      const { it, s, on, w, bx, by, theta } = g;
+    // ---- v8h R10: no boards, no ropes: each item is a FLOATING WORD in its paint's colour. The words drop in one
+    // after another and bob gently; the chosen one grows, glows, gets a hand-drawn swoosh under it and a little 3D
+    // hook swings in to point at it; activating one flashes it white.
+    const COL: Record<Paint, string> = { green: '#a6f28e', ochre: '#ffd36a', red: '#ff9a84', teal: '#8ff1da', cream: '#f6e6c4' };
+    void top;
+    for (const g of geo) {
+      const { it, s, on, w, bx, by } = g;
       if (g.k <= 0) { this.rects.delete(it.id); continue; }
       const flashing = this.flashId === it.id && this.flashT >= 0 && this.flashT < 0.5;
       const label = it.warn ?? it.label;
       if (it.warn) this.warnT += dt; else if (on) this.warnT = 0;
       const shake = it.warn ? Math.round(Math.sin(t * 38) * 1.6 * Math.exp(-this.warnT * 3)) : 0;
-      const hot = on || (flashing && Math.cos(this.flashT * 30) > 0);
-      const cv = signArt(ui, label, font, w, BOARD_H, g.paint, hot, 7 + g.i * 13);
-      // a hard shadow on the scene, down-right
-      ui.fill(bx + 3 + shake, by + BOARD_H, w - 3, 2, '#05030a', 0.35 * g.k);
-      hangSign(ui, cv, bx + shake, by, w, BOARD_H, theta, on || it.warn ? 1 : 0.94);
-      // the chosen board: a chalk arrow beside it, drawing in
-      if (s.hov > 0.05 && !it.warn) {
-        const ax = bx - 9 - Math.round((1 - s.hov) * 5), ay = by + Math.round(BOARD_H / 2) - 4;
-        ui.ctx.globalAlpha = s.hov;
-        for (let j = 0; j < 7; j++) { const half = 3 - Math.abs(j - 3); ui.ctx.fillStyle = '#170d14'; ui.ctx.fillRect(ax, ay + j + 1, half + 2, 1); ui.ctx.fillStyle = j < 3 ? '#fbf0d2' : '#e1b674'; ui.ctx.fillRect(ax, ay + j, half + 1, 1); }
-        ui.ctx.globalAlpha = 1;
+      const col = flashing && Math.cos(this.flashT * 30) > 0 ? '#ffffff' : COL[g.paint];
+      const cx = (center ? x : x + Math.round(maxW / 2)) + shake + Math.round(g.theta * 20);
+      const bob = Math.sin(t * 1.6 + g.i * 1.3) * 1.2;
+      const ty = by + Math.round((BOARD_H - ui.cap(font)) / 2) + bob;
+      const sc = 1 + s.hov * 0.14;
+      ui.text(label, cx, ty, { font, color: on ? lift(col) : col, align: 'center', scale: sc, glow: s.hov > 0.05 ? col : undefined, glowA: s.hov * 0.6, alpha: (on || it.warn ? 1 : 0.86) * g.k });
+      const tw = ui.measure(label, font);
+      if (s.hov > 0.02) {
+        swoosh(ui.ctx, cx - (tw * sc) / 2, cx + (tw * sc) / 2, ty + ui.cap(font) * (1 + (sc - 1) / 2) + 5, s.hov, col, t, 2);
+        ui.hookAt(cx - (tw * sc) / 2 - 24 - (1 - s.hov) * 10, ty - 6, 20, s.hov);
       }
       this.rects.set(it.id, [bx - 12, by - 3, w + 24, MENU_ROW]);
     }

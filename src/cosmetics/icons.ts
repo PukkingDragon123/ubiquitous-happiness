@@ -7,6 +7,8 @@
 import { Pix, bez, curve, starPts, ramp, type V2 } from '../backpack/pix';
 import { R } from '../backpack/ramps';
 import { SKINS } from './skins';
+import { tagUi } from '../ui/pixel/hd';
+const HI = 3;
 
 const cache = new Map<string, HTMLCanvasElement>();
 type Draw = (p: Pix) => void;
@@ -171,7 +173,8 @@ export function cosmeticIcon(id: string, size = 20): HTMLCanvasElement {
   const key = id + '|' + size;
   let c = cache.get(key);
   if (c) return c;
-  const p = new Pix(size, size, size / 32);
+  // v8h R10: painted at 3x density (fine detail, no chunky pixels) and tagged with its UI size
+  const p = new Pix(size * HI, size * HI, (size * HI) / 32);
   const sk = SKINS[id];
   if (sk) {
     const rp = sk.ramp ?? ['#4a2232', '#71364a', '#975062', '#bb6f7e', '#d68e96', '#e7abab', '#f2c6bf', '#fae1d6'];
@@ -183,7 +186,7 @@ export function cosmeticIcon(id: string, size = 20): HTMLCanvasElement {
       if (id === 'ghost') q.shadeWhere((_x, y) => y > 23, 1);
     });
   } else (ICON[id] ?? ICON.none)(p);
-  c = p.render();
+  c = tagUi(p.render(), size, size);
   cache.set(key, c);
   return c;
 }

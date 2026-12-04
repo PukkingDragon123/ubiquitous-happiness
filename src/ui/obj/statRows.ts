@@ -1,37 +1,16 @@
 // v6 STAT ROWS: what packed gear adds up to, as wooden slots instead of plain text lines. Each row is a groove cut in
 // walnut (a painted green / red keel on the left, a brass nail), a hand-authored pixel GLYPH
-// for the stat (src/ui/obj/glyphs.ts), the VALUE in big Jersey numerals and the label beside it. Rows pop in one by
+// for the stat (a tiny 3D model, src/ui/obj/icon3d.ts), the VALUE in big Jersey numerals and the label beside it. Rows pop in one by
 // one and flash when their value changes. Plus the POCKET METER: one stitched pocket per bag cell, filled ones in
 // worn brass leather (coral when the bag is full), the newest one popping.
 //
 //   const h = statRows(ui, lines, x, y, w, maxH, t)     lines: { text: '+0.38 Speed', good }[]; returns the height used
 //   pocketMeter(ui, used, total, x, y, w, t)            returns the height used
 import type { PixelUI } from '../pixel/ui';
-import { bigText } from './plates';
 import { hpify } from '../../combat/types';
 import { ramp } from './pixtex';
-import { woodWell, toPix, nail, W as WD, tone } from '../pixel/wood';
-import { glyph, statGlyph } from './glyphs';
+import { statGlyph, drawGlyph3d } from './icon3d';
 
-// ------------------------------------------------------------------ the strip behind a row
-// v8g: a groove cut into walnut with a painted keel down its left edge (green for a gain, red for a loss: chipped
-// paint, lit on its left) and a brass nail at the right end
-const stripCache = new Map<string, HTMLCanvasElement>();
-function strip(w: number, h: number, good: boolean): HTMLCanvasElement {
-  const key = `${w}|${h}|${good}`;
-  let c = stripCache.get(key);
-  if (c) return c;
-  const p = toPix(woodWell(w, h, 'walnut'));
-  const P = good ? WD.green : WD.red;
-  for (let j = 2; j < h - 2; j++) {
-    p.set(1, j, WD.ink); p.set(2, j, tone(P, j === 2 ? 7 : 5)); p.set(3, j, tone(P, j < h / 2 ? 4 : 3)); p.set(4, j, WD.ink);
-  }
-  if (h > 9) { p.set(3, Math.floor(h / 2) + 1, tone(WD.oak, 7)); p.set(2, h - 4, tone(WD.oak, 6)); }
-  nail(p, w - 6, Math.floor(h / 2) - 1, WD.brass);
-  c = p.done();
-  stripCache.set(key, c);
-  return c;
-}
 const seen = new Map<string, { v: string; t: number }>();
 /** carved stat rows in one or two columns; returns the height used */
 export function statRows(ui: PixelUI, lines: { text: string; good: boolean }[], x: number, y: number, w: number, maxH: number, t: number): number {
@@ -58,14 +37,13 @@ export function statRows(ui: PixelUI, lines: { text: string; good: boolean }[], 
     if (!prev || prev.v !== it.value) seen.set(key, { v: it.value, t });
     const age = t - (seen.get(key)?.t ?? t);
     const pop = Math.min(1, Math.max(0, age * 6 - row * 0.15)), dy = Math.round((1 - pop) * 4);
-    ui.img(strip(cw, rowH, it.good), rx, ry + dy, { alpha: 0.2 + 0.8 * pop });
+    // v8h: no strip: the stat's tiny 3D model, the value and the label float free (a soft green / coral glow when
+    // it just changed)
     const flash = age < 0.4 ? 1 - age / 0.4 : 0;
-    // the stat glyph (src/ui/obj/glyphs.ts), centred in a 14 x 14 box, bobbing a pixel while the row is fresh
-    const g = glyph(it.ic);
-    ui.img(g, rx + 6 + ((14 - g.width) >> 1), ry + dy + 2 + ((14 - g.height) >> 1) - (flash > 0.5 ? 1 : 0));
+    drawGlyph3d(ui.ctx, it.ic, rx + 2, ry + dy + ui.liftOff - 1, 18, t, { alpha: pop * ui.fadeAlpha });
     const vc = it.good ? '#a8f07a' : '#ff9a84';
-    const vw = bigText(ui, it.value, rx + 23, ry + dy + 5, { cap: 9, color: flash > 0.5 ? '#ffffff' : vc, color2: it.good ? '#6ac04a' : '#e0564a', outline: '#04100a', shadow: '#000000' });
-    ui.text(it.label, rx + 27 + vw, ry + dy + 6, { font: 'body', color: '#d9c59b', shadow: '#04100a' });
+    const vw = ui.text(it.value, rx + 23, ry + dy + 3, { font: 'title', color: flash > 0.5 ? '#ffffff' : vc, glow: flash > 0.05 ? vc : undefined, glowA: flash * 0.8, alpha: pop });
+    ui.text(it.label, rx + 28 + vw, ry + dy + 6, { font: 'body', color: '#eedcb4', alpha: pop });
   });
   return used;
 }

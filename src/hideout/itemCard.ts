@@ -12,7 +12,7 @@ import type { PixelUI } from '../ui/pixel/ui';
 import { getItem, ITEMS, RARITY_COLOR, statLines, stackCap, recipesWith, SETS, applyItems, STAT_LABEL, SKILL_NAMES, type SetState } from '../game/items';
 import { BASE_STATS, type ItemInst, type Stats } from '../game/run';
 import { drawLiveIcon } from '../backpack/iconFx';
-import { windowArt, cellArt } from './panelArt';
+import { lightOf, swoosh } from '../ui/pixel/float';
 
 /** the v5 palette (DESIGN-UI.md) */
 export const K = {
@@ -36,19 +36,18 @@ export function footprint(id: string) {
  * (x, y); the bezel's outline sits 1 px outside it.
  */
 export function modelWindow(ui: PixelUI, x: number, y: number, s: number, rarity?: string, hot = 0) {
-  x = Math.round(x); y = Math.round(y);
-  ui.img(windowArt(s + 2), x - 1, y - 1);
-  if (hot > 0) ui.fill(x + 4, y + 4, s - 8, s - 8, '#ffe8a0', 0.07 * hot);
-  if (rarity) {
-    // a faceted sea-glass gem in the rarity colour, set into the top rail
-    const col = RARITY_COLOR[rarity as keyof typeof RARITY_COLOR] ?? rarity;
-    const gx = x + s - 13, gy = y - 2;
-    ui.fill(gx + 1, gy, 5, 7, K.ink2); ui.fill(gx, gy + 1, 7, 5, K.ink2);
-    ui.fill(gx + 1, gy + 1, 5, 5, col);
-    ui.fill(gx + 1, gy + 1, 2, 2, '#ffffff', 0.65); ui.fill(gx + 3, gy + 1, 1, 1, '#ffffff', 0.3);
-    ui.fill(gx + 4, gy + 4, 2, 2, '#000000', 0.35); ui.fill(gx + 5, gy + 2, 1, 2, '#000000', 0.2);
-    ui.fill(gx + 7, gy + 2, 1, 5, '#000000', 0.3); ui.fill(gx + 2, gy + 7, 5, 1, '#000000', 0.3);
-  }
+  // v8h R10: no window box: the model floats in a soft pool of its rarity's light, a shadow under it
+  x = Math.round(x); y = Math.round(y + ui.liftOff);
+  const col = rarity ? (RARITY_COLOR[rarity as keyof typeof RARITY_COLOR] ?? rarity) : '#9ad8e8';
+  const c = ui.ctx, cx = x + s / 2, cy = y + s / 2, a = ui.fadeAlpha;
+  c.save();
+  const g = c.createRadialGradient(cx, cy, 1, cx, cy, s * 0.55);
+  g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.globalAlpha = a * (0.22 + 0.1 * hot + 0.05 * Math.sin(ui.t * 2));
+  c.fillStyle = g; c.fillRect(x - s * 0.1, y - s * 0.1, s * 1.2, s * 1.2);
+  c.globalAlpha = a * 0.45; c.fillStyle = '#000';
+  c.beginPath(); c.ellipse(cx, y + s * 0.86, s * 0.3, s * 0.06, 0, 0, Math.PI * 2); c.fill();
+  c.restore();
 }
 
 /** the item's footprint as a tiny cell diagram (k px per cell): bevelled cells, lit top / left, shaded bottom / right */
@@ -125,14 +124,10 @@ export function itemBody(ui: PixelUI, id: string, x: number, y: number, w: numbe
       const cw = 9 + ui.measure(lab, 'small') + 5 + ui.measure(cnt, 'small') + 6;
       if (cx + cw > bx + bw && cx > bx) { yy += ch + 3; [bx, bw] = col(yy); cx = bx; }
       if (draw) {
-        // a little chip: a dark bed, a border in the set's colour (lit top edge, shaded bottom), a gem pip
-        ui.fill(cx, yy, cw, ch, K.ink2); ui.rect(cx, yy, cw, ch, s.color);
-        ui.fill(cx + 1, yy + 1, cw - 2, 1, '#ffffff', 0.18); ui.fill(cx + 1, yy + ch - 2, cw - 2, 1, '#000000', 0.4);
-        ui.fill(cx + 1, yy + 1, cw - 2, ch - 2, s.color, 0.1);
-        const py = yy + Math.round(ch / 2) - 2;
-        ui.fill(cx + 3, py, 4, 4, s.color); ui.fill(cx + 3, py, 2, 1, '#ffffff', 0.6); ui.fill(cx + 3, py + 3, 4, 1, '#000000', 0.35);
-        const tx = cx + 10 + ui.text(lab, cx + 10, yy + 2, { font: 'small', color: s.color, shadow: null }) + 4;
-        ui.text(cnt, tx, yy + 2, { font: 'small', color: o.loose ? K.brass2 : K.cream, shadow: null });
+        // v8h R10: no chip box: a little glowing gem in the set's colour and the floating name / count
+        gem(ui, cx + 4, yy + ch / 2, 3.2, s.color);
+        const tx = cx + 10 + ui.text(lab, cx + 10, yy + 2, { font: 'small', color: lightOf(s.color) }) + 4;
+        ui.text(cnt, tx, yy + 2, { font: 'small', color: o.loose ? '#ffd77a' : '#f0e4c8' });
       }
       cx += cw + 4;
     }
@@ -149,10 +144,10 @@ export function itemBody(ui: PixelUI, id: string, x: number, y: number, w: numbe
       const other = r.a === id ? r.b : r.a;
       const [fx, fw] = col(yy);
       if (draw) {
-        ui.img(cellArt(ic), fx, yy); ui.item(other, fx + 1, yy + 1, ic - 2, ic - 2);
+        ui.item(other, fx + 1, yy + 1, ic - 2, ic - 2);
         ui.text('+', fx + ic + 3, yy + Math.round((ic - ui.cap('small')) / 2), { font: 'small', color: K.dim, shadow: null });
         const ox = fx + ic + 10;
-        ui.img(cellArt(ic, 'on'), ox, yy); ui.item(r.out, ox + 1, yy + 1, ic - 2, ic - 2);
+        ui.item(r.out, ox + 1, yy + 1, ic - 2, ic - 2);
         let name = '= ' + getItem(r.out).name;
         while (name.length > 4 && ui.measure(name, 'small') > fw - (ox + ic + 4 - fx)) name = name.slice(0, -2) + '…';
         ui.text(name, ox + ic + 4, yy + Math.round((ic - ui.cap('small')) / 2), { font: 'small', color: RARITY_COLOR[getItem(r.out).rarity], shadow: K.ink2 });
@@ -198,21 +193,20 @@ export function setRow(ui: PixelUI, s: SetState, x: number, y: number, w: number
   const textH = ui.textBox(line, -9999, -9999, lw, { font: 'small' });
   const h = ui.lh('body') + textH + 1;
   if (!draw) return h;
-  if (o.hot) { ui.fill(x - 3, y - 2, w + 6, h + 2, s.color, 0.12); ui.rect(x - 3, y - 2, w + 6, h + 2, s.color); }
-  ui.fill(x, y + 2, 6, 6, s.color); ui.fill(x, y + 2, 2, 2, '#ffffff', 0.6);
-  ui.text(s.name.toUpperCase(), x + 10, y, { font: 'body', color: s.tier ? s.color : K.cream, shadow: K.ink2 });
+  // v8h R10: no row box / square pips: a glowing gem, the floating name (a swoosh under it when hot), round pips
+  if (o.hot) swoosh(ui.ctx, x + 8, x + 12 + ui.measure(s.name.toUpperCase(), 'body'), y + ui.cap('body') + 3 + ui.liftOff, 1, lightOf(s.color), ui.t, 1.5);
+  gem(ui, x + 3, y + 5, 3.6, s.color);
+  ui.text(s.name.toUpperCase(), x + 10, y, { font: 'body', color: s.tier ? lightOf(s.color) : '#f0e4c8', glow: s.tier ? s.color : undefined, glowA: 0.25 });
   // pips: filled up to the count, a gap after each tier threshold
   let px = x + w - pipsW;
   const blink = o.plus && Math.sin(ui.t * 8) > 0;
   for (let i = 1; i <= top; i++) {
     const on = i <= s.count, next = o.plus && i === s.count + 1;
-    ui.fill(px, y + 2, pip, pip, K.ink2);
-    ui.fill(px + 1, y + 3, pip - 2, pip - 2, on ? s.color : next && blink ? s.color : K.teal1);
-    if (on) ui.fill(px + 1, y + 3, pip - 2, 1, '#ffffff', 0.45);
+    dot(ui, px + pip / 2, y + 5, pip / 2, on || (next && blink) ? s.color : null);
     px += pip + gap;
     if (s.tiers.some((t) => t.n === i) && i < top) px += 3;
   }
-  ui.textBox(line, x + 10, y + ui.lh('body') + 1, lw, { font: 'small', color: act ? K.cream : K.dim2, shadow: K.ink2 });
+  ui.textBox(line, x + 10, y + ui.lh('body') + 1, lw, { font: 'small', color: act ? '#f0e4c8' : '#a8b4b0' });
   return h;
 }
 
@@ -221,9 +215,8 @@ export function brassPlate(ui: PixelUI, text: string, cx: number, y: number, o: 
   const font = o.font ?? 'title';
   const tw = ui.measure(text, font), w = Math.max(o.minW ?? 0, tw + 26), h = o.h ?? ui.cap(font) + 12;
   const x = Math.round(cx - w / 2);
-  ui.fill(x + 2, y + 2, w, h, '#000000', 0.45);
-  ui.frame('brass', x, y, w, h);
-  ui.text(text, x + w / 2, y + Math.round((h - ui.cap(font)) / 2), { font, color: '#3a2008', shadow: '#f8dc90', align: 'center' });
+  // v8h R10: no plate: the words FLOAT (bold gold, a gentle wave, a soft glow) where the plate used to sit
+  ui.wave(text, x + w / 2, y + Math.round((h - ui.cap(font)) / 2), { font, color: '#ffd77a', align: 'center', glow: '#ffb84a', glowA: 0.18 }, font === 'title' ? 1 : 0.6);
   return w;
 }
 
@@ -232,4 +225,29 @@ export function photoWindow(ui: PixelUI, id: string, level: number, x: number, y
   modelWindow(ui, x, y, s, getItem(id).rarity);
   const inner = s - 10;
   drawLiveIcon(ui, id, { x: x + 5, y: y + 4, w: inner, h: inner, level, key: `win${id}` });
+}
+
+/** v8h R10: a faceted gem (a diamond with a highlight and a soft glow), centred at (x, y) */
+export function gem(ui: PixelUI, x: number, y: number, r: number, col: string) {
+  const c = ui.ctx, a = ui.fadeAlpha;
+  y += ui.liftOff;
+  c.save();
+  c.globalAlpha = a * 0.35; c.fillStyle = col; c.beginPath(); c.arc(x, y, r * 1.9, 0, Math.PI * 2); c.fill();
+  c.globalAlpha = a;
+  c.fillStyle = '#120a10'; c.beginPath(); c.moveTo(x, y - r - 1); c.lineTo(x + r + 1, y); c.lineTo(x, y + r + 1); c.lineTo(x - r - 1, y); c.closePath(); c.fill();
+  c.fillStyle = col; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.65)'; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r * 0.5, y - r * 0.5); c.lineTo(x, y); c.lineTo(x - r * 0.5, y - r * 0.5); c.closePath(); c.fill();
+  c.restore();
+}
+/** v8h R10: a round pip (filled in col with a highlight, or an empty ring), centred at (x, y) */
+export function dot(ui: PixelUI, x: number, y: number, r: number, col: string | null) {
+  const c = ui.ctx, a = ui.fadeAlpha;
+  y += ui.liftOff;
+  c.save(); c.globalAlpha = a;
+  c.fillStyle = '#120a10'; c.beginPath(); c.arc(x, y, r + 0.8, 0, Math.PI * 2); c.fill();
+  if (col) {
+    c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.arc(x - r * 0.3, y - r * 0.3, r * 0.4, 0, Math.PI * 2); c.fill();
+  } else { c.strokeStyle = 'rgba(200,220,215,0.45)'; c.lineWidth = 0.8; c.beginPath(); c.arc(x, y, r - 0.6, 0, Math.PI * 2); c.stroke(); }
+  c.restore();
 }

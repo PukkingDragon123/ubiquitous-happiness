@@ -5,7 +5,8 @@
 //   const bar = new SkillBar();  screen.overlays.push({ scene: bar.scene, camera: bar.camera });
 //   bar.resize(w, h);  bar.update(dt, player.skillHud());
 import * as THREE from 'three';
-import { skillIcon } from '../game/items';
+import { skillItem } from '../game/items';
+import { itemStill } from '../ui/obj/icon3d';
 import { bayer } from '../gfx/px';
 
 export interface SkillHudState {
@@ -83,7 +84,7 @@ export class SkillBar {
       px(x + 2, y + 2 - bob, sw - 4, sw - 4, '#1c2230');
       px(x + 2, y + 2 - bob, sw - 4, 1, '#0c1018');
       if (sl) {
-        const ic = skillIcon(sl.id);
+        const sd = skillItem(sl.id), ic = sd ? itemStill(sd.id) : null;
         if (ic) {
           const s2 = Math.min((sw - 6) / ic.width, (sw - 6) / ic.height);
           const iw = Math.round(ic.width * s2), ih = Math.round(ic.height * s2);

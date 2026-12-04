@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { drawText, measure, lineH, wrap, type FontName } from '../ui/pixel/font';
 import { PixelUI, drawCard, cardLayout, keyName } from '../ui/pixel/ui';
 import { KIT, skin, type SkinKind } from '../ui/pixel/skins';
+import { softBackdrop, kitIcon, swoosh } from '../ui/pixel/float';
 import { easeOutBack } from '../core/math';
 
 export interface TagLine {
@@ -80,22 +81,17 @@ export function drawFloat(ui: PixelUI, lines: TagLine[], maxW: number, x: number
   const { rows, w, h } = floatRows(ui, lines, maxW);
   x = Math.round(x); y = Math.round(y);
   const a = alpha;
-  // v8g: the plate is the wood kit's walnut card with a hard cast shadow, and a little brass-rimmed pointer under
-  // it at the thing it names
-  ui.fill(x + 2, y + 2, w, h, '#000000', 0.3 * a);
-  ui.img(skin('dark', w, h), x, y, { alpha: a });
+  // v8h R10: no plate: the words FLOAT over a feathered haze (edgeless), and a little gold chevron bobs under them
+  // at the thing they name
+  softBackdrop(ui.ctx, x - 6, y - 4 + ui.liftOff, w + 12, h + 8, 0.7 * a);
   if (px !== -1) {
     const pxx = Math.round(Math.max(x + 7, Math.min(x + w - 8, px ?? x + w / 2)));
-    for (let i = 0; i < 5; i++) {
-      ui.fill(pxx - 4 + i, y + h - 2 + i, 9 - i * 2, 1, F.ink, a);
-      if (i < 4) ui.fill(pxx - 3 + i, y + h - 2 + i, 7 - i * 2, 1, i === 0 ? F.brassL : F.brass, a);
-      if (i > 0 && i < 3) ui.fill(pxx - 2 + i, y + h - 2 + i, 5 - i * 2, 1, F.lac, a);
-    }
+    kitIcon(ui.ctx, 'down', pxx - 4, y + h - 3 + ui.liftOff + Math.round(Math.sin(ui.t * 4) * 1.2), 8, F.brassL, ui.t, a);
   }
   let yy = y + PADY;
   rows.forEach((r, i) => {
     if (i) yy += 2 + (r.line.gap ?? 0);
-    if (i === 1) { ui.fill(x + PADX, yy - 2, w - PADX * 2, 1, F.brass, 0.75 * a); ui.fill(x + PADX + 1, yy - 1, w - PADX * 2 - 2, 1, F.ink, 0.35 * a); yy += 2; }
+    if (i === 1) { swoosh(ui.ctx, x + PADX, x + w - PADX, yy - 1 + ui.liftOff, 1, F.brass, ui.t, 1); yy += 2; }
     const l = r.line;
     if (l.cost) {
       let cx = x + PADX;
@@ -103,7 +99,7 @@ export function drawFloat(ui: PixelUI, lines: TagLine[], maxW: number, x: number
         const ok = hv >= nd;
         ui.item(id, cx, yy, CHIP, CHIP, 1, a);
         const t = `${Math.min(hv, nd)}/${nd}`;
-        ui.text(t, cx + CHIP + 2, yy + Math.round((CHIP - ui.cap('small')) / 2), { font: 'small', color: ok ? F.good : F.bad, shadow: F.ink, alpha: a });
+        ui.text(t, cx + CHIP + 2, yy + Math.round((CHIP - ui.cap('small')) / 2), { font: 'small', color: ok ? F.good : F.bad, alpha: a });
         cx += CHIP + 2 + ui.measure(t, 'small') + 7;
       }
       yy += r.h; return;
@@ -111,9 +107,9 @@ export function drawFloat(ui: PixelUI, lines: TagLine[], maxW: number, x: number
     let tx = x + PADX;
     if (l.key) { const kn = keyName(l.key); ui.keycap(kn, tx, yy - 2, true); tx += ui.keycapW(kn) + 3; }
     if (l.icon) { ui.item(l.icon, tx, yy - 2, 11, 11, 1, a); tx += 13; }
-    if (l.kicon) { ui.icon(l.kicon, tx, yy + Math.round((ui.cap(r.font) - 6) / 2), a); tx += 12; }
+    if (l.kicon) { if (!kitIcon(ui.ctx, l.kicon, tx - 1, yy - 3 + ui.liftOff, 12, F.brassL, ui.t, a)) ui.icon(l.kicon, tx, yy + Math.round((ui.cap(r.font) - 6) / 2), a); tx += 12; }
     const col = l.color ?? (i === 0 ? F.name : F.sub);
-    r.text.forEach((t, k) => ui.text(t, tx, yy + k * ui.lh(r.font), { font: r.font, color: col, shadow: F.ink, alpha: a }));
+    r.text.forEach((t, k) => ui.text(t, tx, yy + k * ui.lh(r.font), { font: r.font, color: col, alpha: a }));
     yy += r.h;
   });
   return { x, y, w, h: px === -1 ? h : h + 4 };

@@ -12,7 +12,8 @@ import type { FloatText } from '../ui/text';
 import type { Rng } from '../core/rng';
 import type { Blobfish } from '../player/blobfish';
 import { audio } from '../audio/audio';
-import { ITEMS, getItem, itemMesh, RARITY_COLOR } from './items';
+import { ITEMS, getItem, RARITY_COLOR, ITEM_CELL_M } from './items';
+import { itemModel } from '../backpack/models';
 import { resolveDrop } from './population';
 import { healMasks } from '../combat/types';
 
@@ -79,7 +80,7 @@ export class LootPickup implements Entity {
     this.x = x; this.y = y;
     this.vx = (Math.random() - 0.5) * 3; this.vy = 1.5 + Math.random() * 2;
     if (what.item) {
-      const v = itemMesh(what.item, 1);
+      const v = itemModel(what.item, { cell: ITEM_CELL_M });
       v.scale.multiplyScalar(0.8);
       this.obj.add(v);
       this.r = 0.45;

@@ -28,6 +28,8 @@ import { PAL, plate, bigText, bar, GLYPH, solid, caustics, seaGrapeIcon } from '
 import { hpText, hpify } from '../combat/types';
 import { ramp } from '../ui/obj/pixtex';
 import { hudArt } from '../ui/hudArt';
+import { itemTurntable, propTurntable, drawTurntable } from '../ui/obj/icon3d';
+import { softBackdrop, kitIcon, swoosh, lightOf } from '../ui/pixel/float';
 import type { ItemInst } from '../game/run';
 import { PausePanel } from '../title/pages';
 
@@ -128,14 +130,14 @@ export class DungeonHud {
     const w = Math.round(tw + (kw ? kw + 6 : 0) + 16), h = 20;
     const x = Math.round(Math.max(6, Math.min(ui.w - w - 6, at.x - w / 2))), y = Math.round(Math.max(6, at.y - 34)) + Math.round((1 - pop) * 6);
     const rim = p.bad ? PAL.coral : PAL.brass;
-    ui.img(plate(w, h, 'lacquer', { rim, corners: false }), x + 2, y + 2, { alpha: 0.35 * a });
-    ui.img(plate(w, h, 'lacquer', { rim, corners: false }), x, y, { alpha: a });
-    // a little pointer down to the thing
+    // v8h R10: no lacquer plate: the words float over a soft haze, a gold chevron bobs down at the thing
+    softBackdrop(ui.ctx, x - 4, y - 2, w + 8, h + 4, 0.6 * a);
     const px = Math.round(Math.max(x + 6, Math.min(x + w - 7, at.x)));
-    for (let i = 0; i < 4; i++) { ui.fill(px - 3 + i, y + h - 1 + i, 7 - i * 2, 1, PAL.ink2, a); if (i < 3) ui.fill(px - 2 + i, y + h - 1 + i, 5 - i * 2, 1, ramp(rim)[2], a); }
+    kitIcon(ui.ctx, 'down', px - 4, y + h - 2 + Math.round(Math.sin(this.promptT * 5) * 1.5), 8, p.bad ? '#ff9a84' : '#ffd77a', this.promptT, a);
+    void rim;
     let cx = x + 8;
     if (kw) { ui.keycap(key, cx, y + Math.round((h - 13) / 2)); cx += kw + 6; }
-    ui.text(short, cx, y + Math.round((h - ui.cap('body')) / 2), { font: 'body', color: p.bad ? PAL.coral2 : PAL.cream, alpha: a });
+    ui.text(short, cx, y + Math.round((h - ui.cap('body')) / 2), { font: 'body', color: p.bad ? '#ff9a84' : '#fbf0d6', alpha: a, scale: 1 + (1 - pop) * 0.2 });
     // the longer explanation, when there is one: a cream note pinned under the tag for a moment
     const rest = full.replace(/^[A-Z ]+:\s*/, (m0) => (m0.includes(':') ? '' : m0));
     if (/[:·(]/.test(full) && full.toUpperCase() !== short && full.length > short.length + 3 && this.promptT < 3) {
@@ -144,8 +146,8 @@ export class DungeonHud {
       const nx = Math.round(Math.max(6, Math.min(ui.w - nw - 6, x + w / 2 - nw / 2))), ny = y + h + 6;
       const na = Math.min(1, (3 - this.promptT) * 3, (this.promptT - 0.15) * 6);
       if (na > 0) {
-        ui.frame('paper', nx, ny, nw, nh, na);
-        lines.forEach((l, i) => ui.text(l, nx + 7, ny + 5 + i * ui.lh('small'), { font: 'small', color: INK, shadow: null, alpha: na }));
+        softBackdrop(ui.ctx, nx - 4, ny - 2, nw + 8, nh + 4, 0.65 * na);
+        lines.forEach((l, i) => ui.text(l, nx + 7, ny + 5 + i * ui.lh('small'), { font: 'small', color: '#e8dcc0', alpha: na }));
       }
     }
   }
@@ -168,35 +170,35 @@ export class DungeonHud {
     // under the stand (the seabed's foreground is quiet), a pointer up to it; kept clear of the HUD's top row
     const x = Math.round(Math.max(6, Math.min(ui.w - w - 6, at.x - w / 2)));
     const y = Math.round(Math.max(96, Math.min(ui.h - h - 8, at.y + 16))) + Math.round((1 - pop) * 8);
-    ui.seat(x, y, w, h, a);
-    ui.frame('wood', x, y, w, h, a);
+    // v8h R10: the shop card FLOATS: a soft haze, the ware as a live turning 3D model (no slot box), the name in its
+    // rarity colour with a swoosh, a chevron up to the stand
+    softBackdrop(ui.ctx, x - 6, y - 4, w + 12, h + 8, 0.8 * a);
     const px = Math.round(Math.max(x + 12, Math.min(x + w - 13, at.x)));
-    for (let i = 0; i < 6; i++) ui.fill(px - i, y - 1 - i + 1, i * 2 + 1, 1, i === 5 ? PAL.ink2 : '#2a6b6f', a);
+    kitIcon(ui.ctx, 'up', px - 4, y - 9 + Math.round(Math.sin(this.promptT * 5) * 1.5), 8, '#ffd77a', this.promptT, a);
     const ix = x + 11, iy = y + 11;
-    ui.frame('slot', ix, iy, 38, 38, a);
-    if (d) ui.item(sh.id, ix + 3, iy + 3, 32, 32, 1, a);
-    else { const g = sh.id === 'heart' ? seaGrapeIcon() : hudArt(sh.id === 'key' ? 'key' : 'bomb'); ui.img(g, ix + 19 - g.width, iy + 19 - g.height, { w: g.width * 2, h: g.height * 2, alpha: a }); }
+    const tt = d ? itemTurntable(sh.id) : propTurntable(sh.id === 'heart' ? 'heart' : sh.id === 'key' ? 'key' : 'bomb', 96);
+    drawTurntable(ui.ctx, tt, ix - 2, iy - 4 + Math.sin(this.promptT * 1.8) * 1.5, 42, 42, { t: this.promptT, alpha: a, hover: 0.6, popAge: this.promptT });
     const tx = ix + 46;
-    ui.text(name, tx, iy - 1, { font: 'title', color: ramp(col)[4], alpha: a });
+    ui.text(name, tx, iy - 1, { font: 'title', color: lightOf(ramp(col)[4]), alpha: a, glow: d && d.rarity !== 'common' ? col : undefined, glowA: 0.3 });
+    swoosh(ui.ctx, tx, tx + ui.measure(name, 'title'), iy - 1 + ui.cap('title') + 2, Math.min(1, this.promptT * 3), lightOf(col), this.promptT, 1.2);
     let ly = iy - 1 + ui.lh('title');
-    ui.text(kind, tx, ly, { font: 'small', color: PAL.dim, alpha: a }); ly += ui.lh('small');
-    for (const l of lines) { ui.text(l, tx, ly, { font: 'small', color: PAL.kelp2, alpha: a }); ly += ui.lh('small'); }
+    ui.text(kind, tx, ly + 1, { font: 'small', color: '#cfc4a8', alpha: a }); ly += ui.lh('small');
+    for (const l of lines) { ui.text(l, tx, ly, { font: 'small', color: '#b8f09a', alpha: a }); ly += ui.lh('small'); }
     // the price and BUY
     const by = y + h - 27;
-    ui.fill(x + 9, by - 3, w - 18, 1, '#2a6b6f', a);
     const can = !p.bad;
-    const pearl = this.pearlIcon();
-    ui.img(pearl, x + 13, by + 3, { alpha: a });
-    const pw = bigText(ui, String(sh.price), x + 13 + pearl.width + 4, by + 3, { cap: 12, color: can ? PAL.brass2 : PAL.coral, alpha: a });
-    ui.text('PEARLS', x + 13 + pearl.width + 8 + pw, by + 7, { font: 'small', color: PAL.dim, alpha: a });
+    const pearlW = 16;
+    drawTurntable(ui.ctx, propTurntable('pearlCoin', 72), x + 11, by + 1, pearlW, pearlW, { t: this.promptT, turn: 0.6, alpha: a });
+    const pw = bigText(ui, String(sh.price), x + 13 + pearlW + 4, by + 3, { cap: 12, color: can ? PAL.brass2 : PAL.coral, alpha: a });
+    ui.text('PEARLS', x + 13 + pearlW + 8 + pw, by + 7, { font: 'small', color: '#cfc4a8', alpha: a });
     if (can) {
       const key = keyName(p.key || 'E');
       const kw = ui.keycap(key, -999, -999);
       const lw = ui.measure('BUY', 'title');
       const bx = x + w - 13 - lw - kw - 6;
       ui.keycap(key, bx, by + 4);
-      ui.text('BUY', bx + kw + 6, by + 2, { font: 'title', color: PAL.kelp2, alpha: a });
-    } else ui.text('NOT ENOUGH', x + w - 13, by + 5, { font: 'body', color: PAL.coral2, align: 'right', alpha: a });
+      ui.text('BUY', bx + kw + 6, by + 2, { font: 'title', color: '#a6f28e', alpha: a, glow: '#6ad04a', glowA: 0.2 + 0.15 * Math.sin(this.promptT * 4) });
+    } else ui.text('NOT ENOUGH', x + w - 13, by + 5, { font: 'body', color: '#ff9a84', align: 'right', alpha: a });
   }
   private pearlCv: HTMLCanvasElement | null = null;
   private pearlIcon() { if (!this.pearlCv) { const g = hudArt('pearl'); const c = document.createElement('canvas'); c.width = g.width * 2; c.height = g.height * 2; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; x.drawImage(g, 0, 0, c.width, c.height); this.pearlCv = c; } return this.pearlCv; }
@@ -221,8 +223,9 @@ export class DungeonHud {
     // the header: the title on a brass plaque over the top edge, one line of what this is, the close X
     const title = 'POST OFFICE';
     const tw = ui.measure(title, 'title');
-    planes.draw(skin('plaque', tw + 30, 25, ui.hd), x + 14, y - 11, { w: tw + 30, h: 25, alpha: a });
-    ui.text(title, x + 29, y - 11 + Math.round((23 - ui.cap('title')) / 2), { font: 'title', color: INK, shadow: null, alpha: a });
+    // v8h R10: the title floats over the top beam (gold, waving), no plaque
+    void tw;
+    ui.wave(title, x + 29, y - 11 + Math.round((23 - ui.cap('title')) / 2), { font: 'title', color: '#ffd77a', alpha: a }, 1);
     let out: string | null = null;
     if (this.closeBtn('mail:x', x + W - 27, y + 6)) out = 'mail:close';
     ui.text('The manatee mails your loot home. It stays safe even if you sink.', x + pad, y + 20, { font: 'small', color: PAL.dim, alpha: a });

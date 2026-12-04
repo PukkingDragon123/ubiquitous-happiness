@@ -1,12 +1,12 @@
 // Icon contact sheet (?preview=icons): every v3 icon at 1x and 3x for art review, drawn into a plain 2D canvas
 // at exact device pixels (no 3D, no post).
 //   &set=items|small|hud|ui|cos|medals|all (default all)   &from=0&n=999   &cols=8   &bg=slate|leather|light
-//   v8g I10: &set=items (forged item icons, &cell=32&k=2) | glyphs (stat / currency glyphs) | codex (creature
-//   portraits) | posegrid (&id=cutlass: one item over a yaw x pitch grid) | live (the bag's live icons, animated, 3x)
+//   v8h R10: &set=items (3D turntable stills) | glyphs (stat / currency glyphs, 3D) | codex (creature portraits)
+//   | live (the bag's live icons, animated, 3x)
 import * as THREE from 'three';
 import type { Game, Screen } from '../game/game';
 import { ITEM_LIST, RARITY_COLOR, getItem } from '../game/items';
-import { iconAt } from '../backpack/icons';
+import { itemStill, glyphTurntable, GLYPH_NAMES } from '../ui/obj/icon3d';
 import { drawText } from '../ui/pixel/font';
 import { hudArt, HUD_ART_NAMES } from '../ui/hudArt';
 import { icon, ICON_NAMES } from '../ui/pixel/art';
@@ -15,10 +15,8 @@ import { medal, MEDAL_EMBLEMS } from '../achievements/medals';
 import { PixelUI } from '../ui/pixel/ui';
 import { UiStage } from '../ui/obj/stage';
 import { itemModel, hudModel, HUD_MODEL_NAMES } from '../backpack/models';
-import { forgeObject } from '../backpack/iconForge';
 import { photo } from '../ui/obj/studio';
 import { buildFish } from '../fish';
-import { GLYPHS, glyph } from '../ui/obj/glyphs';
 import { codexEntries, codexPortrait } from '../ui/codex';
 import { drawLiveIcon, iconPop } from '../backpack/iconFx';
 
@@ -83,60 +81,39 @@ export default function make(game: Game): Screen {
   const head = (t: string) => { drawText(x, t, 10, y, { font: 'title', color: '#ffe8b0' }); y += 22; };
   const big = (c: HTMLCanvasElement, k: number) => { const o = document.createElement('canvas'); o.width = c.width * k; o.height = c.height * k; const ox = o.getContext('2d')!; ox.imageSmoothingEnabled = false; ox.drawImage(c, 0, 0, o.width, o.height); return o; };
 
-  if (set === 'posegrid') {
-    // pose tuning: one item over a yaw x pitch grid (&id=giantClam&cell=32&k=2&roll=0&spin=0&zoom=1)
-    const id = q.get('id') || 'cutlass', d = getItem(id), cell = Number(q.get('cell') || 32), k = Number(q.get('k') || 2);
-    const cw = Math.max(...d.shape.map((c) => c[0])) + 1, chh = Math.max(...d.shape.map((c) => c[1])) + 1;
-    head(`POSE GRID ${id}: yaw across (-1.2 .. 0.8), pitch down (-0.2 .. 1.0)`);
-    let yy = y;
-    for (let pi = 0; pi < 7; pi++) {
-      let xx = 10, rowH = 0;
-      for (let yi = 0; yi < 11; yi++) {
-        const yaw = -1.2 + yi * 0.2, pitch = -0.2 + pi * 0.2;
-        const c = forgeObject(itemModel(id), cw * cell, chh * cell, { pose: { yaw, pitch, roll: Number(q.get('roll') || 0), spin: Number(q.get('spin') || 0), zoom: Number(q.get('zoom') || 1) } });
-        if (!c) continue;
-        const ck = big(c, k);
-        x.fillStyle = (pi + yi) % 2 ? bg[0] : bg[1]; x.fillRect(xx, yy, ck.width + 6, ck.height + 16);
-        x.drawImage(ck, xx + 3, yy + 3);
-        drawText(x, `${yaw.toFixed(1)} ${pitch.toFixed(1)}`, xx + 3, yy + ck.height + 4, { font: 'small', color: '#e8d8b0' });
-        xx += ck.width + 8; rowH = Math.max(rowH, ck.height + 18);
-      }
-      yy += rowH;
-    }
-    y = yy + 10;
-  }
   if (set === 'all' || set === 'items') {
-    // v8g I10: the forged icons at their native size and at an integer zoom, on a painted-wood ground
-    const cell = Number(q.get('cell') || 32), k = Number(q.get('k') || 2);
-    head(`ITEMS  (${items.length})  forged at ${cell} px per cell, 1x and ${k}x`);
+    // v8h R10: the 3D turntable icons (hero frame, the bag's 3x still), on a painted-wood ground
+    head(`ITEMS  (${items.length})  3D turntable stills`);
     let cx = 10, rowH = 0, n = 0;
     for (const d of items) {
-      const ic = iconAt(getItem(d.id), 1, cell);
-      const icK = big(ic, k);
-      const tw = Math.max(118, ic.width + icK.width + 14), th = icK.height + 18;
+      const ic = itemStill(d.id);
+      if (!ic) continue;
+      const tw = Math.max(118, ic.width + 8), th = ic.height + 18;
       if (cx + tw > W - 6) { cx = 10; y += rowH + 2; rowH = 0; }
       x.fillStyle = n++ % 2 ? bg[0] : bg[1]; x.fillRect(cx, y, tw, th);
       x.drawImage(ic, cx + 4, y + 4);
-      x.drawImage(icK, cx + 8 + ic.width, y + 4);
       drawText(x, d.id, cx + 4, y + th - 11, { font: 'small', color: RARITY_COLOR[d.rarity] });
       cx += tw + 2; rowH = Math.max(rowH, th);
     }
     y += rowH + 10;
   }
   if (set === 'all' || set === 'glyphs') {
-    // v8g I10: the hand-authored glyphs (stats, currencies) at 1x, 2x and 4x
-    head(`GLYPHS  (${Object.keys(GLYPHS).length})  hand-authored, auto selective outline; 1x, 2x, 4x`);
-    let cx = 10, n = 0;
-    for (const name of Object.keys(GLYPHS)) {
-      const g = glyph(name), g2 = big(g, 2), g4 = big(g, 4);
-      const tw = g.width + g2.width + g4.width + 22, th = 4 * 14 + 18;
+    // v8h R10: the stat / currency glyphs as tiny 3D models
+    head(`GLYPHS  (${GLYPH_NAMES.length})  3D models`);
+    let cx = 10;
+    for (const name of GLYPH_NAMES) {
+      const tt = glyphTurntable(name);
+      if (!tt.hero && tt.ok) tt.renderFrame(tt.nextMissing());
+      const g = tt.hero;
+      if (!g) continue;
+      const th = 64 + 18, tw = 72;
       if (cx + tw > W - 6) { cx = 10; y += th + 2; }
-      x.fillStyle = n++ % 2 ? bg[0] : bg[1]; x.fillRect(cx, y, tw, th);
-      x.drawImage(g, cx + 4, y + 4); x.drawImage(g2, cx + 10 + g.width, y + 4); x.drawImage(g4, cx + 16 + g.width + g2.width, y + 4);
+      x.fillStyle = bg[cx % 2]; x.fillRect(cx, y, tw, th);
+      x.imageSmoothingEnabled = true; x.drawImage(g, cx + 4, y + 4, 64, 64); x.imageSmoothingEnabled = false;
       drawText(x, name, cx + 4, y + th - 11, { font: 'small', color: '#e8d8b0' });
       cx += tw + 2;
     }
-    y += 4 * 14 + 30;
+    y += 64 + 30;
   }
   if (set === 'all' || set === 'codex') {
     // v8g I10: codex portraits forged in beauty mode at the book's two sizes (grid 38 x 25, page 230 x 141), 1x
@@ -158,20 +135,6 @@ export default function make(game: Game): Screen {
       cx += tw + 2; rowH = Math.max(rowH, th);
     }
     y += rowH + 10;
-  }
-  if (set === 'all' || set === 'small') {
-    head('SMALL SIZES  (the same designs re-rasterised: 16 px and 24 px per cell, 1x and 2x)');
-    let cx = 10, rowH = 0;
-    for (const d of items) {
-      const a = iconAt(getItem(d.id), 1, 16), b = iconAt(getItem(d.id), 1, 24);
-      if (!a || !b) continue;
-      const w = a.width + b.width + a.width * 2 + 24;
-      if (cx + w > W - 10) { cx = 10; y += rowH + 4; rowH = 0; }
-      x.fillStyle = bg[0]; x.fillRect(cx - 2, y - 2, w, Math.max(b.height, a.height * 2) + 4);
-      x.drawImage(a, cx, y); x.drawImage(b, cx + a.width + 6, y); x.drawImage(big(a, 2), cx + a.width + b.width + 12, y);
-      cx += w + 6; rowH = Math.max(rowH, b.height, a.height * 2);
-    }
-    y += rowH + 16;
   }
   if (set === 'all' || set === 'hud') {
     head('HUD ART  (1x, 3x)');

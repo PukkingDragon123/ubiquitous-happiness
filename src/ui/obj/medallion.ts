@@ -23,7 +23,7 @@ import { Px, R, hx, type C } from '../pixel/decor';
 import { W as WOOD } from '../pixel/wood';
 import { ramp } from './pixtex';
 import { skillItem } from '../../game/items';
-import { modelIcon } from './studio';
+import { itemStill } from './icon3d';
 import { canvasPlane } from './stage';
 
 /** the skills' colours (src/skills/registry.ts), for callers that don't pass one */
@@ -258,26 +258,22 @@ function paintArt(skill: string, d: number, color: string): HTMLCanvasElement {
   }
   const K = rc(color);
   (MOTIF[skill] ?? MOTIF.manaBolt)(px, c, c, ri - 1, K, inside);
-  const cv = px.done();
-  // the granting item, rendered from its model with a pixel finish, standing in front with a little cast shadow
+  const low = px.done();
+  // v8h: the window art is upscaled 4x and the granting item stands in front as its full-resolution 3D model
+  const Q = 4, cv = document.createElement('canvas'); cv.width = S * Q; cv.height = S * Q;
+  const x = cv.getContext('2d')!;
+  x.imageSmoothingEnabled = false; x.drawImage(low, 0, 0, S * Q, S * Q);
   const it = skillItem(skill);
-  if (it) {
-    const cw = Math.max(...it.shape.map((q) => q[0])) + 1, ch = Math.max(...it.shape.map((q) => q[1])) + 1;
-    const cell = Math.max(6, Math.round((S * 0.8) / Math.max(cw, ch)));
-    const ic = modelIcon(it.id, cell);
-    if (ic) {
-      const x = cv.getContext('2d')!;
-      x.imageSmoothingEnabled = false;
-      const ix = Math.round(c - ic.width / 2), iy = Math.round(c - ic.height / 2 + 1);
-      const sh = document.createElement('canvas'); sh.width = ic.width; sh.height = ic.height;
-      const sx = sh.getContext('2d')!; sx.drawImage(ic, 0, 0); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = '#04080c'; sx.fillRect(0, 0, sh.width, sh.height);
-      x.globalAlpha = 0.55; x.drawImage(sh, ix + 1, iy + 1); x.globalAlpha = 1;
-      x.drawImage(ic, ix, iy);
-      // keep it inside the window
-      x.globalCompositeOperation = 'destination-in';
-      x.beginPath(); x.arc(c, c, ri, 0, Math.PI * 2); x.fill();
-      x.globalCompositeOperation = 'source-over';
-    }
+  const ic = it ? itemStill(it.id) : null;
+  if (ic) {
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    const k = Math.min((S * Q * 0.86) / ic.width, (S * Q * 0.86) / ic.height);
+    const iw = ic.width * k, ih = ic.height * k, ix = c * Q - iw / 2, iy = c * Q - ih / 2 + Q;
+    x.save(); x.shadowColor = 'rgba(4,8,12,0.6)'; x.shadowBlur = Q * 2; x.shadowOffsetY = Q; x.drawImage(ic, ix, iy, iw, ih); x.restore();
+    // keep it inside the window
+    x.globalCompositeOperation = 'destination-in';
+    x.beginPath(); x.arc(c * Q, c * Q, ri * Q, 0, Math.PI * 2); x.fill();
+    x.globalCompositeOperation = 'source-over';
   }
   artCache.set(key, cv);
   return cv;

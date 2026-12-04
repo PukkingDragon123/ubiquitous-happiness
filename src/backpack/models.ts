@@ -16,8 +16,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ITEMS } from '../game/items';
 import type { Build } from './models/types';
-import { voxelMesh } from './voxel';
-import { paintIconAt } from './icons';
 import { B } from './models/kit';
 export type { Build } from './models/types';
 import { MATERIAL_MODELS } from './models/materials';
@@ -90,14 +88,7 @@ function template(id: string): THREE.Object3D {
   const fn = MODELS[id] as Build | undefined;
   let raw: THREE.Object3D;
   if (fn && d) { const b = new B(); fn(b, d); raw = mergeByMaterial(b.g); }
-  else if (d) {
-    // no bespoke model (a new item): the hand-painted icon extruded into chunky voxels (0.5 m per cell -> 1 unit per cell)
-    const v = voxelMesh(d, 1, paintIconAt(d, 1, 32));
-    v.scale.multiplyScalar(2);
-    const sprites: THREE.Object3D[] = []; v.traverse((o) => { if ((o as THREE.Sprite).isSprite) sprites.push(o); });
-    for (const o of sprites) o.removeFromParent();
-    raw = new THREE.Group(); raw.add(v);
-  } else { const b = new B(); b.add(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: '#8a7050' })); raw = b.g; }
+  else { const b = new B(); b.add(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: '#8a7050' })); raw = b.g; }
   t = fit(raw, cw, ch, fn ? 0.92 : 1);
   t.userData.cells = [cw, ch];
   t.userData.bespoke = !!fn;

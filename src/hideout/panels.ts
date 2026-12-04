@@ -11,7 +11,7 @@ import { CRAFTS, craft, craftAvailable, craftLock, upgradable, upgradeCost, upgr
 import { audio } from '../audio/audio';
 import { K, itemHead, itemBody, photoWindow, brassPlate } from './itemCard';
 import { drawLiveIcon } from '../backpack/iconFx';
-import { panelArt, wellArt, rowArt, cellArt, emptyChestArt, trayArt, PANEL_IN, type PanelKind } from './panelArt';
+import { panelArt, wellArt, cellArt, emptyChestArt, trayArt, PANEL_IN, type PanelKind } from './panelArt';
 import { mailCount } from '../meta/meta';
 import { PIECES, costOf, isBuilt } from './rebuild';
 import { wobble, SeaFx } from './seaFx';
@@ -231,12 +231,12 @@ export class WorkshopPanel {
     ui.img(wellArt(dw, ch), dx, cy);
     const rowH = 24;
     const row = (x: number, y: number, w: number, sel: boolean, hov: boolean, id: string, level: number, dim: boolean, right: string, rightCol: string, lock: boolean, i: number) => {
-      // a driftwood plank row with an icon cubby (brass-trimmed when selected)
-      ui.img(rowArt(w - 3, rowH - 2, sel ? 'sel' : hov ? 'hover' : 'off', i, 18), x + 1, y + 1);
+      // v8h R10: no plank box: a band of light when selected / hovered, the words float
+      ui.rowFx('ws' + i, x + 1, y + 1, w - 3, rowH - 2, sel, hov);
       drawLiveIcon(ui, id, { x: x + 3, y: y + 3, w: 18, h: 18, cell: fitCell(getItem(id).shape, 18, 18), level, key: `row${id}${i}`, hover: hov, alpha: dim ? 0.45 : 1, still: true });
       let name = getItem(id).name;
       while (name.length > 4 && ui.measure(name, 'body') > w - 54) name = name.slice(0, -2) + '…';
-      ui.text(name, x + 26, y + 6, { font: 'body', color: dim ? '#7a8a88' : K.cream, shadow: K.ink2 });
+      ui.text(name, x + 26, y + 6, { font: 'body', color: dim ? '#8a9a98' : sel ? '#ffe6a8' : '#f4e8cc', scale: sel ? 1.04 : 1 });
       if (lock) ui.icon('lock', x + w - 14, y + 7);
       else if (right) ui.text(right, x + w - 8, y + 6, { font: 'body', color: rightCol, shadow: K.ink2, align: 'right' });
     };

@@ -21,12 +21,14 @@ import { uiSize } from './hd';
 import * as THREE from 'three';
 import type { Input } from '../../core/input';
 import { audio } from '../../audio/audio';
-import { itemIcon, getItem, ITEMS, RARITY_COLOR } from '../../game/items';
+import { getItem, ITEMS, RARITY_COLOR } from '../../game/items';
 import { drawText, measure, wrap, lineH, capH, setTextDensity, type FontName, type TextOpts } from './font';
 import { skin, btnSkin, btnFace, PAD, BTN, LIP, KIT, KEYCAP_H, keycapBody, closeArt, tabSkin, knobArt, checkArt, type SkinKind, type BtnStyle, type BtnState } from './skins';
 import { icon, iconTex, mouseTex, cursorTex, type CursorName } from './art';
 import { easeOutBack } from '../../core/math';
-import { iconAt } from '../../backpack/icons';
+import { itemTurntable, drawTurntable, itemStill, SPARKLE } from '../obj/icon3d';
+import { lightOf, swoosh, hookPointer, kitIcon, softBackdrop } from './float';
+import { tagUi } from './hd';
 
 /** frond and rope ramps for the live decorations (dark -> light) */
 
@@ -55,68 +57,32 @@ const KEY_LABEL: Record<string, string> = { Enter: 'ENTER', Escape: 'ESC', Tab: 
 function labelForKey(code: string) { if (KEY_LABEL[code]) return KEY_LABEL[code]; if (code.startsWith('Key')) return code.slice(3); if (code.startsWith('Digit')) return code.slice(5); return code; }
 
 /**
- * fit a pixel-art canvas into an exact box without inventing colours: at exactly 2:1 each 2x2 block takes its
- * most common colour (outlines win ties); other ratios sample nearest. Alpha is binary.
+ * v8h: an item's picture fitted into a w x h box (UI px): its 3D model's hero frame (src/ui/obj/icon3d.ts) at full
+ * resolution, tagged with its UI size. For callers that need a canvas (tooltip lines, signs); live UI draws items
+ * with ui.item() / drawLiveIcon() instead, which turn, bob and react. Empty until the model has rendered.
  */
 const iconBoxCache = new Map<string, HTMLCanvasElement>();
-export function fitIcon(src: HTMLCanvasElement, w: number, h: number, key?: string): HTMLCanvasElement {
-  const k = key ? `${key}|${w}|${h}` : '';
-  if (k) { const c = iconBoxCache.get(k); if (c) return c; }
-  const sw = src.width, sh = src.height;
-  // integer-friendly scale: prefer exact 1:1, 1:2, 1:4 when they fit
-  let s = Math.min(w / sw, h / sh);
-  for (const q of [1, 0.5, 0.25]) if (s >= q) { s = q; break; }
-  const ow = Math.max(1, Math.round(sw * s)), oh = Math.max(1, Math.round(sh * s));
-  const out = document.createElement('canvas'); out.width = w; out.height = h;
-  const sd = src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, sw, sh).data;
-  const ctx = out.getContext('2d')!;
-  const img = ctx.createImageData(w, h);
-  const ox = Math.floor((w - ow) / 2), oy = Math.floor((h - oh) / 2);
-  const step = 1 / s;
-  for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) {
-    const x0 = Math.floor(x * step), y0 = Math.floor(y * step), n = Math.max(1, Math.round(step));
-    // tally the colours in the source block
-    const cnt = new Map<number, number>(); let opaque = 0, tot = 0;
-    for (let yy = y0; yy < Math.min(sh, y0 + n); yy++) for (let xx = x0; xx < Math.min(sw, x0 + n); xx++) {
-      const i = (yy * sw + xx) * 4; tot++;
-      if (sd[i + 3] < 128) continue;
-      opaque++;
-      const key2 = (sd[i] << 16) | (sd[i + 1] << 8) | sd[i + 2];
-      cnt.set(key2, (cnt.get(key2) ?? 0) + 1);
-    }
-    if (opaque * 2 < tot || !opaque) continue;
-    let best = 0, bn = -1, bl = 1e9;
-    for (const [c, m] of cnt) { const l = ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255); if (m > bn || (m === bn && l < bl)) { best = c; bn = m; bl = l; } }
-    const j = ((y + oy) * w + x + ox) * 4;
-    img.data[j] = (best >> 16) & 255; img.data[j + 1] = (best >> 8) & 255; img.data[j + 2] = best & 255; img.data[j + 3] = 255;
+export function itemIconBox(id: string, w: number, h = w, level = 1): HTMLCanvasElement {
+  const key = `${id}|${w}|${h}|${level}`;
+  const hit = iconBoxCache.get(key);
+  if (hit) return hit;
+  const S = 3;
+  const out = tagUi(document.createElement('canvas'), w, h); out.width = Math.round(w * S); out.height = Math.round(h * S);
+  const still = ITEMS[id] ? itemStill(id) : null;
+  if (still) {
+    const x = out.getContext('2d')!;
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    const k = Math.min(out.width / still.width, out.height / still.height);
+    x.drawImage(still, (out.width - still.width * k) / 2, (out.height - still.height * k) / 2, still.width * k, still.height * k);
+    iconBoxCache.set(key, out);
+    if (iconBoxCache.size > 800) iconBoxCache.clear();
   }
-  ctx.putImageData(img, 0, 0);
-  if (k) { iconBoxCache.set(k, out); if (iconBoxCache.size > 800) iconBoxCache.clear(); }
   return out;
 }
 
-/**
- * an item's pixel icon fitted into a w x h box: v8g FORGED from its model (src/backpack/iconForge.ts) at the largest
- * per-cell size that fits (crisp 16 / 24 / 38 px icons, never a downsample); fitIcon only when nothing can be drawn
- * at that size. Unknown ids give a '?' crate.
- */
-export function itemIconBox(id: string, w: number, h = w, level = 1): HTMLCanvasElement {
-  if (!ITEMS[id]) return fitIcon(icon('?'), w, h, 'unknown');
-  const key = `item|${id}|${level}`;
-  const hit = iconBoxCache.get(`${key}|${w}|${h}`);
-  if (hit) return hit;
-  const d = getItem(id);
-  const cw = Math.max(...d.shape.map((c) => c[0])) + 1, ch = Math.max(...d.shape.map((c) => c[1])) + 1;
-  const cell = Math.floor(Math.min(w / cw, h / ch));
-  const v3 = cell >= 8 ? iconAt(d, level, cell) : null;
-  if (v3) {
-    const out = document.createElement('canvas'); out.width = w; out.height = h;
-    out.getContext('2d')!.drawImage(v3, Math.floor((w - v3.width) / 2), Math.floor((h - v3.height) / 2));
-    iconBoxCache.set(`${key}|${w}|${h}`, out);
-    return out;
-  }
-  return fitIcon(itemIcon(id, level), w, h, key);
-}
+/** v8h: the colour of a floating button's words per style */
+const FLOAT_COL: Record<string, string> = { green: '#a6f28e', red: '#ff9a84', gold: '#ffd76a', wood: '#f4e2b8', brass: '#f4e2b8', dark: '#cdbb9c', blue: '#9cd8ff', tv: '#9cd8ff' };
+function lighten(c: string) { const v = parseInt(c.slice(1), 16); return '#' + [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((k) => Math.round(k + (255 - k) * 0.35).toString(16).padStart(2, '0')).join(''); }
 
 interface ListState { scroll: number; target: number; drag: number }
 
@@ -390,6 +356,10 @@ export class PixelUI {
    *  next panel() / end()) */
   private fadeK = 1;
   private liftY = 0;
+  /** the current content fade (for painters that draw straight into ctx) */
+  get fadeAlpha() { return this.fadeK; }
+  /** the current content lift (UI px) of a panel riding in */
+  get liftOff() { return this.liftY; }
   private panelN = new Map<string, number>();
   /** set false to switch panel pop-ins off (tests, screenshots) */
   pop = new URLSearchParams(location.search).get('uipop') !== '0';
@@ -658,33 +628,45 @@ export class PixelUI {
     const [cw, ch] = uiSize(cv);
     const w = o.w ?? cw, h = o.h ?? ch;
     y += this.liftY;
+    // hi-res art (tagged with a smaller UI size: 3D stills, painted icons at 3x) is filtered, pixel art stays crisp
+    const smooth = cw < cv.width;
+    if (smooth) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; }
     if (o.flipX) { c.save(); c.translate(Math.round(x) + w, Math.round(y)); c.scale(-1, 1); c.drawImage(cv, 0, 0, w, h); c.restore(); }
     else c.drawImage(cv, Math.round(x), Math.round(y), w, h);
+    if (smooth) c.imageSmoothingEnabled = false;
     c.globalAlpha = 1;
   }
   /** a kit icon at this canvas's density; returns its width (UI px) */
   icon(name: string, x: number, y: number, alpha = 1) { const i = iconTex(name); this.img(i, x, y, { alpha, w: i.width, h: i.height }); return i.width; }
   /**
-   * item icon fitted to a size box at 1 texel per UI px (v6: the same chunky pixel size as the kit), re-rasterised
-   * at the cell size that fits or fitted without inventing colours (itemIconBox)
+   * v8h: an item as its live 3D model in a box (a slow turn and bob, a lean toward the cursor on hover, rarity rim
+   * light and sparkles); `still` keeps it on its hero angle
    */
-  item(id: string, x: number, y: number, w: number, h = w, level = 1, alpha = 1) {
-    const W = Math.max(1, Math.round(w)), H = Math.max(1, Math.round(h));
-    this.img(itemIconBox(id, W, H, level), x, y, { alpha, w: W, h: H });
+  item(id: string, x: number, y: number, w: number, h = w, level = 1, alpha = 1, o: { still?: boolean; key?: string } = {}) {
+    const d = ITEMS[id];
+    if (!d) return;
+    const hov = this.hover(x, y, w, h);
+    const k = 'item:' + (o.key ?? id + '@' + Math.round(x) + ',' + Math.round(y));
+    const hv = this.ease(k, hov ? 1 : 0, 14);
+    const pk = this.anim(k + (hov ? ':on' : ':off'));
+    drawTurntable(this.ctx, itemTurntable(id), x, y + this.liftY, w, h, {
+      t: this.t, phase: ((x * 0.013 + y * 0.007) % 1 + 1) % 1, hover: hv, cursor: [this.mx, this.my], alpha: alpha * this.fadeK,
+      still: o.still, turn: 0.7, sparkle: SPARKLE[d.rarity], popAge: hov && pk < 0.6 ? pk : undefined,
+    });
+    void level;
   }
   /**
-   * a keycap with a label in the screen font ('E', 'ESC', 'TAB', 'SPC'...): KEYCAP_H (13) UI px tall. Returns its
-   * width. `down` draws it pressed.
+   * v8h: a key hint as FLOATING text: the key name in bold gold (a small lit pip under it), no keycap box. Returns its
+   * width (KEYCAP_H tall layout slot). `down` sinks it a pixel and brightens it.
    */
   keycap(label: string, x: number, y: number, dark = false, down = false) {
-    const tw = label ? this.measure(label, 'small') : 0;
-    const w = Math.max(KEYCAP_H, Math.ceil(tw) + 7);
-    this.img(keycapBody(w, KEYCAP_H, dark, down), x, y, { w, h: KEYCAP_H });
-    if (label) this.text(label, x + w / 2, y + (down ? 3 : 1) + Math.round((8 - this.cap('small')) / 2), { font: 'small', color: dark ? KIT.text : KIT.ink, shadow: null, align: 'center' });
+    void dark;
+    const w = this.keycapW(label);
+    if (label) this.text(label, x + w / 2, y + (down ? 3 : 2) + Math.round((8 - this.cap('small')) / 2), { font: 'small', color: down ? '#fff4c8' : '#ffd36a', align: 'center' });
     return w;
   }
   /** the width keycap(label) takes */
-  keycapW(label: string) { return Math.max(KEYCAP_H, Math.ceil(label ? this.measure(label, 'small') : 0) + 7); }
+  keycapW(label: string) { return Math.max(8, Math.ceil(label ? this.measure(label, 'small') : 0) + 4); }
   clip(x: number, y: number, w: number, h: number) { const c = this.ctx; c.save(); c.beginPath(); c.rect(x, y + this.liftY, w, h); c.clip(); }
   unclip() { this.ctx.restore(); }
 
@@ -695,6 +677,20 @@ export class PixelUI {
   /** mark a region as UI (swallows the mouse) */
   block(x: number, y: number, w: number, h: number) { if (this.hover(x, y, w, h)) this.overNext = true; }
 
+  /**
+   * v8h R10: a list row's state WITHOUT a box: selected = a warm band of light that fades out at both ends, a gold
+   * swoosh under it; hover = a fainter band. Draw it before the row's icon and words.
+   */
+  rowFx(id: string, x: number, y: number, w: number, h: number, sel: boolean, hov: boolean) {
+    const k = this.ease('row:' + id, sel ? 1 : hov ? 0.5 : 0, 14);
+    if (k < 0.02) return;
+    const c = this.ctx, Y = y + this.liftY;
+    const g = c.createLinearGradient(x, 0, x + w, 0);
+    const col = sel ? '255,214,120' : '200,230,225';
+    g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(0.12, `rgba(${col},${0.16 * k})`); g.addColorStop(0.7, `rgba(${col},${0.1 * k})`); g.addColorStop(1, `rgba(${col},0)`);
+    c.save(); c.globalAlpha = this.fadeK; c.fillStyle = g; c.fillRect(x, Y + 1, w, h - 2); c.restore();
+    if (sel) swoosh(c, x + 6, x + w * 0.8, Y + h - 2, Math.min(1, k), '#ffd77a', this.t, 1.2);
+  }
   /**
    * a panel: the skin, an optional title (a driftwood plank sign on the frame for 'wood' / 'stone' / 'cream', a
    * heading inside for the others), and an ARRIVAL the first frames it is drawn (v8g: heavy wooden panels SLAM down
@@ -723,13 +719,10 @@ export class PixelUI {
       const st: TextOpts = o.titleStyle ?? (lacq ? { font: 'title', color: '#2a160c', shadow: '#f5ebcf' } : kind === 'paper' || kind === 'insetCream' ? { font: 'title', color: KIT.textInk, shadow: null } : kind === 'blueprint' || kind === 'card' ? { font: 'title', color: '#f6ead0', shadow: '#0a1522' } : { font: 'title', color: KIT.cream[3], outline: KIT.ink, shadow: '#000000' });
       const f = st.font ?? 'title';
       const tw = this.measure(title, f);
-      if (lacq) {
-        // a painted sign plank nailed over the top beam
-        const pw = Math.ceil(tw) + 30, ph = Math.round(this.cap(f)) + 10;
-        const px = fx + Math.round((fw - pw) / 2), py = fy - Math.round(ph / 2) + 3;
-        this.frame('plaque', px, py, pw, ph, fa);
-        this.text(title, fx + fw / 2, py + Math.round((ph - this.cap(f)) / 2) - 1, { ...st, align: 'center', alpha: (st.alpha ?? 1) * Math.min(1, fa) });
-      } else this.text(title, fx + PAD[kind][0] + 2, fy + PAD[kind][1] + 2, { ...st, alpha: (st.alpha ?? 1) * Math.min(1, fa) });
+      void tw;
+      // v8h: the title FLOATS over the top beam (bold gold, a gentle wave), no plaque
+      if (lacq) this.wave(title, fx + fw / 2, fy - Math.round(this.cap(f) / 2) - 1, { font: f, color: '#ffd77a', align: 'center', alpha: Math.min(1, fa) }, 1);
+      else this.text(title, fx + PAD[kind][0] + 2, fy + PAD[kind][1] + 2, { ...st, alpha: (st.alpha ?? 1) * Math.min(1, fa) });
     }
     // the contents ride with the panel
     this.liftY = dy;
@@ -759,10 +752,10 @@ export class PixelUI {
   }
 
   /**
-   * a chunky button: 3 states (hover lifts 1 px with a glint sweeping the face, press sinks 2 px), an optional icon,
-   * and the keycap of its hotkey on the right. Styles: green = go, red = close / danger, wood (brass) = neutral,
-   * gold = the important neutral, dark = secondary, blue = info. Recommended heights: 18 (compact), 22 (standard),
-   * 26 (primary). The face is h - 5 tall (1 px headroom for the lift + a 2 px lip + outlines).
+   * v8h: a button is FLOATING TEXT that reacts: it grows and glows on hover (a hand-drawn swoosh grows under it and a
+   * little 3D hook swings in to point at it), squashes on press, dims when disabled; the hotkey floats after it in
+   * gold. Styles colour the words: green = go, red = danger, gold = the important one, wood / brass = neutral, dark =
+   * secondary, blue = info. The hit box is (x, y, w, h) as before.
    */
   button(id: string, label: string, x: number, y: number, w: number, h: number, o: ButtonOpts = {}): boolean {
     const st = o.style ?? 'wood';
@@ -770,49 +763,64 @@ export class PixelUI {
     let clicked = c0;
     if (o.key && !o.disabled && this.input?.keyHit(o.key)) clicked = true;
     const state: BtnState = o.state ?? (o.disabled ? 'disabled' : held ? 'down' : o.on ? 'on' : over ? 'hover' : 'normal');
-    // a soft cast shadow on whatever it rests on (1 px under the lip and down the right edge; none while pressed)
-    if (state !== 'down') { this.fill(x + 2, y + h, w - 2, 1, '#000000', 0.32); this.fill(x + w, y + 3, 1, h - 2, '#000000', 0.24); }
-    this.img(btnSkin(st, state, w, h, this.hd), x, y, { w: Math.max(6, Math.round(w)), h: Math.max(8, Math.round(h)) });
-    const P = BTN[st];
-    const [ft, fh] = btnFace(state, h);
-    const fy = y + ft;
-    // press: the peg sinks with a knock and a little dust squeezed out at its foot
-    if (held && this.pressed) { this.dust(x + 3, y + h, 1, 0.5); this.dust(x + w - 4, y + h, 1, 0.5); this.thud('wood_knock1', 0.16, 1.35); }
-    // hover: the label gives a little wiggle as the board creaks up
-    let wig = 0;
-    if (state === 'hover') { const g = this.anim(id + ':wig'); if (g < 0.24) wig = Math.round(Math.sin(g * 42) * (1 - g / 0.24) * 1.4); }
-    // the hover glint: a soft band of light sweeping once across the paint
-    if (state === 'hover') {
-      const g = this.anim(id + ':glint');
-      if (g < 0.5) {
-        const gx = x - 10 + (w + 20) * (g / 0.5);
-        for (let r = 1; r < fh - 1; r++) {
-          const sx = Math.round(gx + (fh - r) * 0.6);
-          const a = Math.max(x + 2, sx), b = Math.min(x + w - 2, sx + 4);
-          if (b > a) this.fill(a, fy + r, b - a, 1, '#fff6dc', 0.16);
-        }
-      }
-    }
-    const font = o.font ?? 'body';
-    const ty = fy + Math.round((fh - this.cap(font)) / 2);
-    // kit icons are 1 texel per UI px, like the rest of the kit; a caller's canvas is taken as UI px
-    const icCv = typeof o.icon === 'string' ? iconTex(o.icon) : o.icon;
-    const ic = icCv ? { cv: icCv, width: icCv.width, height: icCv.height } : undefined;
+    const hk = this.ease(id + ':hov', state === 'hover' || state === 'down' ? 1 : 0, 16);
+    const pk = this.ease(id + ':prs', state === 'down' ? 1 : 0, 30);
+    if (held && this.pressed) { this.bubble(x + w / 2, y + h / 2, { r: 2, vy: -20, life: 0.6 }); this.thud('wood_knock1', 0.12, 1.5); }
+    const col = state === 'disabled' ? '#8d847a' : FLOAT_COL[st] ?? '#f4e2b8';
+    const font = o.font ?? (h >= 24 ? 'title' : 'body');
+    const icCv = typeof o.icon === 'string' ? null : o.icon;
+    const icName = typeof o.icon === 'string' ? o.icon : '';
+    const isz = Math.min(h - 2, Math.max(12, Math.round(this.cap(font) * 1.6)));
+    const hasIc = !!icCv || !!icName;
     const kc = o.key && !PixelUI.touch ? (o.keyLabel ?? labelForKey(o.key)) : '';
     const kcW = kc ? this.keycapW(kc) : 0;
     const tw = label ? this.measure(label, font) : 0;
-    const total = (ic ? ic.width + (label ? 3 : 0) : 0) + tw;
-    let cx = x + 6 + wig;
-    if (o.align !== 'left') cx = x + wig + Math.round((w - total - (kc ? kcW + 4 : 0)) / 2);
-    if (ic) { this.img(ic.cv, cx, fy + Math.round((fh - ic.height) / 2), { alpha: state === 'disabled' ? 0.5 : 1, w: ic.width, h: ic.height }); cx += ic.width + 3; }
-    const brass = st === 'wood' || st === 'brass' || st === 'gold';
-    if (label) this.text(label, cx, ty, state === 'disabled' ? { font, color: '#b4b0a6', shadow: '#2a2a2a' } : brass ? { font, color: P.text, shadow: P.textSh } : { font, color: P.text, outline: P.textSh });
-    if (kc) this.keycap(kc, x + w - kcW - 4, fy + Math.round((fh - KEYCAP_H) / 2), st === 'dark' || st === 'tv', state === 'down');
+    const total = (hasIc ? isz + (label ? 3 : 0) : 0) + tw + (kc ? kcW + 4 : 0);
+    let cx = o.align === 'left' ? x + 4 : x + Math.round((w - total) / 2);
+    const lift = -Math.round(hk * 1.5) + pk * 1.5;
+    const cy = y + h / 2 + lift + this.liftY;
+    const sc = 1 + hk * 0.1 - pk * 0.08 + (state === 'on' ? 0.04 : 0);
+    // the hook pointer swings in on hover
+    if (hk > 0.02 && state !== 'disabled') this.hookAt(cx - 3 - isz * (0.9 + (1 - hk) * 0.8), y + h / 2 - isz * 0.55 + this.liftY, isz * 1.05, hk);
+    if (hasIc) {
+      const a = state === 'disabled' ? 0.5 : 1;
+      const isx = cx + (sc - 1) * -2, isy = cy - isz / 2;
+      if (icName) { if (!kitIcon(this.ctx, icName, isx, isy, isz, col, this.t, a * this.fadeK)) { const i = iconTex(icName); this.img(i, isx, isy - this.liftY, { alpha: a, w: i.width, h: i.height }); } }
+      else if (icCv) { const [iw, ih] = uiSize(icCv); const k = Math.min(isz / iw, isz / ih); this.img(icCv, isx, isy - this.liftY, { alpha: a, w: iw * k, h: ih * k }); }
+      cx += isz + 3;
+    }
+    if (label) {
+      this.text(label, cx, Math.round(cy - lift - this.cap(font) / 2 - this.liftY) + lift, { font, color: hk > 0.5 && state !== 'disabled' ? lighten(col) : col, scale: sc, glow: hk > 0.05 ? col : undefined, glowA: hk * 0.55, alpha: state === 'disabled' ? 0.7 : 1 });
+      // the swoosh under it: grows on hover, stays (gold) while toggled on
+      const sk = Math.max(hk, state === 'on' ? 1 : 0);
+      if (sk > 0.02) swoosh(this.ctx, cx - 2, cx + tw + 2, cy + this.cap(font) / 2 + 3, sk, state === 'on' ? '#ffd36a' : col, this.t, 1.6);
+      cx += tw + 4;
+    }
+    if (kc) this.keycap(kc, cx, Math.round(cy - KEYCAP_H / 2 - this.liftY), false, state === 'down');
     if (over && o.tip) this.tooltip(o.tip);
     if (clicked && this.sfx && o.sfx !== '') audio.play(o.sfx ?? (o.disabled ? 'k_err1' : 'k_click1'), { vol: 0.4, dry: true });
     return clicked;
   }
-
+  /** the swinging 3D hook pointer at (x, y), s px, fading with k */
+  hookAt(x: number, y: number, s: number, k: number) { hookPointer(this.ctx, x, y, s, this.t, k * this.fadeK); }
+  /**
+   * floating text with a gentle per-letter WAVE (headers, titles): amp in UI px. Returns the width.
+   */
+  wave(str: string, x: number, y: number, o: TextOpts = {}, amp = 1) {
+    const f = o.font ?? 'body';
+    const tw = this.measure(str, f);
+    let sx = o.align === 'center' ? x - tw / 2 : o.align === 'right' ? x - tw : x;
+    if (amp <= 0 || str.length > 40) return this.text(str, sx, y, { ...o, align: 'left' });
+    let pre = '';
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      const px = sx + this.measure(pre, f);
+      if (ch !== ' ') this.text(ch, px, y + Math.round(Math.sin(this.t * 2.6 - i * 0.55) * amp), { ...o, align: 'left' });
+      pre += ch;
+    }
+    void sx; sx = 0;
+    return tw;
+  }
   /** square icon button (an icon 'close' with style 'red' draws the brass-ringed close widget) */
   iconButton(id: string, ic: string, x: number, y: number, o: ButtonOpts & { size?: number } = {}) {
     const s = o.size ?? 16;
@@ -821,9 +829,8 @@ export class PixelUI {
   }
 
   /**
-   * the big close widget: a brass-bezelled coral key with a cream X, `size` wide (default 20) and size + 3 tall (1 px
-   * lift room + a 2 px lip); put it on the panel's top-right corner, e.g. (x + w - 16, y - 5). `key` defaults to
-   * Escape (null: none).
+   * v8h: the close control: a floating coral cross (vector strokes, ink outline) that grows and turns on hover; `size`
+   * wide, size + 3 tall like before. `key` defaults to Escape (null: none).
    */
   closeButton(id: string, x: number, y: number, o: { size?: number; key?: string | null; disabled?: boolean; tip?: TipLine[]; sfx?: string; state?: 'normal' | 'hover' | 'down' | 'disabled' } = {}): boolean {
     const s = Math.max(11, Math.round(o.size ?? 20));
@@ -831,16 +838,23 @@ export class PixelUI {
     let clicked = c0;
     const key = o.key === undefined ? 'Escape' : o.key;
     if (key && !o.disabled && this.input?.keyHit(key)) clicked = true;
-    if (held && this.pressed) { this.dust(x + 2, y + s + 2, 1, 0.5); this.dust(x + s - 3, y + s + 2, 1, 0.5); }
-    this.img(closeArt(s, o.state ?? (o.disabled ? 'disabled' : held ? 'down' : over ? 'hover' : 'normal')), x, y, { w: s, h: s + 3 });
+    const stt = o.state ?? (o.disabled ? 'disabled' : held ? 'down' : over ? 'hover' : 'normal');
+    const hk = this.ease(id + ':hov', stt === 'hover' || stt === 'down' ? 1 : 0, 16);
+    const c = this.ctx;
+    c.save();
+    c.translate(x + s / 2, y + s / 2 + this.liftY + (stt === 'down' ? 1 : 0));
+    c.rotate(hk * 0.5);
+    c.scale(1 + hk * 0.15, 1 + hk * 0.15);
+    kitIcon(c, 'close', -s / 2, -s / 2, s, stt === 'disabled' ? '#8d847a' : hk > 0.5 ? '#ffb4a0' : '#ff7a66', this.t, this.fadeK);
+    c.restore();
     if (over && o.tip) this.tooltip(o.tip);
     if (clicked && this.sfx && o.sfx !== '') audio.play(o.sfx ?? 'k_close1', { vol: 0.4, dry: true });
     return clicked;
   }
 
   /**
-   * a row of folder tabs standing on a panel's top edge; returns the selected index. The selected tab is taller
-   * and joins the frame; the others sit 3 px lower and darker. Default height 20.
+   * v8h: a row of FLOATING tab words; returns the selected index. The selected one is bright gold with a swoosh under
+   * it; the others are dim and lift and brighten on hover. Default height 20.
    */
   tabs(id: string, labels: string[], sel: number, x: number, y: number, o: { style?: BtnStyle; h?: number; gap?: number; font?: FontName; w?: number } = {}): number {
     let cx = x;
@@ -851,12 +865,12 @@ export class PixelUI {
       const w = o.w ?? Math.ceil(this.measure(l, font)) + 16;
       const on = i === sel;
       const { over, clicked } = this.interact(id + ':' + i, cx, y, w, h);
-      const dy = on ? 0 : over ? 1 : 3;
-      let wig = 0;
-      if (over && !on) { const g = this.anim(id + ':' + i + ':wig'); if (g < 0.24) wig = Math.round(Math.sin(g * 42) * (1 - g / 0.24) * 1.4); }
-      this.img(tabSkin(on ? 'on' : over ? 'hover' : 'off', Math.round(w), h - dy), cx, y + dy, { w: Math.round(w), h: h - dy });
-      this.text(l, cx + w / 2 + wig, y + dy + Math.round((h - dy - this.cap(font)) / 2) + (on ? 0 : -1), { font, color: on ? '#fbf0d2' : over ? '#f0d8a8' : '#c4a47a', outline: null, shadow: '#120c12', align: 'center' });
-      if (clicked && !on) { out = i; this.dust(cx + 3, y + h, 1, 0.5); this.dust(cx + w - 4, y + h, 1, 0.5); if (this.sfx) { audio.play('tab1', { vol: 0.35, dry: true }); audio.play('wood_knock1', { vol: 0.14, dry: true, rate: 1.4 }); } }
+      const hk = this.ease(id + ':' + i + ':h', over && !on ? 1 : 0, 16), sk = this.ease(id + ':' + i + ':s', on ? 1 : 0, 12);
+      const ty = y + Math.round((h - this.cap(font)) / 2) - Math.round(hk * 1.5);
+      this.text(l, cx + w / 2, ty, { font, color: on ? '#ffd77a' : hk > 0.4 ? '#f6e6c0' : '#b8a284', align: 'center', scale: 1 + sk * 0.06 + hk * 0.05, glow: on ? '#ffb43a' : undefined, glowA: 0.35 * sk });
+      const tw = this.measure(l, font);
+      swoosh(this.ctx, cx + w / 2 - tw / 2 - 2, cx + w / 2 + tw / 2 + 2, ty + this.cap(font) + 4 + this.liftY, Math.max(sk, hk * 0.6), on ? '#ffd36a' : '#e8d2a2', this.t, 1.6);
+      if (clicked && !on) { out = i; this.bubble(cx + w / 2, y + h / 2, { r: 2, vy: -18 }); if (this.sfx) { audio.play('tab1', { vol: 0.35, dry: true }); } }
       cx += w + (o.gap ?? 2);
     });
     return out;
@@ -900,13 +914,19 @@ export class PixelUI {
     return v;
   }
 
-  /** a labelled checkbox (a 13 px ivory box, an emerald tick); returns the new state */
+  /** v8h: a labelled toggle: a floating tick (or an empty ring) and the words, glowing on hover; returns the new state */
   toggle(id: string, on: boolean, label: string, x: number, y: number, o: { style?: BtnStyle; font?: FontName; color?: string } = {}): boolean {
     const font = o.font ?? 'body';
     const w = 13 + 5 + Math.ceil(this.measure(label, font));
-    const { over, held, clicked } = this.interact(id, x, y, w, 13);
-    this.img(checkArt(on, over, held, 13), x, y, { w: 13, h: 13 });
-    this.text(label, x + 18, y + Math.round((13 - this.cap(font)) / 2), { font, color: o.color ?? (over ? '#ffffff' : KIT.text), shadow: '#06141a' });
+    const { over, clicked } = this.interact(id, x, y, w, 13);
+    const hk = this.ease(id + ':hov', over ? 1 : 0, 16);
+    const c = this.ctx, cx = x + 6.5, cy = y + 6.5 + this.liftY;
+    c.save(); c.globalAlpha = this.fadeK;
+    c.lineWidth = 3.4; c.strokeStyle = '#140a12'; c.beginPath(); c.arc(cx, cy, 5.2, 0, Math.PI * 2); c.stroke();
+    c.lineWidth = 1.6; c.strokeStyle = on ? '#9ef08a' : hk > 0.5 ? '#f6e6c0' : '#b8a284'; c.beginPath(); c.arc(cx, cy, 5.2, 0, Math.PI * 2); c.stroke();
+    c.restore();
+    if (on) kitIcon(c, 'check', x - 1, y - 2 + this.liftY, 15, '#c8ff9a', this.t, this.fadeK);
+    this.text(label, x + 18, y + Math.round((13 - this.cap(font)) / 2), { font, color: o.color ? lightOf(o.color) : hk > 0.5 ? '#ffffff' : '#f0e2c4', glow: hk > 0.05 ? '#ffe7a0' : undefined, glowA: hk * 0.4 });
     if (clicked) { if (this.sfx) audio.play('k_toggle2', { vol: 0.35, dry: true }); return !on; }
     return on;
   }
@@ -932,7 +952,8 @@ export class PixelUI {
     const L = (typeof lines === 'string' ? [lines] : lines).map((l) => (typeof l === 'string' ? { text: l } : l));
     const kind = o.kind ?? 'paper';
     const maxW = o.maxW ?? 170;
-    this.tips.push(() => drawCard(this, L, kind, maxW, o.at ?? null));
+    const born = this.anim('tip:' + (L[0]?.text ?? ''));
+    this.tips.push(() => drawCard(this, L, kind, maxW, o.at ?? null, { float: true, age: born }));
   }
 
   /** standard tooltip lines for an item id */
@@ -962,8 +983,9 @@ export class PixelUI {
       const ok = have >= n;
       this.item(id, cx, y, size, size);
       const label = o.showHave && o.have ? `${Math.min(have, 999)}/${n}` : `${n}`;
-      const col = onCream ? (ok ? '#2a6a1a' : '#a8241c') : ok ? KIT.goodLight : KIT.badLight;
-      const tw = this.text(label, cx + size + 2, y + Math.round((size - this.cap(font)) / 2), onCream ? { font, color: col, shadow: null } : { font, color: col, outline: KIT.ink });
+      const col = ok ? '#b8f09a' : '#ff9a84';
+      void onCream;
+      const tw = this.text(label, cx + size + 2, y + Math.round((size - this.cap(font)) / 2), { font, color: col });
       const hov = this.hover(cx, y, size + tw + 2, size);
       if (hov && ITEMS[id]) this.tooltip([{ text: getItem(id).name, font: 'body', color: KIT.textInk }, { text: o.have ? `have ${o.have[id] ?? 0} · need ${n}` : `need ${n}`, font: 'small', color: ok ? '#2a6a1a' : '#a8241c' }]);
       cx += size + 2 + Math.ceil(tw) + (o.gap ?? 6);
@@ -1081,45 +1103,43 @@ export class PixelUI {
     const pt = this.pop ? this.anim('objective:' + id) : 9;
     const dx = pt < 0.25 ? Math.round((1 - easeOutBack(pt / 0.25, 1.4)) * -14) : 0;
     const a = Math.min(1, pt / 0.12);
-    // the card: a drop shadow, an ink outline, cream body, lit top, a card edge, and a teal tab on the left
+    // v8h: FLOATING: a tick ring, the words, the count, a thin glowing progress line; a feathered haze behind (no card)
     const X = x + dx;
-    this.fill(X + 2, y + 2, w, h, '#000000', 0.28 * a);
-    this.frame('paper', X, y, w, h, a);
-    if (done) this.fill(X + 3, y + 3, w - 6, h - 6, '#b8e0a0', 0.4 * a);
-    if (ready || o.pulse) {
-      const p = 0.5 + 0.5 * Math.sin(this.t * 6);
-      this.rect(X - 1, y - 1, w + 2, h + 2, ready ? KIT.kelp[2] : KIT.brass[3]);
-      this.fill(X + 1, y + 1, w - 2, h - 4, ready ? '#c8f0a0' : '#fff4b0', 0.22 * p * a);
-    }
-    // checkbox
+    softBackdrop(this.ctx, X - 6, y - 4, w + 12, h + 8, 0.55 * a);
+    const p = 0.5 + 0.5 * Math.sin(this.t * 6);
     const bx = X + 6, by = y + 3 + Math.round((rowH - 11) / 2);
-    this.img(checkArt(done, false, false, 11), bx, by, { alpha: a, w: 11, h: 11 });
+    {
+      const c = this.ctx, cx = bx + 5.5, cy = by + 5.5 + this.liftY;
+      c.save(); c.globalAlpha = a * this.fadeK;
+      c.lineWidth = 3.2; c.strokeStyle = '#140a12'; c.beginPath(); c.arc(cx, cy, 4.6, 0, Math.PI * 2); c.stroke();
+      c.lineWidth = 1.5; c.strokeStyle = done ? '#9ef08a' : ready ? '#c8ff9a' : '#e8d2a2'; c.beginPath(); c.arc(cx, cy, 4.6, 0, Math.PI * 2); c.stroke();
+      c.restore();
+      if (done) kitIcon(this.ctx, 'check', bx - 2, by - 3 + this.liftY, 15, '#c8ff9a', this.t, a * this.fadeK);
+    }
     let cx = X + 22;
-    if (o.icon) { this.item(o.icon, cx, y + 3 + Math.round((rowH - 14) / 2), 14, 14, 1, a); cx += iconW; }
+    if (o.icon) { this.item(o.icon, cx, y + 1 + Math.round((rowH - 18) / 2), 18, 18, 1, a); cx += iconW + 4; }
     const ty = y + 3 + Math.round((rowH - cap) / 2);
-    this.text(text, cx, ty, { font: F, color: done ? '#2a5a1a' : KIT.textInk, shadow: null, alpha: a });
+    this.text(text, cx, ty, { font: F, color: done ? '#b8f09a' : '#f6e8c8', alpha: a, glow: ready || o.pulse ? (ready ? '#9ef08a' : '#ffd36a') : undefined, glowA: 0.45 * p });
     let rx = X + w - 7;
     if (stamp) {
-      const sw = stampW - 4, sh = Math.round(this.cap('small')) + 5;
-      const p = 1 + Math.round(Math.max(0, Math.sin(this.t * 6)) * 1);
-      const sx = rx - sw, sy = y + 3 + Math.round((rowH - sh) / 2) - (p - 1);
-      this.img(btnSkin('green', 'normal', sw, sh + 3), sx, sy - 2, { alpha: a });
-      this.text(stamp, sx + sw / 2, sy + 2, { font: 'small', color: '#ffffff', outline: KIT.kelp[0], align: 'center', alpha: a });
-      rx = sx - 5;
+      const s2 = 1 + Math.max(0, Math.sin(this.t * 6)) * 0.08;
+      this.text(stamp, rx, ty, { font: 'small', color: '#c8ff9a', align: 'right', alpha: a, scale: s2, glow: '#7ae05a', glowA: 0.5 });
+      rx -= stampW;
     }
-    if (count) this.text(count, rx, ty, { font: F, color: done ? '#2a6a1a' : '#7a4a14', shadow: null, align: 'right', alpha: a });
+    if (count) this.text(count, rx, ty, { font: F, color: done ? '#b8f09a' : '#ffd36a', align: 'right', alpha: a });
     if (barH) {
-      const bx2 = X + 22, bw = X + w - 7 - bx2, by2 = y + 3 + rowH;
-      this.fill(bx2, by2, bw, 4, '#5a3608', a); this.fill(bx2 + 1, by2 + 1, bw - 2, 2, '#2a1606', a); this.fill(bx2 + 1, by2 + 3, bw - 2, 1, '#d6a94f', a);
+      const bx2 = X + 22, bw = X + w - 7 - bx2, by2 = y + 4 + rowH;
       const shown = this.ease(id + ':bar', frac, 8);
-      const fw = Math.round((bw - 2) * shown);
-      if (fw > 0) { this.fill(bx2 + 1, by2 + 1, fw, 2, done ? KIT.kelp[2] : KIT.brass[2], a); this.fill(bx2 + 1, by2 + 1, fw, 1, done ? KIT.kelp[3] : KIT.brass[3], a); }
+      const c = this.ctx; c.save(); c.globalAlpha = a * this.fadeK; c.lineCap = 'round';
+      c.lineWidth = 4; c.strokeStyle = 'rgba(10,6,12,0.75)'; c.beginPath(); c.moveTo(bx2, by2 + this.liftY); c.lineTo(bx2 + bw, by2 + this.liftY); c.stroke();
+      if (shown > 0.005) { c.lineWidth = 2.2; c.strokeStyle = done ? '#9ef08a' : '#ffc44a'; c.beginPath(); c.moveTo(bx2, by2 + this.liftY); c.lineTo(bx2 + bw * shown, by2 + this.liftY); c.stroke(); c.lineWidth = 0.8; c.strokeStyle = '#fff4c8'; c.beginPath(); c.moveTo(bx2 + 1, by2 - 0.6 + this.liftY); c.lineTo(bx2 + bw * shown - 1, by2 - 0.6 + this.liftY); c.stroke(); }
+      c.restore();
     }
     if (o.cost) {
       const fk = this.fadeK; this.fadeK = fk * a;
       // have counts clipped to the need (3/3, never 9/3)
       const have = o.have ? Object.fromEntries(Object.entries(o.cost).map(([k, n]) => [k, Math.min(n, o.have![k] ?? 0)])) : undefined;
-      this.costRow(o.cost, X + 22, y + 3 + rowH + 1, { have, showHave: !!have, size: 14, light: true });
+      this.costRow(o.cost, X + 22, y + 3 + rowH + 1, { have, showHave: !!have, size: 14 });
       this.fadeK = fk;
     }
     if (this.hover(x, y, w, h)) this.overNext = true;
@@ -1199,7 +1219,8 @@ export function cardLayout(ui: PixelUI, lines: { text: string; color?: string; f
 }
 
 /** draw a tooltip / tag card at (at) or near the mouse */
-export function drawCard(ui: PixelUI, lines: { text: string; color?: string; font?: FontName; icon?: HTMLCanvasElement; gap?: number; key?: string }[], kind: SkinKind, maxW: number, at: [number, number] | null, o: { alpha?: number; pin?: boolean } = {}) {
+export function drawCard(ui: PixelUI, lines: { text: string; color?: string; font?: FontName; icon?: HTMLCanvasElement; gap?: number; key?: string }[], kind: SkinKind, maxW: number, at: [number, number] | null, o: { alpha?: number; pin?: boolean; float?: boolean; age?: number } = {}) {
+  if (o.float !== false) return floatCard(ui, lines, kind, maxW, at, o);
   const { rows, w, h, rowH } = cardLayout(ui, lines, kind, maxW);
   let x = at ? at[0] : ui.mx + 12, y = at ? at[1] : ui.my + 12;
   if (!at && x + w > ui.w - 4) x = ui.mx - 8 - w;
@@ -1235,6 +1256,38 @@ export function drawCard(ui: PixelUI, lines: { text: string; color?: string; fon
     cy += rh;
   });
   ui.block(x, y, w, h);
+  return { x, y, w, h };
+}
+
+/**
+ * v8h: a tooltip / tag as FLOATING TEXT near the mouse (or at `at`): no card, just the lines (the heading big and in
+ * its colour with a swoosh under it), all lifted to light colours, over a feathered dark haze that keeps them legible
+ * on busy art. It rises and fades in over 0.15 s.
+ */
+export function floatCard(ui: PixelUI, lines: { text: string; color?: string; font?: FontName; icon?: HTMLCanvasElement; gap?: number; key?: string }[], kind: SkinKind, maxW: number, at: [number, number] | null, o: { alpha?: number; age?: number } = {}) {
+  const { rows, w, h, rowH } = cardLayout(ui, lines, kind, maxW);
+  let x = at ? at[0] : ui.mx + 14, y = at ? at[1] : ui.my + 14;
+  if (!at && x + w > ui.w - 4) x = ui.mx - 10 - w;
+  if (y + h > ui.h - 4) y = ui.h - 4 - h;
+  x = Math.max(4, Math.min(ui.w - 4 - w, x)); y = Math.max(4, y);
+  const k = Math.min(1, (o.age ?? 1) / 0.15);
+  const a = (o.alpha ?? 1) * k;
+  y += Math.round((1 - k) * 4);
+  softBackdrop(ui.ctx, x - 10, y - 8, w + 20, h + 16, 0.78 * a);
+  const pad = PAD[kind];
+  let cy = y + pad[1] + 1;
+  rows.forEach((r, i) => {
+    cy += r.gap;
+    let cx = x + pad[0] + 1;
+    const rh = rowH(r);
+    if (r.key) { ui.keycap(r.key, cx, cy + Math.round((rh - KEYCAP_H) / 2) - 1); cx += ui.keycapW(r.key) + 4; }
+    if (r.icon) { ui.img(r.icon, cx, cy, { alpha: a }); cx += r.icon.width + 3; }
+    const ih = Math.max(r.icon ? r.icon.height : 0, r.key ? KEYCAP_H - 2 : 0);
+    const col = lightOf(r.color ?? KIT.text);
+    ui.text(r.text, cx, cy + Math.max(0, Math.round((ih - ui.cap(r.font)) / 2)), { font: r.font, color: col, alpha: a });
+    if (r.head) swoosh(ui.ctx, cx - 1, cx + Math.min(w - 8, ui.measure(r.text, r.font)) + 2, cy + ui.cap(r.font) + 3, k, col, ui.t, 1.4);
+    cy += rh;
+  });
   return { x, y, w, h };
 }
 

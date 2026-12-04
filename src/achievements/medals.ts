@@ -1,6 +1,7 @@
 // Pixel medals for the achievements: a ribbon in the tier colour over a round bronze / silver / gold medal with
 // an embossed 9 x 9 emblem. Locked medals are a dark stone silhouette.
 import { Pix, ramp } from '../backpack/pix';
+import { tagUi } from '../ui/pixel/hd';
 
 
 const EMB: Record<string, string[]> = {
@@ -48,7 +49,8 @@ export function medal(emblem: string, tier: 'bronze' | 'silver' | 'gold', locked
   let c = cache.get(key);
   if (c) return c;
   const T = locked ? LOCKED : TIER[tier];
-  const p = new Pix(28, 32);
+  // v8h R10: painted at 3x density (fine detail, no chunky pixels) and tagged with its UI size
+  const p = new Pix(28 * 3, 32 * 3, 3);
   // the ribbon: two bands crossing into a V, notched tails
   p.poly([[5, 0], [11, 0], [16, 12], [11, 14]], T.ribbon[0], { shade: 'flat', bevel: 1 });
   p.poly([[23, 0], [17, 0], [12, 12], [17, 14]], T.ribbon[1], { shade: 'flat', bevel: 1 });
@@ -64,7 +66,7 @@ export function medal(emblem: string, tier: 'bronze' | 'silver' | 'gold', locked
     p.px(9 + x, 15 + y, lit ? T.emb[1] : T.emb[0]);
   }
   if (!locked) { p.px(8, 13, '#ffffff'); p.px(7, 14, '#ffffff'); p.px(8, 14, T.face[5]); }
-  c = p.render();
+  c = tagUi(p.render(), 28, 32);
   cache.set(key, c);
   return c;
 }

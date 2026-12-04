@@ -13,8 +13,7 @@ import { woodCached, woodFrame, woodWell } from './pixel/wood';
 import { audio } from '../audio/audio';
 import * as THREE from 'three';
 import type { PixelUI } from './pixel/ui';
-import { photo } from './obj/studio';
-import { forgeObject } from '../backpack/iconForge';
+import { objectTurntable, drawTurntable } from './obj/icon3d';
 import { SPECS } from '../fish/species';
 import { buildFish } from '../fish';
 
@@ -69,7 +68,7 @@ for (const id of Object.keys(SPECS)) {
 for (const g of GIANTS) REG.set(g.id, g);
 
 /** add or override an entry (models, better notes, new giants) */
-export function registerCodex(e: CodexEntry) { REG.set(e.id, { ...REG.get(e.id), ...e }); photos.delete(e.id); }
+export function registerCodex(e: CodexEntry) { REG.set(e.id, { ...REG.get(e.id), ...e }); }
 export function codexEntries(kind?: CodexKind) { return [...REG.values()].filter((e) => !kind || e.kind === kind); }
 
 // ------------------------------------------------------------------ sightings (localStorage)
@@ -93,43 +92,23 @@ const newOnes: string[] = [];
 export function codexNews() { return newOnes.splice(0); }
 
 // ------------------------------------------------------------------ portraits
-// v8g I10: every creature is a PIXEL PORTRAIT forged from its model (src/backpack/iconForge.ts: its painted pages
-// snapped onto hue-shifted ramps, banded light, a selective outline, a contact shadow) at the exact UI size it is
-// shown at, so it lands 1 texel per UI px like the rest of the book. The smooth studio photo is only the fallback.
-const photos = new Map<string, HTMLCanvasElement>();
-function photoOf(e: CodexEntry, w: number, h: number): HTMLCanvasElement | null {
-  const k = `${e.id}|${w}x${h}`;
-  let c = photos.get(k);
-  if (c) return c;
-  let obj: THREE.Object3D | null = null;
-  try { obj = e.model ? e.model() : e.kind === 'fish' ? buildFish(e.id, 3).group : null; } catch { obj = null; }
-  if (!obj) return null;
-  // painted models (the fish, most giants) go through the G-buffer path: their own painted pages snapped onto the
-  // ramps, lit by the forge; anything drawn by a custom shader is photographed lit and quantised ('beauty')
-  let custom = false;
-  obj.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && (m as THREE.ShaderMaterial).isShaderMaterial) custom = true; });
-  c = forgeObject(obj, w, h, { mode: custom ? 'beauty' : 'gbuffer', fit: 'pixels', pose: { yaw: -0.55, pitch: 0.12 } }) ?? photo(obj, w, h, { yaw: -0.55, pitch: 0.12, fill: 0.88, ss: 2 });
-  photos.set(k, c);
-  return c;
+// v8h R10: every creature is its LIVE 3D MODEL (src/ui/obj/icon3d.ts: a cached turntable photographed at full
+// resolution with ink and cel light): it idles, turns slowly and leans toward the cursor; unknown entries are its dark
+// silhouette.
+function buildOf(e: CodexEntry): THREE.Object3D | null {
+  try { return e.model ? e.model() : e.kind === 'fish' ? buildFish(e.id, 3).group : null; } catch { return null; }
 }
-/** a creature's forged pixel portrait at w x h (the dev contact sheet uses it too) */
-export function codexPortrait(id: string, w: number, h: number) { const e = REG.get(id); return e ? photoOf(e, w, h) : null; }
-/** a dark ink silhouette of an unknown entry (the portrait with every solid pixel inked; no shadow) */
-function silhouetteOf(e: CodexEntry, w: number, h: number): HTMLCanvasElement | null {
-  const k = `${e.id}|sil|${w}x${h}`;
-  let c = photos.get(k);
-  if (c) return c;
-  const src = photoOf(e, w, h);
-  if (!src) return null;
-  c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
-  const x = c.getContext('2d')!;
-  x.drawImage(src, 0, 0);
-  const img = x.getImageData(0, 0, c.width, c.height), d = img.data;
-  for (let i = 0; i < d.length; i += 4) { const on = d[i + 3] > 200; d[i] = 0x3a; d[i + 1] = 0x2a; d[i + 2] = 0x1a; d[i + 3] = on ? 255 : 0; }
-  x.putImageData(img, 0, 0);
-  photos.set(k, c);
-  return c;
+function tableOf(e: CodexEntry, big: boolean) {
+  return objectTurntable(`codex|${e.id}|${big ? 'big' : 'cell'}`, () => buildOf(e), [3, 2], { res: big ? 300 : 120, rim: e.kind === 'boss' ? '#ff8a5a' : e.kind === 'giant' ? '#ffd08a' : undefined });
 }
+/** draw a creature's live portrait into a box (false while it renders) */
+export function drawCodexPortrait(ui: PixelUI, id: string, x: number, y: number, w: number, h: number, o: { dark?: boolean; hover?: number; big?: boolean; alpha?: number } = {}) {
+  const e = REG.get(id);
+  if (!e) return false;
+  return drawTurntable(ui.ctx, tableOf(e, !!o.big), x, y + ui.liftOff, w, h, { t: ui.t, phase: (id.length * 0.173) % 1, dark: o.dark, hover: o.hover ?? 0, cursor: [ui.mx, ui.my], turn: o.big ? 1 : 0.6, alpha: (o.alpha ?? 1) * ui.fadeAlpha });
+}
+/** a still of a creature (the dev contact sheet) */
+export function codexPortrait(id: string, w: number, h: number) { const e = REG.get(id); if (!e) return null; const tt = tableOf(e, Math.max(w, h) > 120); if (!tt.hero) tt.renderFrame(tt.nextMissing()); void h; return tt.hero; }
 
 // ------------------------------------------------------------------ the book
 export class CodexBook {
@@ -195,9 +174,8 @@ export class CodexBook {
       const st = selNow ? 'on' : hov ? 'hover' : 'off';
       ui.img(woodCached(`codex:cell:${cell}:${known}:${st}`, () => woodWell(cell - 4, cell - 4, known ? 'sea' : 'parch', st)), cx, cy);
       const pw0 = cell - 8, ph0 = Math.round((cell - 8) * 0.66);
-      const pic = known ? photoOf(e, pw0, ph0) : silhouetteOf(e, pw0, ph0);
-      if (pic) ui.img(pic, cx + 2, cy + 6, { w: pw0, h: ph0, alpha: known ? 1 : 0.8 });
-      else ui.text('?', cx + (cell - 4) / 2, cy + 12, { font: 'title', color: '#6a5a4a', shadow: null, align: 'center' });
+      const hk = ui.ease('codex:h:' + e.id, hov ? 1 : 0, 14);
+      if (!drawCodexPortrait(ui, e.id, cx + 1, cy + 4, pw0 + 2, ph0 + 4, { dark: !known, hover: hk, alpha: known ? 1 : 0.8 })) ui.text('?', cx + (cell - 4) / 2, cy + 12, { font: 'title', color: '#6a5a4a', shadow: null, align: 'center' });
       if (!known) ui.text('?', cx + cell - 12, cy + cell - 16, { font: 'small', color: '#8a7a6a', shadow: null });
       if (hov) { ui.cursor = 'point'; if (ui.pressed && this.sel !== e.id) { this.sel = e.id; this.flipR = 0; audio.play('page1', { vol: 0.3, dry: true, rate: 1.1 }); } }
     });
@@ -209,9 +187,8 @@ export class CodexBook {
     if (e) {
       const known = !!seen[e.id], s = seen[e.id];
       const ph = Math.round(pw * 0.62);
-      const pic = known ? photoOf(e, pw - 4, ph - 4) : silhouetteOf(e, pw - 4, ph - 4);
       ui.img(woodCached(`codex:pic:${pw}x${ph}:${known}`, () => woodWell(pw, ph, known ? 'sea' : 'parch')), px, y + 12);
-      if (pic) ui.img(pic, px + 2, y + 14, { w: pw - 4, h: ph - 4 });
+      drawCodexPortrait(ui, e.id, px + 2, y + 14, pw - 4, ph - 4, { dark: !known, big: true, hover: ui.ease('codex:hbig', ui.hover(px, y + 12, pw, ph) ? 1 : 0, 10) });
       let yy = y + 20 + ph;
       ui.text(known ? e.name : '???', px, yy, { font: 'title', color: '#2a1408', shadow: null }); yy += 20;
       if (e.habitat || known) { ui.text(known ? (e.habitat ?? (e.kind === 'fish' ? 'open water' : '')) : 'not yet met', px, yy, { font: 'small', color: '#7a5a3a', shadow: null }); yy += 12; }

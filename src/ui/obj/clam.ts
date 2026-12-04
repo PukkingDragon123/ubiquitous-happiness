@@ -1,8 +1,6 @@
 // The HEALING CLAM (v6, HEAL_ITEM in src/combat/types.ts): the run's heal item as a lit low-poly HUD prop.
 // A plump pink clam (two ribbed valves on a dark hinge ligament) with a glowing heal-jelly and a little pearl inside.
-// Its pages are hand-painted pixel art at 1 texel per texel-of-detail: radial ribs in a hue-shifted coral ramp, growth
-// rings, a sun-bleached lip, a violet umbo, algae tufts and a barnacle on the top valve; pearly nacre inside with a
-// muscle scar and a sheen band. No noise: every mark is placed by rule.
+// v8h R10: clean and quiet: smooth coral valves and soft nacre (the old hand-painted ribs read as noise in the HUD).
 //
 //   const c = new HealClam3D();  stage.ui.add(c.root);  each frame: c.update(dt, { has, eating, gulped })
 //     has      a clam is left (false: an empty, greyed shell resting half open)
@@ -25,50 +23,6 @@ function page(key: string, w: number, h: number, paint: (set: (x: number, y: num
   t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
   pageCache.set(key, t);
   return t;
-}
-/** the outside of a valve: u across the fan (64), v from the hinge (row 0) to the lip (row 31) */
-function shellPage(top: boolean, grey = false) {
-  return page(`clamShell|${top}|${grey}`, 64, 32, (set) => {
-    const C = ramp(grey ? '#9a9098' : SHELL), V = ramp(grey ? '#6a6070' : '#9a5a86');
-    const K = ['#1f4a16', '#3a7a28', '#5fae3f', '#a6e07a'];
-    const ribs = 14, rw = 64 / ribs;
-    for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) {
-      const ri = Math.floor(x / rw), rx = x - ri * rw;
-      // a rib: a lit crest down its middle, shaded flanks, a dark groove between ribs
-      let c = rx < 0.9 ? C[1] : rx < 1.8 ? C[2] : rx < 3.2 ? (ri % 2 ? C[4] : C[3]) : C[3];
-      if (rx >= 1.8 && rx < 2.6 && y > 4) c = C[5];
-      // coral rays every third rib
-      if (ri % 3 === 1 && rx >= 1 && y > 6) c = rx < 1.8 ? '#a8343a' : rx < 3.2 ? '#d8544a' : '#c0443e';
-      // growth rings: a dark step with a lit lip under it
-      for (const gy of [9, 15, 20, 25]) { if (y === gy) c = C[1]; else if (y === gy + 1 && rx > 0.9) c = C[4]; }
-      // the violet umbo by the hinge
-      if (y < 5) c = y < 2 ? V[1] : rx < 1.5 ? V[2] : V[3];
-      if (y === 5) c = V[4];
-      // the sun-bleached lip
-      if (y >= 30) c = y === 31 ? C[2] : C[5];
-      set(x, y, c);
-    }
-    if (!top || grey) return;
-    // algae tufts and a barnacle settled on the top valve (placed, never scattered)
-    for (const [ax, ay] of [[11, 7], [23, 4], [44, 8], [52, 12]]) {
-      set(ax, ay, K[0]); set(ax + 1, ay, K[1]); set(ax + 1, ay - 1, K[2]); set(ax, ay - 1, K[1]); set(ax + 2, ay - 1, K[3]); set(ax - 1, ay + 1, K[0]); set(ax + 2, ay, K[2]);
-    }
-    const bx = 36, by = 11;
-    for (const [dx, dy, c] of [[0, -1, '#3a3328'], [1, -1, '#3a3328'], [-1, 0, '#3a3328'], [2, 0, '#3a3328'], [-1, 1, '#3a3328'], [2, 1, '#3a3328'], [0, 2, '#3a3328'], [1, 2, '#3a3328'], [0, 0, '#f6eedc'], [1, 0, '#d8cdb0'], [0, 1, '#a89c80'], [1, 1, '#241c14']] as [number, number, string][]) set(bx + dx, by + dy, c);
-  });
-}
-/** the inside: pearly nacre in soft bands, a sheen, the muscle scar, the shell's rim at the lip */
-function nacrePage(grey = false) {
-  return page(`clamNacre|${grey}`, 32, 16, (set) => {
-    const N = ramp(grey ? '#c8c0c8' : NACRE), C = ramp(grey ? '#9a9098' : SHELL);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) {
-      let c = y < 3 ? N[2] : (y + Math.floor(x / 6)) % 5 === 0 ? N[4] : N[3];
-      if (Math.abs(x - y * 1.6 - 6) < 1.5 && y > 2 && y < 12) c = N[5];          // the iridescent sheen band
-      if ((x - 22) ** 2 + ((y - 6) * 1.6) ** 2 < 6) c = grey ? N[1] : '#c89ab8';   // the muscle scar
-      if (y >= 14) c = y === 15 ? C[1] : C[3];                                     // the rim
-      set(x, y, c);
-    }
-  });
 }
 function jellyPage() {
   return page('clamJelly', 16, 16, (set) => {
@@ -109,10 +63,10 @@ function valve(top: boolean, grey: boolean): THREE.Group {
   geoTop ??= valveGeo(1); geoBot ??= valveGeo(-1);
   const g = new THREE.Group();
   const geo = top ? geoTop : geoBot;
-  const out = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: shellPage(top, grey), roughness: 0.55, flatShading: true }));
+  const out = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: grey ? '#9a9098' : top ? '#f0a08e' : '#e08a7a', roughness: 0.45, flatShading: false }));
   // the nacre is seen from the inside (BackSide), where the outward normals face away from the light: it glows a
   // little of its own pearly pink so the open shell never reads as a dark hole
-  const inn = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: nacrePage(grey), roughness: 0.25, metalness: 0.1, flatShading: true, side: THREE.BackSide, emissive: grey ? '#5a5560' : '#b88aa4', emissiveMap: nacrePage(grey), emissiveIntensity: 0.75 }));
+  const inn = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: grey ? '#c8c0cc' : '#f8e4ee', roughness: 0.25, metalness: 0.1, flatShading: false, side: THREE.BackSide, emissive: grey ? '#5a5560' : '#b88aa4', emissiveIntensity: 0.45 }));
   out.name = 'shell'; inn.name = 'nacre';
   g.add(out, inn);
   return g;

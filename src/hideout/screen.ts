@@ -24,6 +24,7 @@ import type { TouchSpec } from '../ui/touch';
 import { POST } from '../gfx/post';
 import { META, mailCount, mailMaterial, type RunConfig } from '../meta/meta';
 import { PixelUI } from '../ui/pixel/ui';
+import { swoosh } from '../ui/pixel/float';
 import { audio } from '../audio/audio';
 import { damp, clamp01 } from '../core/math';
 import { OceanOutside, Motes, FOG } from './ocean';
@@ -864,12 +865,10 @@ export class HideoutScreen implements Screen {
     ui.mark(id, r.x, r.y, r.w, r.h);
     const hov = !!act && ui.hover(r.x, r.y, r.w, r.h);
     if (glow) {
-      // a calm pulse of the glow colour along the card's gold rule (no hard outline)
-      const ga = 0.35 + 0.25 * Math.sin(this.t * 3);
-      ui.fill(r.x + 2, r.y - 1, r.w - 4, 1, glow, ga); ui.fill(r.x + 2, r.y + r.h, r.w - 4, 1, glow, ga);
-      ui.fill(r.x - 1, r.y + 2, 1, r.h - 4, glow, ga); ui.fill(r.x + r.w, r.y + 2, 1, r.h - 4, glow, ga);
+      // v8h: a calm glowing swoosh under the words (no outline box)
+      swoosh(ui.ctx, r.x + 6, r.x + r.w - 6, r.y + r.h + 1, 0.85 + 0.15 * Math.sin(this.t * 3), glow, this.t, 1.5);
     }
-    if (hov) { ui.block(r.x, r.y, r.w, r.h); ui.cursor = 'point'; ui.rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, FLOAT.brassL); if (ui.pressed) { audio.play('k_select1', { vol: 0.3, dry: true }); act!(); } }
+    if (hov) { ui.block(r.x, r.y, r.w, r.h); ui.cursor = 'point'; swoosh(ui.ctx, r.x + 4, r.x + r.w - 4, r.y + r.h + 2, 1, FLOAT.brassL, this.t, 2); if (ui.pressed) { audio.play('k_select1', { vol: 0.3, dry: true }); act!(); } }
     else if (ui.hover(r.x, r.y, r.w, r.h)) ui.block(r.x, r.y, r.w, r.h);
     return r.h;
   }
