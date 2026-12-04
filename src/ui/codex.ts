@@ -13,6 +13,7 @@ import { luxCached, luxFrame, luxWell } from './pixel/lux';
 import * as THREE from 'three';
 import type { PixelUI } from './pixel/ui';
 import { photo } from './obj/studio';
+import { forgeObject } from '../backpack/iconForge';
 import { SPECS } from '../fish/species';
 import { buildFish } from '../fish';
 
@@ -90,29 +91,41 @@ export function codexCount(kind?: CodexKind) { const all = codexEntries(kind); r
 const newOnes: string[] = [];
 export function codexNews() { return newOnes.splice(0); }
 
-// ------------------------------------------------------------------ photographs
+// ------------------------------------------------------------------ portraits
+// v8g I10: every creature is a PIXEL PORTRAIT forged from its model (src/backpack/iconForge.ts: its painted pages
+// snapped onto hue-shifted ramps, banded light, a selective outline, a contact shadow) at the exact UI size it is
+// shown at, so it lands 1 texel per UI px like the rest of the book. The smooth studio photo is only the fallback.
 const photos = new Map<string, HTMLCanvasElement>();
-function photoOf(e: CodexEntry, size: number): HTMLCanvasElement | null {
-  const k = e.id + '|' + size;
+function photoOf(e: CodexEntry, w: number, h: number): HTMLCanvasElement | null {
+  const k = `${e.id}|${w}x${h}`;
   let c = photos.get(k);
   if (c) return c;
   let obj: THREE.Object3D | null = null;
   try { obj = e.model ? e.model() : e.kind === 'fish' ? buildFish(e.id, 3).group : null; } catch { obj = null; }
   if (!obj) return null;
-  c = photo(obj, size, Math.round(size * 0.66), { yaw: -0.55, pitch: 0.12, fill: 0.88, ss: 2 });
+  // painted models (the fish, most giants) go through the G-buffer path: their own painted pages snapped onto the
+  // ramps, lit by the forge; anything drawn by a custom shader is photographed lit and quantised ('beauty')
+  let custom = false;
+  obj.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && (m as THREE.ShaderMaterial).isShaderMaterial) custom = true; });
+  c = forgeObject(obj, w, h, { mode: custom ? 'beauty' : 'gbuffer', fit: 'pixels', pose: { yaw: -0.55, pitch: 0.12 } }) ?? photo(obj, w, h, { yaw: -0.55, pitch: 0.12, fill: 0.88, ss: 2 });
   photos.set(k, c);
   return c;
 }
-/** a dark ink silhouette of an unknown entry (the photo with every opaque pixel inked) */
-function silhouetteOf(e: CodexEntry, size: number): HTMLCanvasElement | null {
-  const k = e.id + '|sil|' + size;
+/** a creature's forged pixel portrait at w x h (the dev contact sheet uses it too) */
+export function codexPortrait(id: string, w: number, h: number) { const e = REG.get(id); return e ? photoOf(e, w, h) : null; }
+/** a dark ink silhouette of an unknown entry (the portrait with every solid pixel inked; no shadow) */
+function silhouetteOf(e: CodexEntry, w: number, h: number): HTMLCanvasElement | null {
+  const k = `${e.id}|sil|${w}x${h}`;
   let c = photos.get(k);
   if (c) return c;
-  const src = photoOf(e, size);
+  const src = photoOf(e, w, h);
   if (!src) return null;
   c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
   const x = c.getContext('2d')!;
-  x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#3a2a1a'; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(src, 0, 0);
+  const img = x.getImageData(0, 0, c.width, c.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const on = d[i + 3] > 200; d[i] = 0x3a; d[i + 1] = 0x2a; d[i + 2] = 0x1a; d[i + 3] = on ? 255 : 0; }
+  x.putImageData(img, 0, 0);
   photos.set(k, c);
   return c;
 }
@@ -175,8 +188,9 @@ export class CodexBook {
       // v8f lux: each entry is an ivory parchment well in a fine gold rim (lit gold round the one you're reading)
       const st = selNow ? 'on' : hov ? 'hover' : 'off';
       ui.img(luxCached(`codex:cell:${cell}:${known}:${st}`, () => luxWell(cell - 4, cell - 4, 1, known ? 'velvet' : 'parch', 'navy', st)), cx, cy);
-      const pic = known ? photoOf(e, 84) : silhouetteOf(e, 84);
-      if (pic) ui.img(pic, cx + 2, cy + 6, { w: cell - 8, h: Math.round((cell - 8) * 0.66), alpha: known ? 1 : 0.8 });
+      const pw0 = cell - 8, ph0 = Math.round((cell - 8) * 0.66);
+      const pic = known ? photoOf(e, pw0, ph0) : silhouetteOf(e, pw0, ph0);
+      if (pic) ui.img(pic, cx + 2, cy + 6, { w: pw0, h: ph0, alpha: known ? 1 : 0.8 });
       else ui.text('?', cx + (cell - 4) / 2, cy + 12, { font: 'title', color: '#6a5a4a', shadow: null, align: 'center' });
       if (!known) ui.text('?', cx + cell - 12, cy + cell - 16, { font: 'small', color: '#8a7a6a', shadow: null });
       if (hov) { ui.cursor = 'point'; if (ui.pressed) this.sel = e.id; }
@@ -188,8 +202,8 @@ export class CodexBook {
     const px = x + half + 12, pw = W - half - 26;
     if (e) {
       const known = !!seen[e.id], s = seen[e.id];
-      const pic = known ? photoOf(e, 180) : silhouetteOf(e, 180);
       const ph = Math.round(pw * 0.62);
+      const pic = known ? photoOf(e, pw - 4, ph - 4) : silhouetteOf(e, pw - 4, ph - 4);
       ui.img(luxCached(`codex:pic:${pw}x${ph}:${known}`, () => luxWell(pw, ph, 1, known ? 'velvet' : 'parch', 'navy')), px, y + 12);
       if (pic) ui.img(pic, px + 2, y + 14, { w: pw - 4, h: ph - 4 });
       let yy = y + 20 + ph;

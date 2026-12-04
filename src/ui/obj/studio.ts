@@ -2,21 +2,21 @@
 // photographs 3D objects and little dioramas into 2D canvases.
 //
 //   photo(obj, 96, 64, { yaw, pitch, bg })      a lit studio shot of any object (canvas, display-ready sRGB)
-//   modelIcon('copperOre', 32)                   an item icon RENDERED FROM ITS MODEL with a pixel finish:
-//                                                rendered 4x with an inverted-hull ink line (src/gfx/ink.ts),
-//                                                box-downsampled, lightly posterised, a 1 px black ink outline
+//   modelIcon('copperOre', 32)                   an item icon FORGED from its model (src/backpack/iconForge.ts)
 //   diorama(build, 120, 90)                      a card vignette: sea backdrop, god rays, sand, the subject
 //
 // Everything is cached by key; the studio runs in its own GL context so it never disturbs the game's renderer.
 import * as THREE from 'three';
-import { itemModel } from '../../backpack/models';
 import { ITEMS } from '../../game/items';
+import { forgeItemIcon } from '../../backpack/icons';
 import { inkHull, removeHulls } from '../../gfx/ink';
 
 // v8f thin ink for studio shots: an inverted hull `HULL_PX` px wide at the render's own resolution (scaled with ss)
 const HULL_PX = { value: 3 }, HULL_RES = { value: new THREE.Vector2(256, 256) };
 
 let R: THREE.WebGLRenderer | null = null;
+/** the studio's private offscreen renderer (shared with the icon forge, src/backpack/iconForge.ts) */
+export function studioRenderer(): THREE.WebGLRenderer | null { return renderer(); }
 function renderer(): THREE.WebGLRenderer | null {
   if (R) return R;
   try {
@@ -72,62 +72,15 @@ export function photo(obj: THREE.Object3D, w: number, h: number, o: PhotoOpts = 
   return out;
 }
 
-const iconCache = new Map<string, HTMLCanvasElement>();
 /**
- * an item icon rendered from its 3D model with a pixel finish (w x h = the item's cells x `cell`). Returns null
- * when no GL is available (callers fall back to painted art).
+ * an item icon forged from its 3D model (src/backpack/iconForge.ts; w x h = the item's cells x `cell`), or null
+ * when no GL is available (callers fall back to painted art). Kept for the medallions and older callers.
  */
 export function modelIcon(id: string, cell = 32, level = 1): HTMLCanvasElement | null {
   const d = ITEMS[id];
-  if (!d) return null;
-  const k = `${id}|${cell}|${level}`;
-  const hit = iconCache.get(k);
-  if (hit) return hit;
-  if (!renderer()) return null;
-  const cw = Math.max(...d.shape.map((c) => c[0])) + 1, ch = Math.max(...d.shape.map((c) => c[1])) + 1;
-  const W = cw * cell, H = ch * cell, SS = 4;
-  const m = itemModel(id);
-  const big = photo(m, W * SS, H * SS, { yaw: -0.3, pitch: 0.2, fill: 0.86, inkPx: 0 });
-  const out = pixelFinish(big, W, H, SS);
-  iconCache.set(k, out);
-  return out;
-}
-
-/** box-downsample, posterise a little, a thin 1 px tinted outline */
-function pixelFinish(src: HTMLCanvasElement, W: number, H: number, SS: number): HTMLCanvasElement {
-  const sd = src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, src.width, src.height).data;
-  const out = document.createElement('canvas'); out.width = W; out.height = H;
-  const ctx = out.getContext('2d')!;
-  const img = ctx.createImageData(W, H), D = img.data;
-  const A = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let r = 0, g = 0, b = 0, a = 0;
-    for (let yy = 0; yy < SS; yy++) for (let xx = 0; xx < SS; xx++) {
-      const i = ((y * SS + yy) * src.width + x * SS + xx) * 4;
-      const al = sd[i + 3] / 255; r += sd[i] * al; g += sd[i + 1] * al; b += sd[i + 2] * al; a += al;
-    }
-    const j = (y * W + x) * 4;
-    if (a / (SS * SS) < 0.45) continue;
-    const q = (v: number) => Math.min(255, Math.round(v / a / 12) * 12);
-    D[j] = q(r); D[j + 1] = q(g); D[j + 2] = q(b); D[j + 3] = 255; A[y * W + x] = 1;
-  }
-  // outline: deep shade of the neighbouring colour, darker on the shadow side (bottom / right)
-  const put: [number, number, number, number, number][] = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (A[y * W + x]) continue;
-    let src2 = -1, deep = false;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H || !A[yy * W + xx]) continue;
-      src2 = yy * W + xx; if (dx < 0 || dy < 0) deep = true;
-    }
-    if (src2 < 0) continue;
-    // v8f: a thin 1 px line in a dark, indigo-tinted shade of the edge colour (never pure black)
-    const k = deep ? 0.26 : 0.36;
-    put.push([y * W + x, D[src2 * 4] * k + 18, D[src2 * 4 + 1] * k + 14, D[src2 * 4 + 2] * k + 40, 255]);
-  }
-  for (const [i, r, g, b, a] of put) { D[i * 4] = r; D[i * 4 + 1] = g; D[i * 4 + 2] = b; D[i * 4 + 3] = a; }
-  ctx.putImageData(img, 0, 0);
-  return out;
+  if (!d || !renderer()) return null;
+  void level;
+  return forgeItemIcon(d, cell);
 }
 
 // ------------------------------------------------------------------ card dioramas

@@ -14,7 +14,8 @@ import { META, type MailItem } from '../meta/meta';
 import { ITEMS, getItem, RARITY_COLOR } from '../game/items';
 import { audio } from '../audio/audio';
 import { easeInOut } from '../core/math';
-import { K, KIND_LABEL, itemPhoto } from './itemCard';
+import { K, KIND_LABEL } from './itemCard';
+import { drawLiveIcon } from '../backpack/iconFx';
 import { wellArt, rowArt, pearlArt, emptyMailArt } from './panelArt';
 import { SeaFx } from './seaFx';
 import { uiSize } from '../ui/pixel/hd';
@@ -206,8 +207,8 @@ export class MailPanel {
     if (l?.kind === 'dispose') ui.fill(x + 1, y + 1, w - 2, ROW - 4, K.coral, 0.4 * (1 - alpha) + 0.25 * Math.max(0, Math.sin(alpha * Math.PI)));
     if (l?.kind === 'receive') ui.fill(x + 1, y + 1, w - 2, ROW - 4, K.kelp, 0.3 * (1 - alpha));
     // the photo in its cubby, a rarity gem, the stack count
-    const pic = known ? itemPhoto(m.id, m.level, 24 * ui.hd) : null;
-    if (pic) ui.img(pic, x + 3, y + 3, { w: 24, h: 24, alpha }); else ui.item(m.id, x + 5, y + 5, 20, 20, m.level, alpha);
+    if (known) drawLiveIcon(ui, m.id, { x: x + 3, y: y + 3, w: 24, h: 24, cell: 24, level: m.level, key: `mail${m.id}${i}`, alpha, still: true });
+    else ui.item(m.id, x + 5, y + 5, 20, 20, m.level, alpha);
     if (d) { const g = RARITY_COLOR[d.rarity]; ui.fill(x + 23, y + 3, 4, 4, K.ink2, alpha); ui.fill(x + 24, y + 4, 2, 2, g, alpha); }
     if (m.n > 1) ui.text(`x${m.n}`, x + 27, y + 19, { font: 'small', color: K.cream, outline: K.ink2, align: 'right', alpha });
     // name (its rarity colour), and under it what it is ... what Marge pays for it

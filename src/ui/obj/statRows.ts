@@ -1,6 +1,6 @@
 // v6 STAT ROWS: what packed gear adds up to, as lux slots instead of plain text lines. Each row is a velvet well in
-// a gold rim (an emerald / garnet gem keel on the left, a gold stud), a hand-shaded 9x9 ICON
-// for the stat in a brass-rimmed socket, the VALUE in big Jersey numerals and the label beside it. Rows pop in one by
+// a gold rim (an emerald / garnet gem keel on the left, a gold stud), a hand-authored pixel GLYPH
+// for the stat (src/ui/obj/glyphs.ts), the VALUE in big Jersey numerals and the label beside it. Rows pop in one by
 // one and flash when their value changes. Plus the POCKET METER: one stitched pocket per bag cell, filled ones in
 // worn brass leather (coral when the bag is full), the newest one popping.
 //
@@ -10,60 +10,8 @@ import type { PixelUI } from '../pixel/ui';
 import { bigText } from './plates';
 import { hpify } from '../../combat/types';
 import { ramp } from './pixtex';
-import { luxWell, luxDisc } from '../pixel/lux';
-
-// ------------------------------------------------------------------ the stat icons (9 x 9, ink + 3-4 tones)
-type Rows = string[];
-const ICONS: Record<string, { rows: Rows; pal: Record<string, string> }> = {
-  // a pink jelly-drop with a glint (health)
-  hp: { rows: ['....k....', '...kLk...', '..kLHLk..', '.kLHLLLk.', 'kLLLLLMMk', 'kLLLLMMMk', 'kMLLMMMDk', '.kMMMMDk.', '..kkkkk..'], pal: { k: '#2a0610', H: '#ffffff', L: '#ff8a90', M: '#e0444e', D: '#9a1a30' } },
-  // a fin sweeping forward (speed)
-  fin: { rows: ['k........', 'kLk......', 'kLLk.....', 'kHLLkk...', '.kLLLLkk.', '.kMLLLLLk', '..kMMMMMk', '...kDDDk.', '....kkk..'], pal: { k: '#0a1a20', H: '#e8fcff', L: '#8ad8f0', M: '#3d8fd6', D: '#1d5a96' } },
-  // a toothpick-sword (blade stats)
-  blade: { rows: ['.......kk', '......kHk', '.....kLk.', '....kLk..', '...kLk...', 'k.kMk....', '.kBk.....', 'kBkk.....', 'kk.......'], pal: { k: '#0a0a10', H: '#ffffff', L: '#d8e0e8', M: '#8a96a0', B: '#c8913a' } },
-  // scissors (line cut)
-  cut: { rows: ['kk.....kk', 'kLk...kLk', '.kLk.kLk.', '..kLkLk..', '...kMk...', '..kRkRk..', '.kR.k.Rk.', 'kRk...kRk', '.k.....k.'], pal: { k: '#0a0a10', L: '#e8f0f8', M: '#8a96a0', R: '#e0564a' } },
-  // a fish hook (struggle / reel)
-  hook: { rows: ['....kk...', '...kLLk..', '....kLk..', '....kLk..', 'k...kLk..', 'kLk.kLk..', '.kLkLMk..', '..kMMk...', '...kk....'], pal: { k: '#0a0a10', L: '#d8e0e8', M: '#7a8692' } },
-  // a pressure gauge
-  gauge: { rows: ['..kkkkk..', '.kCCCCCk.', 'kCCCCCnCk', 'kCCCCnCCk', 'kCCCnCCCk', 'kCCBCCCCk', 'kRCCCCCCk', '.kBBBBBk.', '..kkkkk..'], pal: { k: '#1a1008', C: '#f3e7c9', n: '#1a1a20', B: '#c8913a', R: '#e0564a' } },
-  // a pearl (luck)
-  pearl: { rows: ['..kkkkk..', '.kHLLLLk.', 'kHWLLLLMk', 'kLLLLLLMk', 'kLLLLLMMk', 'kLLLLMMDk', 'kMLMMMMDk', '.kMMMDDk.', '..kkkkk..'], pal: { k: '#2a2238', W: '#ffffff', H: '#fff4fc', L: '#e8dcf0', M: '#b8a8d0', D: '#8a78a8' } },
-  // a horseshoe magnet (pull)
-  magnet: { rows: ['.kkk.kkk.', 'kRRk.kRRk', 'kRRk.kRRk', 'kRDk.kRDk', 'kRDkkkRDk', 'kRRRRRRDk', '.kRRRRDk.', '..kkkkk..', '.........'], pal: { k: '#1a0606', R: '#e0564a', D: '#9a2a24' } },
-  // a scallop shield (armour)
-  shell: { rows: ['..kkkkk..', '.kLHLHLk.', 'kLHLHLHLk', 'kHLHLHLMk', 'kLHLHLMMk', '.kLHLMMk.', '..kLMMk..', '...kDk...', '....k....'], pal: { k: '#3a1410', H: '#fff0dc', L: '#f0a27c', M: '#d8795a', D: '#b2513e' } },
-  // a glowing mana drop
-  mana: { rows: ['....k....', '...kLk...', '..kLWLk..', '.kLLLLMk.', 'kLLLLMMMk', 'kLLLMMMDk', 'kMLMMMDDk', '.kMMMDDk.', '..kkkkk..'], pal: { k: '#0a0a30', W: '#ffffff', L: '#a8c0ff', M: '#5a6af0', D: '#2e2a96' } },
-  // a crab claw (summons)
-  claw: { rows: ['.kk...kk.', 'kRRk.kRRk', 'kRRRkRRRk', '.kRRRRRk.', '..kRRRDk.', '...kRDk..', '...kRDk..', '..kRDDk..', '...kkk...'], pal: { k: '#1a0606', R: '#ff8a4a', D: '#b84a1a' } },
-  // a brass gear (gadgets)
-  gear: { rows: ['...k.k...', '.kkBkBkk.', '.kBLLLBk.', 'kBLkkkLBk', '.BLk.kLB.', 'kBLkkkMBk', '.kBMMMBk.', '.kkBkBkk.', '...k.k...'], pal: { k: '#2a1608', B: '#c8913a', L: '#f2c66d', M: '#8a5a24' } },
-  // a gold star (crit)
-  star: { rows: ['....k....', '...kLk...', '...kLk...', 'kkkLHLkkk', 'kLLHHLLMk', '.kLLLLMk.', '.kLLkLMk.', 'kLMk.kMMk', 'kkk...kkk'], pal: { k: '#2a1a06', H: '#fff4c8', L: '#f2c66d', M: '#c8913a' } },
-  // an hourglass (haste)
-  glass: { rows: ['kBBBBBBBk', '.kSSSSSk.', '..kSSSk..', '...kSk...', '...kLk...', '..kLLLk..', '.kLSSSLk.', 'kBBBBBBBk', '.........'], pal: { k: '#2a1608', B: '#c8913a', S: '#f2d89a', L: '#cfeef0' } },
-  // a green venom drop (poison)
-  venom: { rows: ['....k....', '...kLk...', '..kLWLk..', '.kLLLLMk.', 'kLLkLkMMk', 'kLLLLLMDk', 'kMLkkkMDk', '.kMMMDDk.', '..kkkkk..'], pal: { k: '#0a1a06', W: '#ffffff', L: '#aaff7a', M: '#5fae3f', D: '#2a6a1a' } },
-  // a diamond (anything else)
-  other: { rows: ['....k....', '...kHk...', '..kHLLk..', '.kHLLLMk.', 'kLLLLLMMk', '.kLLLMMk.', '..kLMMk..', '...kMk...', '....k....'], pal: { k: '#0a1a20', H: '#e8fcff', L: '#8ad8f0', M: '#3d8fd6' } },
-};
-const ICON_OF: [RegExp, string][] = [
-  [/HP|Heal/i, 'hp'], [/Speed|Accel|Dash/i, 'fin'], [/Sword|Reach|Swing/i, 'blade'], [/Line Cut/i, 'cut'], [/Struggle|Reel/i, 'hook'],
-  [/Pressure/i, 'gauge'], [/Luck/i, 'pearl'], [/Pull/i, 'magnet'], [/Armor|Armour/i, 'shell'], [/Mana|Spell/i, 'mana'], [/Summon/i, 'claw'],
-  [/Gadget/i, 'gear'], [/Crit/i, 'star'], [/Haste/i, 'glass'], [/Poison/i, 'venom'],
-];
-const iconCache = new Map<string, HTMLCanvasElement>();
-function icon(name: string): HTMLCanvasElement {
-  let c = iconCache.get(name);
-  if (c) return c;
-  const d = ICONS[name] ?? ICONS.other;
-  c = document.createElement('canvas'); c.width = 9; c.height = 9;
-  const x = c.getContext('2d')!;
-  d.rows.forEach((r, yy) => { for (let i = 0; i < r.length; i++) { const col = d.pal[r[i]]; if (col) { x.fillStyle = col; x.fillRect(i, yy, 1, 1); } } });
-  iconCache.set(name, c);
-  return c;
-}
+import { luxWell } from '../pixel/lux';
+import { glyph, statGlyph } from './glyphs';
 
 // ------------------------------------------------------------------ the lux strip behind a row
 // v8f: a velvet well in a fine gold rim (src/ui/pixel/lux.ts) with a cut-gem keel down its left edge (emerald for a
@@ -87,12 +35,6 @@ function strip(w: number, h: number, good: boolean): HTMLCanvasElement {
   stripCache.set(key, c);
   return c;
 }
-/** the icon's socket: a gold-bezelled porthole with a velvet face (13 x 13) */
-let socketCv: HTMLCanvasElement | null = null;
-function socket() {
-  return (socketCv ??= luxDisc(13, 13, 1, { face: '#14283c', rimW: 2 }));
-}
-
 const seen = new Map<string, { v: string; t: number }>();
 /** carved stat rows in one or two columns; returns the height used */
 export function statRows(ui: PixelUI, lines: { text: string; good: boolean }[], x: number, y: number, w: number, maxH: number, t: number): number {
@@ -101,7 +43,7 @@ export function statRows(ui: PixelUI, lines: { text: string; good: boolean }[], 
     const txt = hpify(l.text).replace(/\s+/g, ' ').trim();
     const m = txt.match(/^([+\-−]?[\d.]+%?)\s*(.*)$/);
     const value = m ? m[1] : txt, label = m ? m[2] : '';
-    const ic = ICON_OF.find(([re]) => re.test(label || txt))?.[1] ?? 'other';
+    const ic = statGlyph(label || txt);
     return { value, label, good: l.good, ic };
   });
   const two = items.length > 3 && w >= 300;
@@ -120,9 +62,10 @@ export function statRows(ui: PixelUI, lines: { text: string; good: boolean }[], 
     const age = t - (seen.get(key)?.t ?? t);
     const pop = Math.min(1, Math.max(0, age * 6 - row * 0.15)), dy = Math.round((1 - pop) * 4);
     ui.img(strip(cw, rowH, it.good), rx, ry + dy, { alpha: 0.2 + 0.8 * pop });
-    ui.img(socket(), rx + 6, ry + dy + 3);
-    ui.img(icon(it.ic), rx + 8, ry + dy + 5);
     const flash = age < 0.4 ? 1 - age / 0.4 : 0;
+    // the stat glyph (src/ui/obj/glyphs.ts), centred in a 14 x 14 box, bobbing a pixel while the row is fresh
+    const g = glyph(it.ic);
+    ui.img(g, rx + 6 + ((14 - g.width) >> 1), ry + dy + 2 + ((14 - g.height) >> 1) - (flash > 0.5 ? 1 : 0));
     const vc = it.good ? '#a8f07a' : '#ff9a84';
     const vw = bigText(ui, it.value, rx + 23, ry + dy + 5, { cap: 9, color: flash > 0.5 ? '#ffffff' : vc, color2: it.good ? '#6ac04a' : '#e0564a', outline: '#04100a', shadow: '#000000' });
     ui.text(it.label, rx + 27 + vw, ry + dy + 6, { font: 'body', color: '#d9c59b', shadow: '#04100a' });

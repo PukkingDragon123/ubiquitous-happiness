@@ -31,7 +31,8 @@ import { MASTERY, MAX_MASTERY, masteryMods } from './mastery';
 import { ITEMS, getItem, GRID_W, GRID_H, fits, instCells, findSpot, stackCap, shapeSize, setBonuses, setCounts, applyItems, SKILL_NAMES, ABILITY_NAME, RARITY_COLOR, skillItem } from '../game/items';
 import { BASE_STATS, type ItemInst, type Stats } from '../game/run';
 import { itemModel } from '../backpack/models';
-import { itemIconBox, keyName, PixelUI } from '../ui/pixel/ui';
+import { keyName, PixelUI } from '../ui/pixel/ui';
+import { drawLiveIcon, iconPop } from '../backpack/iconFx';
 import type { Input } from '../core/input';
 import { UiStage } from '../ui/obj/stage';
 import { skin } from '../ui/pixel/skins';
@@ -732,14 +733,12 @@ export class Packing {
   }
 
   // ---------------------------------------------------------------- 2D drawing
-  /** an item icon over its cells (rotated in quarter turns), optionally popped bigger */
-  private drawIcon(ui: PixelUI, id: string, level: number, rot: number, x: number, y: number, alpha = 1, scale = 1) {
-    const d = getItem(id), sz = shapeSize(d.shape);
-    const w = sz.w * CELL - 2, h = sz.h * CELL - 2;
+  /** an item's live pixel icon over its cells (src/backpack/iconFx.ts): forged for its quarter turn, bobbing, glinting,
+   *  haloed by rarity; hover lifts and pops it, held lifts it over a cast shadow */
+  private drawIcon(ui: PixelUI, id: string, level: number, rot: number, x: number, y: number, alpha = 1, o: { key?: number; hover?: boolean; held?: boolean } = {}) {
+    const sz = shapeSize(getItem(id).shape);
     const fw = (rot % 2 ? sz.h : sz.w) * CELL, fh = (rot % 2 ? sz.w : sz.h) * CELL;
-    const ic = itemIconBox(id, w, h, level), c = ui.ctx;
-    c.save(); c.globalAlpha = alpha; c.translate(Math.round(x + fw / 2), Math.round(y + fh / 2)); c.rotate((rot % 4) * Math.PI / 2); if (scale !== 1) c.scale(scale, scale);
-    c.drawImage(ic, -Math.round(w / 2), -Math.round(h / 2), w, h); c.restore();
+    drawLiveIcon(ui, id, { x: Math.round(x), y: Math.round(y), w: fw, h: fh, cell: CELL - 2, rot, level, key: o.key !== undefined ? `pk${o.key}` : undefined, hover: o.hover, held: o.held, alpha });
   }
   private itemRect(it: ItemInst): [number, number, number, number] {
     const cells = instCells(it), xs = cells.map((q) => q[0]), ys = cells.map((q) => q[1]);
@@ -787,9 +786,8 @@ export class Packing {
       if (hot) for (const [cx, cy] of cells) ui.fill(gx0 + cx * CELL + 1, gy0 + cy * CELL + 1, CELL - 1, CELL - 1, '#f2c66d', 0.2);
       else { const col = RARITY_COLOR[getItem(it.id).rarity]; for (const [cx, cy] of cells) { ui.fill(gx0 + cx * CELL + 2, gy0 + cy * CELL + CELL - 2, CELL - 3, 1, col, 0.55); } }
       const pt = this.popT.get(it.uid);
-      if (pt !== undefined && pt < 0.02) ui.splash(X + ((Math.max(...xs) - Math.min(...xs) + 1) * CELL) / 2, Y + 4, 6);
-      const pop = pt !== undefined ? 1 + Math.sin(Math.min(1, pt / 0.35) * Math.PI) * 0.28 : 1;
-      this.drawIcon(ui, it.id, it.level ?? 1, it.rot, X, Y, 1, pop * (hot ? 1.06 : 1));
+      if (pt !== undefined && pt < 0.02) { ui.splash(X + ((Math.max(...xs) - Math.min(...xs) + 1) * CELL) / 2, Y + 4, 6); iconPop(`pk${it.uid}`); }
+      this.drawIcon(ui, it.id, it.level ?? 1, it.rot, X, Y, 1, { key: it.uid, hover: hot });
       if ((it.n ?? 1) > 1) ui.text(String(it.n), X + (Math.max(...xs) - Math.min(...xs) + 1) * CELL - 2, Y + (Math.max(...ys) - Math.min(...ys) + 1) * CELL - ui.lh('small') + 1, { font: 'small', color: K.brassW, outline: K.ink2, align: 'right' });
       if (hot) { const r = this.itemRect(it); ui.brackets(r[0] - 1, r[1] - 1, r[2] + 1, r[3] + 1, '#f2c66d', 4); }
     }
@@ -809,7 +807,7 @@ export class Packing {
   private drawDrag(ui: PixelUI) {
     const d = this.drag!;
     const sz = shapeSize(getItem(d.it.id).shape), fw = (d.rot % 2 ? sz.h : sz.w) * CELL, fh = (d.rot % 2 ? sz.w : sz.h) * CELL;
-    this.drawIcon(ui, d.it.id, d.it.level ?? 1, d.rot, ui.mx - fw / 2, ui.my - fh / 2 - 2, 0.92, 1.12);
+    this.drawIcon(ui, d.it.id, d.it.level ?? 1, d.rot, ui.mx - fw / 2, ui.my - fh / 2 - 2, 0.95, { key: d.it.uid, held: true });
     if (!PixelUI.touch) ui.text('R  turn', ui.mx + fw / 2 + 4, ui.my - 4, { font: 'small', color: K.cream2, outline: K.ink2 });
   }
   /** the tally: what the packed gear makes of you, counting as it changes */

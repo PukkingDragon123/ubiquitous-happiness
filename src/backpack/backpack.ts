@@ -4,7 +4,8 @@
 //   game.openModal('backpack', { run, onClose })        (closing calls installItemSystem(run), then onClose)
 //
 //   the bag       a stitched leather satchel, flap thrown back with its buckled straps and a brass name plate; its
-//                 8 x 6 oilcloth pockets hold the packed items (only those count), each a lit 3D miniature with a
+//                 8 x 6 oilcloth pockets hold the packed items (only those count), each a v8g LIVE PIXEL ICON forged
+//                 from its model (./iconFx.ts: idle bob, glint, a rarity halo, a pop on hover / pickup / drop) with a
 //                 hairline in its rarity colour around its footprint and a paper tag on stacks
 //   the seabed    a compact sand tray under the bag: loose finds (run.items with gx < 0). Whatever is left there when
 //                 the bag closes is dropped back into the water by the run screen (the tray says so)
@@ -27,6 +28,7 @@ import {
 import { PixelUI } from '../ui/pixel/ui';
 import { UiStage, contactShadow } from '../ui/obj/stage';
 import { itemModel } from './models';
+import { drawLiveIcon, iconPop } from './iconFx';
 import { audio } from '../audio/audio';
 import { easeOutBack } from '../core/math';
 import { K, modelWindow, itemHead, itemBody, buildLines, setRow, footprint } from '../hideout/itemCard';
@@ -120,14 +122,13 @@ export class BackpackScreen implements Screen {
   get scene(): THREE.Scene { return this.under?.scene ?? this.bg; }
   get camera(): THREE.PerspectiveCamera { return this.under?.camera ?? this.bgCam; }
   get underwater() { return this.under?.underwater ?? false; }
-  /** art under the miniatures: the dim, the bag, the tray, the card frames, drag footprints */
+  /** the art and the item icons: the dim, the bag, the tray, the card frames, drag footprints, the live icons */
   ui = new PixelUI();
-  /** the item miniatures (lit 3D models) between the art and the words */
+  /** the card's turning 3D model between the art and the words */
   stage = new UiStage();
   /** words, stack tags, hints, the close X, the cursor: over the models */
   fg = new PixelUI();
   overlays = [this.ui.layer, this.stage.layer, this.fg.layer];
-  private models = new Map<number, { o: THREE.Object3D; sh: THREE.Mesh; key: string }>();
 
   private run: Run | null = null;
   private onClose?: () => void;
@@ -302,8 +303,6 @@ export class BackpackScreen implements Screen {
     this.open = this.closing ? Math.max(0, this.open - dt * 6) : Math.min(1, this.open + dt * 4.2);
     if (this.closing && this.open <= 0) {
       ui.end(); fg.end();
-      for (const m of this.models.values()) { m.o.removeFromParent(); m.sh.removeFromParent(); }
-      this.models.clear();
       this.cardItem?.o.removeFromParent(); this.cardItem?.sh.removeFromParent(); this.cardItem = null;
       this.closing = false;
       installItemSystem(run);
@@ -334,7 +333,6 @@ export class BackpackScreen implements Screen {
     this.drawPlanLabel();
     this.drawLife(dt, slide, cslide);
     this.drawFx(dt);
-    this.syncModels();
     if (fg.closeButton('bp:close', this.L.closeX + cslide, this.L.closeY, { size: this.L.close, key: null })) this.close();
     fg.cursor = this.overClose ? 'point' : ui.cursor;
     ui.end();
@@ -440,72 +438,15 @@ export class BackpackScreen implements Screen {
       const sx = Math.sin(this.t * 60) * v.shake * 3;
       const a = Math.max(0, Math.min(1, v.pop * 1.6));
       const target = (this.plan.kind === 'stack' || this.plan.kind === 'fuse') && this.plan.target === it;
-      this.placeModel(it, v.x + sx, v.y + slide, v.lift, a, hov ? 1 : target ? 0.6 : 0, false, Math.sin(v.bump * Math.PI) * 0.16, v.cs);
-      const f = this.footOf(it, v.cs);
+      // v8g I10: the forged pixel icon with its life (bob, glint, rarity glow); a drop squashes it 2 px into the cloth
+      const cell = this.cellOf(it), f = this.footOf(it, cell);
+      const squash = Math.round(Math.sin(v.bump * Math.PI) * 2);
+      drawLiveIcon(this.ui, it.id, { x: Math.round(v.x + sx), y: Math.round(v.y + slide) + squash, w: f.w, h: f.h, cell: cell - 2, rot: it.rot, level: it.level ?? 1, key: it.uid, hover: hov || target, alpha: a, lift: Math.round(v.lift * 0.5) });
       this.stackBadge(it, Math.round(v.x), Math.round(v.y + slide - v.lift), f.w, f.h);
     }
   }
 
-  /** put an item's miniature on the stage: (x, y) = the top-left of its rotated footprint in UI px */
-  private placeModel(it: ItemInst, x: number, y: number, lift: number, alpha: number, hot: number, held: boolean, squash = 0, cell = C) {
-    const key = `${it.id}|${it.level ?? 1}`;
-    let m = this.models.get(it.uid);
-    if (!m || m.key !== key) {
-      if (m) { m.o.removeFromParent(); m.sh.removeFromParent(); }
-      const o = itemModel(it.id);
-      const fp = footprint(it.id);
-      const sh = contactShadow(fp.w * 0.95, fp.h * 0.95, 0.5);
-      m = { o, sh, key };
-      this.models.set(it.uid, m);
-    }
-    m.o.userData.seen = this.t;
-    const f = this.footOf(it, cell);
-    const { fit, ox, oy } = this.fitOf(m.o, it);
-    const cx = x + f.w / 2, cy = y + f.h / 2;
-    // grows in on arrival; a squash-and-settle bump when dropped; never drawn bigger than its pockets
-    const sc = cell * fit * (0.92 + hot * 0.06) * (held ? 1.1 : 1) * Math.max(0.01, alpha) * (1 + squash);
-    m.o.scale.setScalar(sc);
-    // lying in the pocket, tilted a touch toward the light; a slow sway when hovered / held
-    const turn = hot > 0 || held ? Math.sin(this.t * 2.6) * 0.35 : 0;
-    m.o.rotation.set(0.32 - lift * 0.03, -0.28 + turn, -it.rot * (Math.PI / 2));
-    this.stage.put(m.o, cx - ox * sc, cy - lift + oy * sc, 20 + lift * 6 + (held ? 600 : 0));
-    m.sh.rotation.z = -it.rot * (Math.PI / 2);
-    m.sh.scale.setScalar(cell * (held ? 1.05 : 1));
-    (m.sh.material as THREE.MeshBasicMaterial).opacity = (held ? 0.32 : it.gx >= 0 ? 0.5 : 0.36) * alpha;
-    this.stage.put(m.sh, cx + 2 + lift * 1.2, cy + 3 + lift * 1.0, held ? 300 : -10);
-  }
-
-  /**
-   * how much a miniature must shrink to stay inside its footprint as it lies in the pocket (tilted toward the light,
-   * turned `rot` quarter turns), and the offset that centres what you see: some models (the giant clam's open
-   * shells) stand up off the cloth and their tilted silhouette spills over the neighbouring pockets otherwise.
-   * Measured once per model and turn.
-   */
-  private fitOf(o: THREE.Object3D, it: ItemInst): { fit: number; ox: number; oy: number } {
-    const cache = (o.userData.fits ??= {}) as Record<number, { fit: number; ox: number; oy: number }>;
-    const hit = cache[it.rot];
-    if (hit) return hit;
-    const parent = o.parent, pos = o.position.clone(), rot = o.rotation.clone(), scl = o.scale.clone();
-    o.removeFromParent();
-    o.position.set(0, 0, 0); o.scale.setScalar(1); o.rotation.set(0.32, -0.28, -it.rot * (Math.PI / 2));
-    o.updateMatrixWorld(true);
-    const b = new THREE.Box3().setFromObject(o);
-    o.position.copy(pos); o.rotation.copy(rot); o.scale.copy(scl);
-    if (parent) parent.add(o);
-    const { w, h } = shapeSize(rotCells(getItem(it.id).shape, it.rot));
-    const ex = Math.max(0.01, b.max.x - b.min.x), ey = Math.max(0.01, b.max.y - b.min.y);
-    const fit = Math.min(1, (w * 1.02) / (ex * 0.92), (h * 1.02) / (ey * 0.92));
-    const out = { fit, ox: (b.min.x + b.max.x) / 2, oy: (b.min.y + b.max.y) / 2 };
-    cache[it.rot] = out;
-    return out;
-  }
-
-  /** drop the miniatures of items that are gone */
-  private syncModels() {
-    for (const [uid, m] of this.models) if (m.o.userData.seen !== this.t || !this.run?.items.some((i) => i.uid === uid)) { m.o.removeFromParent(); m.sh.removeFromParent(); this.models.delete(uid); }
-  }
-
-  /** the stack count as a cream tag tied to the item's corner (drawn over the miniature) */
+  /** the stack count as a cream tag tied to the item's corner (drawn over the icon) */
   private stackBadge(it: ItemInst, px: number, py: number, w: number, h: number) {
     const cap = stackCap(it.id);
     const n = it.n ?? 1;
@@ -555,10 +496,9 @@ export class BackpackScreen implements Screen {
     v.x += (tx - v.x) * Math.min(1, dt * 30); v.y += (ty - v.y) * Math.min(1, dt * 30);
     v.pop = Math.max(0, v.pop - dt * 6);
     v.cs = C;
-    this.placeModel(it, v.x, v.y, 7, 1, 1, true);
-    const m = this.models.get(it.uid);
-    if (m) m.o.rotation.z += Math.max(-0.4, Math.min(0.4, (v.x - px0) * -0.03));
+    void px0;
     const f = this.footOf(it);
+    drawLiveIcon(this.fg, it.id, { x: Math.round(v.x), y: Math.round(v.y), w: f.w, h: f.h, cell: C - 2, rot: it.rot, level: it.level ?? 1, key: it.uid, held: true });
     this.stackBadge(it, Math.round(v.x), Math.round(v.y - 7), f.w, f.h);
   }
   /** the STACK / FUSE label by the cursor (drawn last, over the card) */
@@ -804,6 +744,7 @@ export class BackpackScreen implements Screen {
     // the grab point in pocket px (a seabed find grows to pocket size around the cursor)
     this.grab = { x: Math.max(2, Math.min(f.w * k - 2, (this.ui.mx - v.x) * k)), y: Math.max(2, Math.min(f.h * k - 2, (this.ui.my - v.y) * k)) };
     v.pop = 1;
+    iconPop(it.uid);
     this.fx.burst(this.ui.mx, this.ui.my, 6);
     sfx(['k_pick1', 'cloth1', 'k_tick1'], { vol: 0.45 });
   }
@@ -843,7 +784,7 @@ export class BackpackScreen implements Screen {
       if (moved > 0) {
         this.burst(p.target, '#ffe070', 10);
         sfx(['coin1', 'k_drop2', 'pickup1'], { vol: 0.5 });
-        this.visOf(p.target).bump = 1;
+        this.visOf(p.target).bump = 1; iconPop(p.target.uid);
         if ((it.n ?? 1) <= 0) { run.removeItem(it.uid); this.vis.delete(it.uid); this.slot.delete(it.uid); return; }
       }
       this.returnHome(it, from);
@@ -853,6 +794,7 @@ export class BackpackScreen implements Screen {
     if (p.kind === 'grid' && p.ok) {
       it.gx = p.gx; it.gy = p.gy; this.slot.delete(it.uid);
       v.vy = 70; v.bump = 1;
+      iconPop(it.uid);
       this.dust(it, '#cfe8e0');
       { const [tx, ty] = this.targetOf(it), f = this.footOf(it, C); this.fx.burst(tx + f.w / 2, ty + f.h / 2, 8); }
       sfx(['k_drop2', 'k_drop3', 'cloth1'], { vol: 0.55 });
@@ -915,6 +857,7 @@ export class BackpackScreen implements Screen {
     }
     if (out.gx < 0) this.slot.set(out.uid, place.slot && this.boardFits(out, place.slot.bx, place.slot.by, out.rot) ? place.slot : this.freeBoardSlot(out) ?? { bx: 0, by: this.L.bRows });
     const v = this.visOf(out); v.x = cx; v.y = cy; v.pop = 0;
+    iconPop(out.uid);
     this.burst(out, '#ffe8a0', 22); this.burst(out, '#c8a0ff', 12);
     { const f = this.footOf(out); this.fx.burst(cx + f.w / 2, cy + f.h / 2, 14); }
     const d = getItem(res.id);

@@ -1,16 +1,22 @@
-// Item icons (v3): every item is a hand-made design in iconArt.ts, painted by the Pix painter (pix.ts) in the
-// ramps of ramps.ts, 32 px per grid cell, crisp at any size. Merge levels add small silver / gold pips.
+// Item icons (v8g I10): every item is FORGED from its real 3D model into crisp pixel art (src/backpack/iconForge.ts:
+// palette-snapped painted pages, banded top-left light, part lines, a lit rim, a selective outline and a contact
+// shadow), posed per item (./iconPoses.ts). Items without a model (none today) fall back to their hand-painted Pix
+// design (iconArt.ts). Merge levels add small silver / gold pips.
 //
-//   paintIcon(def, level)            the 32-px-per-cell canvas (items.ts caches it as itemIcon(id, level))
-//   paintIconAt(def, level, cell)    the same design re-rasterised at `cell` px per cell (16 / 24 for lists)
+//   paintIcon(def, level)              the 32-px-per-cell canvas (items.ts caches it as itemIcon(id, level))
+//   iconAt(def, level, cell, rot)      the same icon forged at `cell` px per cell (16 / 24 / 40 ... for lists, the
+//                                      bag's pockets, the HUD); rot 0..3 quarter turns, re-lit (light stays top left)
+//   paintIconAt(def, level, cell)      the painted design (no GL / no model)
 //
-// An item without a design yet (a new id) gets a generic v3 sack with its rarity colour, never a broken image.
+// An item without a design yet (a new id) gets a generic sack with its rarity colour, never a broken image.
 import type { ItemDef } from '../game/items';
 import { EMIT_MASK } from './voxel';
 import { ICON_ART, type IconDesign } from './iconArt';
 import { Pix } from './pix';
 import { R } from './ramps';
-import { modelIcon } from '../ui/obj/studio';
+import { forgeObject } from './iconForge';
+import { iconPose } from './iconPoses';
+import { itemModel } from './models';
 
 const RARITY_RAMP: Record<string, typeof R.cloth> = { common: R.cloth, uncommon: R.green, rare: R.blue, epic: R.violet, legendary: R.gold };
 
@@ -25,16 +31,37 @@ function fallbackDesign(d: ItemDef): IconDesign {
   } };
 }
 
-/**
- * the 32-px-per-cell icon canvas for an item: PHOTOGRAPHED from its 3D model in the studio (src/ui/obj/studio.ts)
- * with a pixel finish; the painted design is the fallback when no GL context is available
- */
+/** the 32-px-per-cell icon canvas for an item (forged from its model; the painted design without GL) */
 export function paintIcon(d: ItemDef, level = 1): HTMLCanvasElement {
   return iconAt(d, level, 32);
 }
-/** model-rendered icon at `cell` px per cell (painted fallback), with merge-level pips */
-export function iconAt(d: ItemDef, level = 1, cell = 32): HTMLCanvasElement {
-  const m = modelIcon(d.id, cell, 1);
+
+const forged = new Map<string, HTMLCanvasElement | null>();
+/**
+ * the forged icon of an item at `cell` px per cell, turned `rot` quarter turns (clockwise) inside its footprint;
+ * null without GL or a model. Cached (cell sizes snap to even numbers, so a resize doesn't refill the cache).
+ */
+export function forgeItemIcon(d: ItemDef, cell = 32, rot = 0): HTMLCanvasElement | null {
+  cell = Math.max(8, Math.round(cell / 2) * 2); rot = ((rot % 4) + 4) % 4;
+  const k = `${d.id}|${cell}|${rot}`;
+  if (forged.has(k)) return forged.get(k)!;
+  let c: HTMLCanvasElement | null = null;
+  try {
+    const m = itemModel(d.id);
+    if (m.userData.bespoke) {
+      const cw = Math.max(...d.shape.map((q) => q[0])) + 1, ch = Math.max(...d.shape.map((q) => q[1])) + 1;
+      const [W, H] = rot % 2 ? [ch * cell, cw * cell] : [cw * cell, ch * cell];
+      const pose = iconPose(d);
+      c = forgeObject(m, W, H, { pose: { ...pose, spin: (pose.spin ?? 0) - rot * (Math.PI / 2) } });
+    }
+  } catch (e) { console.warn('icon forge', d.id, e); c = null; }
+  forged.set(k, c);
+  return c;
+}
+
+/** the item's icon at `cell` px per cell with merge-level pips (forged; the painted design as the fallback) */
+export function iconAt(d: ItemDef, level = 1, cell = 32, rot = 0): HTMLCanvasElement {
+  const m = forgeItemIcon(d, cell, rot);
   if (!m) return paintIconAt(d, level, cell);
   if (level <= 1) return m;
   const c = document.createElement('canvas'); c.width = m.width; c.height = m.height;

@@ -1,6 +1,6 @@
 // v5 "diver's kit" item info, shared by the backpack screen, the stash / workbench panels and the packing scene, so
-// an item reads the same everywhere: a brass-bezelled DISPLAY WINDOW (the caller puts a turning 3D model or a studio
-// photo in it), the name in its rarity colour, kind + footprint + stack, the stat lines, the flavour line, its SET
+// an item reads the same everywhere: a brass-bezelled DISPLAY WINDOW (the caller puts a turning 3D model or the item's
+// live pixel icon in it), the name in its rarity colour, kind + footprint + stack, the stat lines, the flavour line, its SET
 // chips with progress, and what it fuses with. All text is light ink on a dark lacquer card.
 //
 //   modelWindow(ui, x, y, size, rarity)                 the recessed window art (draw the model over it)
@@ -11,8 +11,7 @@
 import type { PixelUI } from '../ui/pixel/ui';
 import { getItem, ITEMS, RARITY_COLOR, statLines, stackCap, recipesWith, SETS, applyItems, STAT_LABEL, SKILL_NAMES, type SetState } from '../game/items';
 import { BASE_STATS, type ItemInst, type Stats } from '../game/run';
-import { photo } from '../ui/obj/studio';
-import { itemModel } from '../backpack/models';
+import { drawLiveIcon } from '../backpack/iconFx';
 import { windowArt, cellArt } from './panelArt';
 
 /** the v5 palette (DESIGN-UI.md) */
@@ -228,22 +227,9 @@ export function brassPlate(ui: PixelUI, text: string, cx: number, y: number, o: 
   return w;
 }
 
-/** a lit studio photo of an item's 3D model, px square (cached; null without GL) */
-const photos = new Map<string, HTMLCanvasElement | null>();
-export function itemPhoto(id: string, level: number, px: number): HTMLCanvasElement | null {
-  const k = `${id}|${level}|${px}`;
-  if (photos.has(k)) return photos.get(k)!;
-  let c: HTMLCanvasElement | null = null;
-  try { c = ITEMS[id] ? photo(itemModel(id), px, px, { yaw: -0.4, pitch: 0.42, fill: 0.78, ss: 2 }) : null; } catch { c = null; }
-  photos.set(k, c);
-  if (photos.size > 160) { const f = photos.keys().next().value; if (f !== undefined) photos.delete(f); }
-  return c;
-}
-/** a model window with the item's studio photo in it (for screens without a 3D stage) */
+/** a model window with the item's live pixel icon in it (src/backpack/iconFx.ts), for screens without a 3D stage */
 export function photoWindow(ui: PixelUI, id: string, level: number, x: number, y: number, s: number) {
   modelWindow(ui, x, y, s, getItem(id).rarity);
-  const inner = s - 8, px = Math.round(inner * ui.hd);
-  const pic = itemPhoto(id, level, px);
-  if (pic) ui.img(pic, x + 4, y + 3, { w: inner, h: inner });
-  else ui.item(id, x + 6, y + 6, s - 12, s - 12, level);
+  const inner = s - 10;
+  drawLiveIcon(ui, id, { x: x + 5, y: y + 4, w: inner, h: inner, level, key: `win${id}` });
 }

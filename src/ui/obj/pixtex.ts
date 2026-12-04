@@ -50,6 +50,8 @@ export function ramp(c: string): string[] {
   rampCache.set(c, r);
   return r;
 }
+/** v8g I10: every ramp built so far (the icon forge snaps painted colours onto them) */
+export function rampRegistry(): string[][] { return [...rampCache.values()]; }
 
 export type PageKind = 'matte' | 'metal' | 'soft' | 'wood' | 'enamel';
 const pageCache = new Map<string, THREE.CanvasTexture>();

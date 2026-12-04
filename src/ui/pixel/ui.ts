@@ -96,9 +96,9 @@ export function fitIcon(src: HTMLCanvasElement, w: number, h: number, key?: stri
 }
 
 /**
- * an item's pixel icon fitted into a w x h box. v3 items are RE-RASTERISED from their vector design at the
- * largest per-cell size that fits (crisp 16 / 24 px icons, not a downsample); legacy art falls back to fitIcon.
- * Unknown ids give a '?' crate.
+ * an item's pixel icon fitted into a w x h box: v8g FORGED from its model (src/backpack/iconForge.ts) at the largest
+ * per-cell size that fits (crisp 16 / 24 / 38 px icons, never a downsample); fitIcon only when nothing can be drawn
+ * at that size. Unknown ids give a '?' crate.
  */
 export function itemIconBox(id: string, w: number, h = w, level = 1): HTMLCanvasElement {
   if (!ITEMS[id]) return fitIcon(icon('?'), w, h, 'unknown');
@@ -108,7 +108,7 @@ export function itemIconBox(id: string, w: number, h = w, level = 1): HTMLCanvas
   const d = getItem(id);
   const cw = Math.max(...d.shape.map((c) => c[0])) + 1, ch = Math.max(...d.shape.map((c) => c[1])) + 1;
   const cell = Math.floor(Math.min(w / cw, h / ch));
-  const v3 = cell >= 8 && cell !== 32 ? iconAt(d, level, cell) : null;
+  const v3 = cell >= 8 ? iconAt(d, level, cell) : null;
   if (v3) {
     const out = document.createElement('canvas'); out.width = w; out.height = h;
     out.getContext('2d')!.drawImage(v3, Math.floor((w - v3.width) / 2), Math.floor((h - v3.height) / 2));

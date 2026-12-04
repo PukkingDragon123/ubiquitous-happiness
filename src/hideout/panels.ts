@@ -9,7 +9,8 @@ import { ITEMS, getItem, RARITY_COLOR, statLines, type ItemKind } from '../game/
 import type { ItemInst } from '../game/run';
 import { CRAFTS, craft, craftAvailable, craftLock, upgradable, upgradeCost, upgrade, type Craft } from './recipes';
 import { audio } from '../audio/audio';
-import { K, itemHead, itemBody, photoWindow, itemPhoto, brassPlate } from './itemCard';
+import { K, itemHead, itemBody, photoWindow, brassPlate } from './itemCard';
+import { drawLiveIcon } from '../backpack/iconFx';
 import { panelArt, wellArt, rowArt, cellArt, emptyChestArt, trayArt, PANEL_IN, type PanelKind } from './panelArt';
 import { mailCount } from '../meta/meta';
 import { PIECES, costOf, isBuilt } from './rebuild';
@@ -153,13 +154,12 @@ export class StashPanel {
       // the piece pops into its cubby when the chest opens (a quick stagger), lifts a pixel under the mouse
       const a = Math.max(0, Math.min(1, (this.openT - 0.08 - (i + j) * 0.03) / 0.12));
       if (a <= 0) continue;
-      const lift = over ? 1 : 0, bob = selected ? Math.round(Math.sin(ui.t * 3) * 0.6) : 0;
+      const bob = selected ? Math.round(Math.sin(ui.t * 3) * 0.6) : 0;
       if (over || selected) {
         ui.fill(X, Y, S, S, selected ? '#f2c66d' : '#9fe0d0', selected ? 0.12 : 0.08);
         ui.brackets(X, Y, S - 1, S - 1, selected ? K.brass2 : K.seaL, 4, K.ink2);
       }
-      const pic = itemPhoto(e.id, e.level, 38 * ui.hd);
-      if (pic) ui.img(pic, X + 1, Y + 0 - lift + bob, { w: 38, h: 38, alpha: a }); else ui.item(e.id, X + 5, Y + 4 - lift, 30, 30, e.level, a);
+      drawLiveIcon(ui, e.id, { x: X + 1, y: Y + bob, w: 38, h: 38, cell: 36, level: e.level, key: `stash${e.id}${e.level}`, hover: over, alpha: a, still: !selected });
       // the rarity gem in the near corner, the level / stack count
       const g = RARITY_COLOR[d.rarity];
       ui.fill(X + S - 7, Y + S - 7, 5, 5, K.ink2, a); ui.fill(X + S - 6, Y + S - 6, 3, 3, g, a); ui.fill(X + S - 6, Y + S - 6, 1, 1, '#ffffff', 0.6 * a);
@@ -231,8 +231,7 @@ export class WorkshopPanel {
     const row = (x: number, y: number, w: number, sel: boolean, hov: boolean, id: string, level: number, dim: boolean, right: string, rightCol: string, lock: boolean, i: number) => {
       // a driftwood plank row with an icon cubby (brass-trimmed when selected)
       ui.img(rowArt(w - 3, rowH - 2, sel ? 'sel' : hov ? 'hover' : 'off', i, 18), x + 1, y + 1);
-      const pic = itemPhoto(id, level, 18 * ui.hd);
-      if (pic) ui.img(pic, x + 3, y + 3, { w: 18, h: 18, alpha: dim ? 0.45 : 1 }); else ui.item(id, x + 3, y + 3, 18, 18, level, dim ? 0.45 : 1);
+      drawLiveIcon(ui, id, { x: x + 3, y: y + 3, w: 18, h: 18, cell: 18, level, key: `row${id}${i}`, hover: hov, alpha: dim ? 0.45 : 1, still: true });
       let name = getItem(id).name;
       while (name.length > 4 && ui.measure(name, 'body') > w - 54) name = name.slice(0, -2) + '…';
       ui.text(name, x + 26, y + 6, { font: 'body', color: dim ? '#7a8a88' : K.cream, shadow: K.ink2 });
