@@ -1548,6 +1548,7 @@ export class DungeonScreen implements Screen {
     const fish = { x0: Math.min(pa.x, pb.x), x1: Math.max(pa.x, pb.x), y0: Math.min(pa.y, pb.y), y1: Math.max(pa.y, pb.y) };
     const bad = (xx: number, yy: number) => (xx < ui.w * 0.36 && yy < ui.h * 0.31) || (xx + w > ui.w * 0.7 && yy < ui.h * 0.22) 
       || (xx < fish.x1 + 4 && xx + w > fish.x0 - 4 && yy < fish.y1 + 4 && yy + h > fish.y0 - 4)
+      || (this.game.input.touchMode && xx + w > ui.w - 270 && yy + h > ui.h - 175)
       || (at.on && xx < bR + 2 && xx + w > bL - 2 && yy < under.y + 2 && yy + h > at.y - 2);
     const bx = at.on ? at.x : ui.w / 2, by = at.on ? at.y : ui.h * 0.45;
     const side = fish.x0 + fish.x1 < 2 * bx ? 1 : -1, mid = (at.y + under.y) / 2 - h / 2;
@@ -1564,10 +1565,13 @@ export class DungeonScreen implements Screen {
     const x = cx(pick[0]);
     const y = cy(pick[1]) + Math.round((1 - pop) * (flip ? -6 : 6));
     const rim = s.danger >= 2 ? PAL.coral : PAL.brass;
-    ui.img(plate(w, h, 'lacquer', { rim, corners: false }), x + 2, y + 2, { alpha: 0.35 * a });
-    ui.img(plate(w, h, 'lacquer', { rim, corners: false }), x, y, { alpha: a });
-    ui.text(s.name, x + Math.round((w - ui.measure(s.name, 'title')) / 2), y + 6, { font: 'title', color: PAL.cream, alpha: a });
-    ui.text(s.note, x + Math.round((w - ui.measure(s.note, 'body')) / 2), y + 6 + ui.lh('title'), { font: 'body', color: s.danger >= 2 ? PAL.coral2 : PAL.kelp2, alpha: a });
+    // v8g: floating words, no box: a soft dark drop under bold outlined text
+    void rim;
+    const nx = x + Math.round((w - ui.measure(s.name, 'title')) / 2), tx = x + Math.round((w - ui.measure(s.note, 'body')) / 2), bob = Math.round(Math.sin(s.t * 2.4) * 1);
+    ui.text(s.name, nx + 1, y + 8 + bob, { font: 'title', color: '#000000', alpha: a * 0.35 });
+    ui.text(s.note, tx + 1, y + 8 + ui.lh('title'), { font: 'body', color: '#000000', alpha: a * 0.35 });
+    ui.text(s.name, nx, y + 6 + bob, { font: 'title', color: PAL.cream, alpha: a });
+    ui.text(s.note, tx, y + 6 + ui.lh('title'), { font: 'body', color: s.danger >= 2 ? PAL.coral2 : PAL.kelp2, alpha: a });
     // a little pointer to the board (down from over it, up from under it, sideways from beside it)
     if (x > bx || x + w < bx) {
       const right = x > bx, py = Math.round(y + h / 2);

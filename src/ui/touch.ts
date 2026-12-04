@@ -1,5 +1,6 @@
-// The touch layer (v8): full play on a phone or tablet held sideways, with no keyboard or mouse. It only shows on a
-// touch device (a coarse pointer, or the first touch seen; ?touch=1 forces it, ?touch=0 turns it off).
+// The touch layer (v8): full play on a phone or tablet held sideways, with no keyboard or mouse. It only shows after a
+// real touch (v8g: hidden on every device until then, and again on a mouse move / click or a key; ?touch=1 forces it,
+// ?touch=0 turns it off).
 //
 //   - a floating MOVE STICK on the left of the screen: its ring appears where the thumb lands and the knob follows it
 //     (the ring trails the thumb if it wanders off); it feeds Input.axis() (analog) and, past half-way, the arrow

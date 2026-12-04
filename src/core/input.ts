@@ -75,6 +75,7 @@ export class Input {
       this.setMouse(e);
     });
     addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && this.touchMode && !coarse) { this.touchMode = false; this.touch?.reset(); }
       if (e.pointerType === 'touch') {
         if (q !== '0') this.touchMode = true;
         if (this.touch?.down(e)) return;

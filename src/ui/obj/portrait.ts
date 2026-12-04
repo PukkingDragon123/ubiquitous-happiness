@@ -93,6 +93,8 @@ export class Portrait {
   private tearMat = new THREE.MeshStandardMaterial({ color: '#bff0ff', roughness: 0.05, emissive: '#5ab8f0', emissiveIntensity: 0.7, transparent: true, opacity: 0.95 });
   private dropGeo = new THREE.SphereGeometry(0.07, 6, 4);
   private vel = new THREE.Vector2();
+  /** the knockback (a hit shoves it back, it swims back into place) */
+  private kb = 0;
   private tmp = new THREE.Vector3();
   private exprNow = '';
   /** what the HUD reads for its own effects */
@@ -105,7 +107,7 @@ export class Portrait {
       const m = new BlobModel({ weapon: 'toothpick', armor: 'none', hat: hat as HatId, back: 'none' });
       this.hat = hat;
       m.weaponVisible = false;
-      m.play('idle');
+      m.play('swim');
       // a 3/4 view, turned toward the masks
       m.root.scale.set(0.94, 1.0, 1.0);
       m.root.rotation.y = -0.62;
@@ -155,7 +157,7 @@ export class Portrait {
   /** a hit costing `masks`: a flinch (harder for two), a wince, tears */
   hurt(masks = 1) {
     const k = Math.min(2, masks);
-    this.hurtT = 0.75; this.sqV -= 3.2 + 1.4 * k; this.jig.amp = Math.min(1.4, 0.8 + k * 0.3);
+    this.hurtT = 0.75; this.kb = 0.5 + k * 0.25; this.sqV -= 3.2 + 1.4 * k; this.jig.amp = Math.min(1.4, 0.8 + k * 0.3);
     for (let i = 0; i < 2 + k * 2; i++) this.tear(i);
   }
   /** a heal: a happy wiggle, a pink glow, a cheer */
@@ -211,8 +213,12 @@ export class Portrait {
     // a heal / pickup: the happy wiggle
     rz += Math.sin(this.t * 19) * 0.26 * this.wiggle * this.wiggle;
     sx *= 1 + this.puff * 0.08; sy *= 1 + this.puff * 0.1;
-    this.bob.position.set(0, y, 0);
-    this.bob.rotation.z = rz;
+    // v8g: no frame; it swims in place: drifting, turning a little, shoved back by a hit, hopping on a heal
+    this.kb = Math.max(0, this.kb - dt * 2.2);
+    const hop = this.healT > 0 ? Math.sin((1 - this.healT / 1.2) * Math.PI) * 0.35 : 0;
+    this.bob.position.set(-this.kb * this.kb * 0.6 + Math.sin(this.t * 0.7) * 0.05, y + hop, 0);
+    this.bob.rotation.z = rz + this.kb * 0.5;
+    this.bob.rotation.y = dead ? 0 : Math.sin(this.t * 0.45) * 0.22 + (this.healT > 0 ? (1 - (Math.min(1, this.healT / 1.2)) ** 2) * Math.PI * 2 : 0);
     const q = Math.max(-0.26, Math.min(0.22, this.sq));
     this.bob.scale.set(sx * (1 - q * 0.6), sy * (1 + q), sx * (1 - q * 0.4));
     if (m) {
@@ -224,7 +230,7 @@ export class Portrait {
               : charged ? 'cool' : 'brave';
       if (expr !== this.exprNow) { this.exprNow = expr; m.setExpression(expr); }
       m.bloat = dead ? 1.1 : last ? 0.25 : 0;
-      m.update(dt, { sb: this.jig, swim: 0.15, time: this.t, vel: this.vel });
+      m.update(dt, { sb: this.jig, swim: dead ? 0 : winded ? 0.25 : drying ? 0.1 : 0.6, time: this.t, vel: this.vel });
       // the skin's light: red on a hit, pink on a heal, pale on the last mask, sandy and dull when drying, grey dead
       const U = m.U;
       if (this.hurtT > 0.45) { U.uFlash.value = (this.hurtT - 0.45) * 2.2; U.uFlashCol.value.set('#ff2a3a'); }
