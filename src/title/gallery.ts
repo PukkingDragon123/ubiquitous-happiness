@@ -45,7 +45,7 @@ export class BossGalleryPanel {
       else if (hov) ui.fill(rx + 1, ry + 1, rw - 2, rowH - 2, '#ffffff', 0.08);
       const best = mode === 'hard' ? rec.bestHard : mode === 'radiant' ? rec.bestRadiant : rec.best;
       ui.text(b.name, rx + 5, ry + 2, { font: 'small', color: on ? '#ffeab0' : rec.kills ? '#e8d8b0' : KIT.text, shadow: '#06141a' });
-      if (!compact) ui.text(`${BIOME[b.biome] ?? ''}  ${best !== undefined ? 'BEST ' + fmtTime(best) : rec.attempts ? rec.attempts + ' TRIES' : 'UNBEATEN'}`, rx + 5, ry + 11, { font: 'small', color: best !== undefined ? '#9ad88a' : KIT.textDim, shadow: '#06141a' });
+      if (!compact) ui.text(`${BIOME[b.biome] ?? ''}  ${best !== undefined ? 'BEST ' + fmtTime(best) : rec.attempts ? rec.attempts + (rec.attempts === 1 ? ' TRY' : ' TRIES') : 'NEW'}`, rx + 5, ry + 11, { font: 'small', color: best !== undefined ? '#9ad88a' : KIT.textDim, shadow: '#06141a' });
       if (rec.kills) ui.text('*', rx + rw - 8, ry + 2, { font: 'small', color: '#ffd860', shadow: '#06141a' });
     }, { style: 'dark', cols: 2 });
     if (clicked >= 0) this.sel = clicked;
@@ -54,9 +54,9 @@ export class BossGalleryPanel {
     let yy = ly + listH + 6;
     ui.img(luxDivider(W - 40, ui.hd), x + 20, yy - 3);
     ui.text(`${b.name}, ${b.title}`, x + W / 2, yy + 2, { ...LUX_TEXT.heading, font: 'body', align: 'center', alpha: a });
-    yy += 15;
+    yy += 18;
     const best = mode === 'hard' ? rec.bestHard : mode === 'radiant' ? rec.bestRadiant : rec.best;
-    ui.text(`${'#'.repeat(b.danger)}  ATTEMPTS ${rec.attempts}  KILLS ${rec.kills}  BEST ${best !== undefined ? fmtTime(best) : '--:--'}`, x + W / 2, yy, { font: 'small', color: '#e8c468', shadow: '#06141a', align: 'center' });
+    ui.text(`DANGER ${b.danger}/5  ATTEMPTS ${rec.attempts}  KILLS ${rec.kills}  BEST ${best !== undefined ? fmtTime(best) : '--:--'}`, x + W / 2, yy, { font: 'small', color: '#e8c468', shadow: '#06141a', align: 'center' });
     yy += 12;
     if (!compact) ui.textBox(b.blurb, x + 16, yy, W - 32, { font: 'small', color: KIT.textDim, shadow: '#06141a', align: 'center' });
     // the buttons

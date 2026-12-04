@@ -364,6 +364,8 @@ export class Beachcomber extends BossBase {
   }
   /** a wave washing over the arena floor (m of water over the sand) */
   private surge(w: World, over: number) { w.emit('beachSurge', { h: this.arena.floor + over + Math.max(0, w.terrain.floorAt((this.arena.x0 + this.arena.x1) / 2) - this.arena.floor) }); }
+  /** the net's haul line runs back to his hand (NetSnare pulls the snared blobfish toward it) */
+  haulPoint(out: THREE.Vector3) { return this.rig.boneWorld('handR', out); }
   protected onStagger(w: World) { this.rig.play('flinch', true); this.sweepLine?.hide(); void w; }
 
   protected place(dt: number, w: World) {
