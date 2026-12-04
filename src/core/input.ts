@@ -1,6 +1,9 @@
 // Keyboard + mouse input. Actions are queried by name so rebinding stays in one place. Dash is SHIFT (either side):
-// tap to dart, hold to charge a dash, let go to launch it (src/combat/moveset.ts). Space no longer dashes; it only
-// advances dialogue / skips cards where a screen asks for it.
+// tap to dart, HOLD for bullet time and aim (mouse / right stick / a drag from the touch DASH key), let go to
+// dash-strike along the aim (v8f, src/combat/moveset.ts). Space no longer dashes; it only advances dialogue / skips
+// cards where a screen asks for it.
+// v8f gamepad (light): the left stick swims, the RIGHT STICK aims (aimStick), LB / RB / RT dash, A / X attack,
+// B guard. Polled once per frame by the Game (poll()).
 // Mouse position is kept in normalised device coords (ndc) and pixels; systems that need a world point
 // call game.mouseWorld() (ray onto the z = 0 gameplay plane).
 // v8 touch: a touch layer (src/ui/touch.ts) hooks in as `touch`. Touches it claims (the move stick, the on-screen
@@ -12,7 +15,7 @@ export type Action = 'left' | 'right' | 'up' | 'down' | 'dash' | 'attack' | 'abi
 
 const BIND: Record<Action, string[]> = {
   left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
-  dash: ['ShiftLeft', 'ShiftRight'], attack: ['KeyJ', 'Mouse0'], ability: ['KeyK', 'Mouse2'], ability2: ['KeyL', 'KeyQ'],
+  dash: ['ShiftLeft', 'ShiftRight', 'PadDash'], attack: ['KeyJ', 'Mouse0', 'PadAttack'], ability: ['KeyK', 'Mouse2', 'PadGuard'], ability2: ['KeyL', 'KeyQ'],
   interact: ['KeyE', 'KeyF'], bag: ['Tab', 'KeyI', 'KeyB'], pause: ['Escape', 'KeyP'], rotate: ['KeyR'], map: ['KeyM'],
 };
 
@@ -32,6 +35,14 @@ export class Input {
   touchMode = false;
   /** the virtual move stick, -1..1 (y up), while a thumb is on it */
   stick: { x: number; y: number } | null = null;
+  /** v8f: an aim direction from a stick (unit, y up): the gamepad's right stick, or a thumb dragged off the touch
+   *  DASH key. Null = aim with the mouse (or the auto-aim on touch). It survives the frame its source lets go, so the
+   *  release of the dash still reads where it pointed. */
+  aimStick: { x: number; y: number } | null = null;
+  private aimLive = false;
+  /** the gamepad's left stick (swim), when one is pushed */
+  private pad: { x: number; y: number } | null = null;
+  private padKeys = new Set<string>();
   /** the touch acting as the mouse (-1: none) */
   private mouseId = -1;
   private deferRelease = false;
@@ -96,6 +107,30 @@ export class Input {
     this.mouse.moved = true; this.lastMouse = performance.now();
   }
 
+  /** v8f: set the stick aim (touch DASH drag); null = the source let go (cleared after this frame) */
+  setAimStick(v: { x: number; y: number } | null) {
+    if (v) { const l = Math.hypot(v.x, v.y) || 1; this.aimStick = { x: v.x / l, y: v.y / l }; this.aimLive = true; }
+    else this.aimLive = false;
+  }
+  /** v8f: read the first gamepad (once per frame, before the screens update) */
+  poll() {
+    let gp: Gamepad | null = null;
+    try { gp = (navigator.getGamepads?.() ?? []).find((g) => !!g && g.connected) ?? null; } catch { gp = null; }
+    if (!gp) { if (this.padKeys.size) { for (const c of this.padKeys) this.release(c); this.padKeys.clear(); } this.pad = null; return; }
+    const ax = (i: number) => gp!.axes[i] ?? 0;
+    const lx = ax(0), ly = -ax(1), rx = ax(2), ry = -ax(3);
+    this.pad = Math.hypot(lx, ly) > 0.22 ? { x: lx, y: ly } : null;
+    if (Math.hypot(rx, ry) > 0.35) { this.setAimStick({ x: rx, y: ry }); this.padAim = true; }
+    else if (this.padAim) { this.padAim = false; this.setAimStick(null); }
+    const btn = (i: number) => !!gp!.buttons[i]?.pressed;
+    const want: Record<string, boolean> = { PadDash: btn(4) || btn(5) || btn(7), PadAttack: btn(0) || btn(2), PadGuard: btn(1) || btn(6) };
+    for (const [c, on] of Object.entries(want)) {
+      if (on && !this.padKeys.has(c)) { this.padKeys.add(c); this.press(c); }
+      else if (!on && this.padKeys.has(c)) { this.padKeys.delete(c); this.release(c); }
+    }
+  }
+  private padAim = false;
+
   /** press a virtual key (the touch layer's buttons): it reads exactly like a real key going down */
   press(code: string) { if (!this.down.has(code)) this.pressed.add(code); this.down.add(code); this.lastKeyboard = performance.now(); }
   /** let a virtual key go */
@@ -109,8 +144,8 @@ export class Input {
   anyHit() { return this.pressed.size > 0; }
   /** movement axis from keys (or the touch stick, analog), -1..1 each */
   axis(): { x: number; y: number } {
-    const st = this.stick;
-    if (st && Math.hypot(st.x, st.y) > 0.01) return { x: st.x, y: st.y };
+    const st = this.stick ?? this.pad;
+    if (st && Math.hypot(st.x, st.y) > 0.01) { const l = Math.max(1, Math.hypot(st.x, st.y)); return { x: st.x / l, y: st.y / l }; }
     const x = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0);
     const y = (this.held('up') ? 1 : 0) - (this.held('down') ? 1 : 0);
     const l = Math.hypot(x, y) || 1;
@@ -119,6 +154,7 @@ export class Input {
   /** call at the end of every frame */
   endFrame() {
     this.pressed.clear(); this.released.clear(); this.mouse.wheel = 0; this.mouse.moved = false;
+    if (!this.aimLive) this.aimStick = null;
     // a lifted finger leaves the screen (no stuck hover), one frame after its release was seen
     if (this.liftPending && this.mouseId === -1 && !this.down.has('Mouse0')) {
       this.liftPending = false;

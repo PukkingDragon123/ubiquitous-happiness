@@ -19,7 +19,7 @@ import { clamp01 } from '../core/math';
 import { TitleMenu, type MenuItem } from './menu2d';
 import { luxDivider, LUX_TEXT } from '../ui/pixel/lux';
 
-export const SETTINGS_W = 268, SETTINGS_H = 222;
+export const SETTINGS_W = 268, SETTINGS_H = 276;
 export const CREDITS_W = 260, CREDITS_H = 214;
 const LABEL = '#e8c468', W = KIT.text, D = KIT.textDim;
 const BLUR = ['OFF', 'LOW', 'MID', 'HIGH', 'MAX'];
@@ -101,14 +101,20 @@ export class SettingsPanel {
     sectionHead(ui, 'CONTROLS', 'move', ix, yy, iw);
     yy += 15;
     // (a touch screen: the on-screen keys, src/ui/touch.ts)
+    // (v8f: SHIFT taps to dart, HOLDS for bullet time + aim, lets go to dash-strike)
     const keys: [string, string][] = PixelUI.touch
-      ? [['STICK', 'swim'], ['ATTACK', 'hit'], ['GUARD', 'parry'], ['DASH', 'dart'], ['SKILL', 'cast'], ['USE', 'use']]
-      : [['WASD', 'swim'], ['LMB', 'attack'], ['RMB', 'skill'], ['SHIFT', 'dash'], ['E', 'use'], ['TAB', 'bag']];
+      ? [['STICK', 'swim'], ['ATTACK', 'hit'], ['GUARD', 'parry'], ['DASH', 'tap: dart'], ['DASH', 'hold: aim'], ['SKILL', 'cast'], ['USE', 'use'], ['HEAL', 'clam'], ['BAG', 'bag']]
+      : [['WASD', 'swim'], ['LMB', 'attack'], ['RMB', 'parry'], ['SHIFT', 'tap: dart'], ['SHIFT', 'hold: aim'], ['1-4', 'skills'], ['E', 'use'], ['R', 'heal'], ['TAB', 'bag']];
     // columns as wide as their widest hint, spread across the row
-    const cw = [0, 1, 2].map((c) => Math.max(ui.hintW(...keys[c]), ui.hintW(...keys[c + 3])));
+    const cw = [0, 1, 2].map((c) => Math.max(ui.hintW(...keys[c]), ui.hintW(...keys[c + 3]), ui.hintW(...keys[c + 6])));
     const gap = Math.max(0, Math.floor((iw - 6 - cw[0] - cw[1] - cw[2]) / 2));
     const cols = [ix + 6, ix + 6 + cw[0] + gap, ix + 6 + cw[0] + cw[1] + gap * 2];
     keys.forEach(([k, l], i) => ui.hint(k, l, cols[i % 3], yy + Math.floor(i / 3) * 16));
+    // the aim dash and its combos, in two short lines
+    yy += 50;
+    ui.textBox(PixelUI.touch
+      ? 'Hold DASH: time slows. Drag off it to aim, let go to dash-strike. A hit gives the dash back: chain foe to foe. Attack right after a dash: a launcher.'
+      : 'Hold SHIFT: time slows. Aim with the mouse, let go to dash-strike. A hit gives the dash back: chain foe to foe. Attack right after a dash: a launcher.', ix + 6, yy, iw - 12, { font: 'small', color: D });
     // ---- the buttons
     void changed;
     const by = y + h - 33;

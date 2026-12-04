@@ -164,9 +164,21 @@ class AudioEngine {
 
   /** 0 = in air, 1 = deep underwater */
   setUnderwater(k: number) {
+    this.uw = k;
     if (!this.ctx) return;
-    const f = 20000 * Math.pow(900 / 20000, Math.max(0, Math.min(1, k)));
+    const kk = Math.max(0, Math.min(1, k + this.slow * 0.4));
+    const f = 20000 * Math.pow(900 / 20000, kk);
     this.lowpass.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.05);
+  }
+  private uw = 0;
+  /** v8f bullet time 0..1: the world's sound sinks (deeper muffle) and the music sags in pitch */
+  slow = 0;
+  setSlowmo(k: number) {
+    k = Math.max(0, Math.min(1, k));
+    if (Math.abs(k - this.slow) < 0.01) return;
+    this.slow = k;
+    this.setUnderwater(this.uw);
+    if (this.ctx && this.cur) this.cur.src.playbackRate.setTargetAtTime(1 - k * 0.12, this.ctx.currentTime, 0.08);
   }
   setVolumes() {
     if (!this.ctx) return;

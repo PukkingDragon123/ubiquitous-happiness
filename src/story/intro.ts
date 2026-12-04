@@ -17,7 +17,8 @@
 //                shot and a bubble-word name card, Mr. Crab scuttling along and commenting:
 //                1 SWIM    a kelp slalom (four gates, low / high), then a warm current to ride (WASD / arrows)
 //                2 DART    catch a skittish minnow (tap SHIFT to dart at it; it tires if you can't)
-//                3 CHARGE  hold SHIFT, aim, let go: one charged dash through three bubble rings (slow-mo wind-up)
+//                3 AIM     v8f AIM DASH: hold SHIFT (bullet time), aim, let go: one dash-strike through three
+//                          bubble rings; then a chain: dash through a bottle and the dash comes back
 //                4 SLASH   smash three glass bottles (human trash): click / J
 //                5 PARRY   Mr. Crab lobs shells: right click / K as one flashes (they slow down if you struggle)
 //                6 HEAL    the shells stung: R (or H) eats a Healing Clam
@@ -966,7 +967,7 @@ export class IntroScreen implements Screen {
   /** a lesson's name card: a big bubble word up ahead of the kid (and the key under it) */
   private lessonCard(title: string, sub: string) {
     // (a touch screen: name the on-screen keys, src/ui/touch.ts)
-    if (PixelUI.touch) sub = ({ SWIM: 'THE STICK: THUMB ON THE LEFT', DART: 'TAP DASH', CHARGE: 'HOLD DASH, LET GO', SLASH: 'TAP ATTACK', PARRY: 'TAP GUARD', HEAL: 'HEAL: EAT A CLAM' } as Record<string, string>)[title] ?? sub;
+    if (PixelUI.touch) sub = ({ SWIM: 'THE STICK: THUMB ON THE LEFT', DART: 'TAP DASH', 'AIM DASH': 'HOLD DASH, DRAG TO AIM, LET GO', SLASH: 'TAP ATTACK', PARRY: 'TAP GUARD', HEAL: 'HEAL: EAT A CLAM' } as Record<string, string>)[title] ?? sub;
     // over the middle of the shot the lesson just framed, in its upper half
     const c = this.camFn();
     const x = c.x, y = Math.min(-1.6, c.y + c.dist * 0.17);
@@ -1138,7 +1139,7 @@ export class IntroScreen implements Screen {
     this.dbg = { fish, box };
     const at = () => ({ x: fish.x, y: fish.y });
     let caught = 0, dartT = 0, near = 0, nearWas = false, nag = -9, tLast = this.clock, listen = true;
-    w.on('dash', (d) => { if (listen && !d.charged) dartT = 0.5; });
+    w.on('dash', () => { if (listen) dartT = 0.5; }); // (a dart or an aim dash: both are quick fins)
     // keep the fish swimming through the cutscene
     let live = true;
     this.ticker(() => { if (!live) return true; if (this.control === 'script') fish.update(this.dt, k.x, k.y, box, 2.2); });
@@ -1197,7 +1198,7 @@ export class IntroScreen implements Screen {
     });
   }
 
-  /** 3: CHARGE: hold SHIFT to wind up a charged dash, let go to burst through three bubble rings in one go */
+  /** 3: AIM DASH (v8f): hold SHIFT, time slows to a crawl, aim, let go: burst through three bubble rings in one go */
   private async lessonCharge() {
     const k = this.kid, w = this.world;
     const sp = 2.3;
@@ -1213,34 +1214,32 @@ export class IntroScreen implements Screen {
     this.letterbox(1, 0.5);
     this.shot(this.push(() => ({ x: lerp(k.x, mid.x, 0.5), y: ry + 0.8, dist: 10, yaw: 0.1, h: 0.4 }), { x: mid.x + dir * 0.6, y: ry + 0.3, dist: 7.5, yaw: -0.25 * dir, h: 0.3, fov: 32 }, 2.4), 4);
     await this.talk([
-      { who: 'crab', text: 'Now the big one. {gold}HOLD SHIFT{/gold} and you wind up. Like a spring. A {wave}squishy{/wave} spring.' },
-      { who: 'crab', text: 'Aim at the rings with your mouse — or hold a direction — and {shake}LET GO{/shake}. Straight through all three!' },
+      { who: 'crab', text: 'Now the big one. {gold}HOLD SHIFT{/gold} and the whole sea {wave}slows right down{/wave}. Not you. Just everything else.' },
+      { who: 'crab', text: 'Aim at the rings with your mouse. The line shows how far you\'ll go. {shake}LET GO{/shake} and you\'re through all three!' },
+      { who: 'crab', text: 'Mind the little ring round you. That\'s your {gold}focus{/gold}. Runs out, you go anyway.' },
     ]);
     this.letterbox(0, 0.6);
     this.free(true, this.tutBounds());
     const frame = () => this.twoShot(() => ({ x: rings[2].x, y: ry }), 2.5, 9);
     frame();
-    this.lessonCard('CHARGE', 'HOLD SHIFT, LET GO');
+    this.lessonCard('AIM DASH', 'HOLD SHIFT, AIM, LET GO');
     let n = 0, chargedT = 0, warned = -9, charging = false, chargeT0 = 0, misses = 0, listen = true, firstT = 0;
     const t0 = this.clock;
     w.on('dash', (d) => { if (listen && d.charged) chargedT = 0.8; });
-    const goal = () => this.setGoal({ text: 'Charge-dash through the rings', n, of: 3, keys: [['SHIFT', 'hold, then let go']] });
+    const goal = () => this.setGoal({ text: 'Aim-dash through the rings', n, of: 3, keys: [['SHIFT', 'hold: aim, let go']] });
     goal();
     await this.until(() => {
       chargedT -= this.dt;
       const next = rings.find((r) => !r.passed);
       for (const r of rings) r.highlight(r === next ? 1 : 0.3);
       this.target = next && Math.abs(k.x - next.x) > 7 ? { x: next.x, y: next.y, label: 'RINGS' } : null;
-      // the wind-up: time slows and the camera leans in on the kid, the rings in the frame behind
-      const isCharging = k.combat.move === 'dashCharge';
+      // the aim: bullet time (the moveset slows the sea) and the camera leans in on the kid, the rings behind
+      const isCharging = k.combat.aiming;
       if (isCharging && !charging) {
         charging = true; chargeT0 = this.real;
-        this.slowTok++; this.game.timeScale = 0.45;
-        this.shot(() => { const r = next ?? rings[2]; return { x: lerp(k.x, r.x, 0.35), y: lerp(k.y, r.y, 0.35) + 0.3, dist: 6.2, yaw: -0.18 * dir, h: 0.25, fov: 30 }; }, 4);
-        audio.play('charge', { vol: 0.35, dry: true, rate: 0.8 });
+        this.shot(() => { const r = next ?? rings[2]; return { x: lerp(k.x, r.x, 0.35), y: lerp(k.y, r.y, 0.35) + 0.3, dist: 6.6, yaw: -0.18 * dir, h: 0.25, fov: 32 }; }, 4);
       } else if (charging && (!isCharging || this.real - chargeT0 > 4)) {
         charging = false;
-        this.normalSpeed();
         this.whip(0.2);
         this.shot(() => ({ x: k.x + clamp(k.vx * 0.25, -2.5, 2.5), y: Math.max(k.y + 0.4, this.floorAt(k.x) + 2.2), dist: 10, yaw: 0.06, h: 0.4, fov: 38 }), 5);
         const back = this.real;
@@ -1268,7 +1267,6 @@ export class IntroScreen implements Screen {
     });
     listen = false;
     this.target = null;
-    if (charging) this.normalSpeed();
     this.followKid(11.5, 0.7);
     this.bark('crab', 'Hah. Slippery little thing.', 2.2);
     await this.wait(1);
@@ -1285,7 +1283,7 @@ export class IntroScreen implements Screen {
     const bs: GlassBottle[] = [];
     let broken = 0;
     const { x0, dir } = this.ahead(k.x, 3.2, 4.4);
-    const goal = () => this.setGoal({ text: 'Smash the bottles', n: broken, of: 3, keys: [['LMB', ''], ['J', 'slash']] });
+    const goal = () => this.setGoal({ text: 'Smash the bottles', n: broken, of: 3, keys: [['LMB', ''], ['J', 'slash'], ['SHIFT', 'chain']] });
     kinds.forEach((kind, i) => {
       const x = x0 + dir * i * 2.2;
       const b = new GlassBottle(kind, x, this.floorAt(x));
@@ -1305,13 +1303,25 @@ export class IntroScreen implements Screen {
     this.script_();
     this.whip(0.25);
     this.shot({ x: mx, y: my + 1.6, dist: 7.5, yaw: 0.15 * dir, h: 0.6, fov: 34 }, 5);
-    await this.talk([{ who: 'crab', text: 'Human trash. Glass. {gold}Click{/gold} (or {gold}J{/gold}) to slash. Hit it till it pops — we\'ll keep the pieces.' }]);
+    await this.talk([
+      { who: 'crab', text: 'Human trash. Glass. {gold}Click{/gold} (or {gold}J{/gold}) to slash. Hit it till it pops — we\'ll keep the pieces.' },
+      { who: 'crab', text: 'Or {gold}aim-dash{/gold} right through one. Hit something and the dash comes {wave}straight back{/wave}. Chain \'em!' },
+    ]);
+    // v8f: a dash chain across the bottles gets a cheer
+    let chainSeen = false, listenChain = true;
+    w.on('dashChain', (d) => {
+      if (!listenChain || chainSeen || (d.n as number) < 2) return;
+      chainSeen = true;
+      this.t3d.add('CHAIN!', k.x, k.y + 1.3, 0.7, T3D.gold, { size: 0.5, life: 1.2, rise: 0.6, enter: 'slam' });
+      this.bark('crab', 'A chain! {wave}Now{/wave} you\'re dancing.', 2.2);
+    });
     this.free(true, this.tutBounds());
     this.twoShot(() => ({ x: mx, y: my + 1.2 }), 2.5, 9);
     this.lessonCard('SLASH', 'CLICK OR J');
     goal();
     this.target = { x: mx, y: my + 1, label: 'BOTTLES' };
     await this.until(() => { if (this.target && Math.abs(k.x - mx) < 6) this.target = null; return bs.every((b) => !b.alive); });
+    listenChain = false;
     this.target = null;
     this.followKid(11.5, 0.7);
     // pick up the glass (the magnet does most of it)
@@ -1597,7 +1607,7 @@ export class IntroScreen implements Screen {
     // dev: &speed=N runs the prologue N times faster (testing under software GL)
     dt *= this.speed;
     this.dt = dt;
-    const real = g.timeScale > 0 ? Math.min(0.05 * this.speed, dt / g.timeScale) : dt;
+    const real = g.timeScale > 0 ? Math.min(0.05 * this.speed, dt / (g.timeScale * g.bulletK)) : dt;
     this.time += dt; this.clock += dt; this.real += real;
     this.ui.begin(inp, real);
     // ---- skip: hold ESC

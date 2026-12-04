@@ -40,7 +40,7 @@ import { BlobAvatar } from './obj/blobAvatar';
 import { HealClam3D } from './obj/clam';
 import { HP_PER, HEAL_ITEM, hpify } from '../combat/types';
 import { AbilityMedallion } from './obj/medallion';
-import { HpTube, StaminaGems, ManaRod, HarpoonGauge } from './obj/gauges';
+import { HpTube, StaminaGems, ManaRod, HarpoonGauge, FocusRod } from './obj/gauges';
 import { hudModel, itemModel } from '../backpack/models';
 import { audio } from '../audio/audio';
 import { drawText } from './pixel/font';
@@ -391,6 +391,11 @@ export class Hud {
   private clam = new HealClam3D();
   /** the lux gauges: HP ruby tube, stamina gem chain, mana sapphire rod, the boss's harpoon */
   private jelly = new HpTube(); private bubbleChain = new StaminaGems(); private glowKelp = new ManaRod(); private harpoon = new HarpoonGauge();
+  /** v8f: the FOCUS rod (bullet time) and the STREAK readout */
+  private focusRod = new FocusRod();
+  /** (the focus rod and the streak animate on real time: they live through bullet time) */
+  private realLast = performance.now(); private realT = 0; private realDt = 0;
+  private streakA = 0; private streakShown = 0; private streakRank = ''; private streakRankIdx = 0; private streakBump = 0; private streakLeft = 0;
   /** the HP number as shown (counts up on a heal, drops on a hit) and its floating deltas */
   private hpShown = -1; private hpFlash = 0;
   private hpDeltas: { n: number; t: number }[] = [];
@@ -493,6 +498,7 @@ export class Hud {
   private d: DUi | null = null;
   drawInto(pui: PixelUI, dt: number, s: HudData) {
     this.t += dt;
+    const now = performance.now(); this.realDt = Math.min(0.05, Math.max(0, (now - this.realLast) / 1000)); this.realLast = now; this.realT += this.realDt;
     this.stage.attach(pui);
     this.planes.begin();
     if (!this.d || this.d.ui !== pui) this.d = new DUi(pui);
@@ -519,6 +525,7 @@ export class Hud {
       this.bossBar(ui, dt, s.boss && s.boss.visible !== false ? s.boss : null, last >= 0 ? HX + last * HS + MD / 2 + 4 : 10);
       this.hand(ui, dt, s.skills ?? null);
       this.pickups(ui, dt);
+      this.streakDraw(ui, this.realDt, s.combat ?? null, vit.bottom);
     } else for (const p of this.picks) p.t += dt;
     // (behind a menu the title cards wait: their clocks stop until it closes)
     if (!s.menu) this.toastsDraw(ui, dt, !on);
@@ -623,6 +630,55 @@ export class Hud {
     ui.ui.fill(ui.p(cx) - 1, ui.p(cy) - 1, 3, 3, '#ffffff', 0.9);
   }
 
+  // ---------------------------------------------------------------- v8f: the STREAK (combo counter), left middle
+  /**
+   * the blow count in big gold numerals, a small HITS, the rank word in gold leaf under a fine gold rule that drains
+   * as the streak runs out of time. Shows from 3 blows; a new blow bumps the number, a rank-up stamps the word in
+   * with a white glint. Fades out when the streak drops (keeping its last numbers while it fades).
+   */
+  private streakDraw(ui: DUi, dt: number, c: PlayerCombatHud | null, top: number) {
+    const n = c?.streak ?? 0;
+    const live = n >= 3;
+    if (live) {
+      if (n > this.streakShown) this.streakBump = 1;
+      this.streakShown = n; this.streakLeft = c?.streakLeft ?? 0;
+      if ((c?.streakRankIdx ?? 0) > this.streakRankIdx && c?.streakRank) this.streakBump = 1.4;
+      this.streakRank = c?.streakRank ?? ''; this.streakRankIdx = c?.streakRankIdx ?? 0;
+    } else if (n === 0 && this.streakA < 0.05) { this.streakShown = 0; this.streakRankIdx = 0; this.streakRank = ''; }
+    this.streakA = clamp01(this.streakA + dt * (live ? 8 : -2.2));
+    this.streakBump = Math.max(0, this.streakBump - dt * 4.5);
+    if (this.streakA <= 0.01 || this.streakShown < 3) return;
+    const a = this.streakA, x = M + 6, y = Math.max(top + 34, 128);
+    const slide = (1 - easeOut(a)) * -14;
+    const bump = this.streakBump > 1 ? 1 : this.streakBump;
+    const cap = 19 * (1 + Math.sin(Math.min(1, bump) * Math.PI) * 0.16);
+    const num = String(this.streakShown);
+    const nw0 = ui.bigW(num, 19), rw = Math.max(nw0 + 34, this.streakRank ? ui.bigW(this.streakRank, 10) + 6 : 0, 60);
+    // a dark lacquer band that fades out to the right, hairlines of gold leaf above and below
+    const bx = x - 6 + slide, bw = rw + 40, by = y - 4, bh = 44;
+    for (let i = 0; i < bw; i += 2) {
+      const f = 1 - i / bw;
+      ui.fill(bx + i, by, 2, bh, '#120810', 0.5 * f * f * a);
+      ui.fill(bx + i, by, 2, 0.6, '#e8c060', 0.85 * f * a);
+      ui.fill(bx + i, by + bh, 2, 0.6, '#8f6019', 0.7 * f * a);
+    }
+    const nw = ui.big(num, x + slide, y - (cap - 19) / 2, cap, { color: '#f3d98e', color2: '#fff6d6', alpha: a });
+    ui.big('HITS', x + slide + nw + 3, y + 11, 6, { color: '#c8a060', alpha: a });
+    // the rank word under a fine gold rule (the rule drains with the time left)
+    const left = clamp01(this.streakLeft);
+    ui.fill(x + slide, y + 22, rw, 1, '#2a1606', 0.6 * a);
+    ui.fill(x + slide, y + 21.5, rw * left, 1, '#e8c060', a);
+    ui.fill(x + slide + rw * left - 1, y + 21, 2, 2, '#fff6d6', a);
+    if (this.streakRank) {
+      const k = this.streakRankIdx, stamp = this.streakBump > 1 ? (this.streakBump - 1) / 0.4 : 0;
+      const rc = 10 * (1 + stamp * 0.25);
+      const col = k >= 5 ? '#ffb8a0' : k >= 3 ? '#ffe08a' : '#e8d4a8';
+      ui.big(this.streakRank, x + slide, y + 25 - (rc - 10) / 2, rc, { color: col, color2: '#fff6d6', alpha: a });
+      if (stamp > 0) ui.fill(x + slide - 2, y + 24, ui.bigW(this.streakRank, 10) + 4, 12, '#ffffff', 0.3 * stamp * a);
+    }
+    if ((c?.chain ?? 0) >= 2 && live) ui.big(`CHAIN x${c!.chain}`, x + slide + rw - ui.bigW(`CHAIN x${c!.chain}`, 5.5), y + 13, 5.5, { color: '#f0d8dc', alpha: a * 0.9 });
+  }
+
   // ---------------------------------------------------------------- top left: the porthole + HP + stamina + the clam
   private spawnHealSparks() {
     const a = this.clamAt, b = this.hpAt;
@@ -643,11 +699,11 @@ export class Hud {
     this.avatar.root.scale.setScalar(23);
     S.put(this.avatar.root, pc.x + shake + 1, pc.y + 5, 10);
     // the board: HP readout + tubes, then the clam's alcove
-    const hasStam = !!c && c.staminaMax > 0, hasMana = !!s.maxMana;
+    const hasStam = !!c && c.staminaMax > 0, hasMana = !!s.maxMana, hasFocus = !!c && c.focus !== undefined;
     const nF = c?.flasksMax ?? 0;
     const x0 = pc.x + PR + 9, y0 = pc.y - 23;
     const barW = 112;
-    const ph = 35 + (hasStam ? 12 : 0) + (hasMana ? 12 : 0);
+    const ph = 35 + (hasStam ? 12 : 0) + (hasFocus ? 11 : 0) + (hasMana ? 12 : 0);
     const aw = nF ? 40 : 0, ax = x0 + barW + 7;
     const right = (nF ? ax + aw : x0 + barW) + 8;
     const px0 = pc.x, pw = right - px0;
@@ -685,6 +741,8 @@ export class Hud {
       this.bubbleChain.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 4), { v: this.stamShown, chip: this.stamChip, state: st, t: this.t, dt });
       yy += 12;
     }
+    // v8f: FOCUS, the bullet-time meter (hold SHIFT)
+    if (hasFocus && c) { this.focusRod.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 4), { v: c.focus ?? 1, on: !!c.focusOn, t: this.realT, dt: this.realDt }); yy += 11; }
     if (hasMana) this.glowKelp.draw(ui.ui, ui.p(x0 - 2), ui.p(yy), ui.p(barW + 4), { v: this.manaShown, chip: this.manaChip, t: this.t, dt });
     // --- the HEALING CLAM in its alcove, the charge count, the [R] HEAL tag hanging under the board
     this.clam.root.visible = nF > 0;

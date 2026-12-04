@@ -326,6 +326,72 @@ export class ManaRod {
   }
 }
 
+// ------------------------------------------------------------------ FOCUS (v8f): a pearl hourglass rod
+const MS = P('#2a1a22', '#6a4a58', '#a4848e', '#d4bcc2', '#f0e2e2', '#fff6f2', '#ffffff');   // pearl (a rose sheen), dark -> light
+const MLOW = P('#3a0610', '#8a1424', '#d03040', '#ff8a90', '#fff0f0');
+export interface FocusState { v: number; t: number; dt: number; on?: boolean }
+/** FOCUS (bullet time): a slim gold rod of nacre (pearl) behind a tiny gold hourglass. In bullet time it glows and
+ *  a light runs BACKWARD along it (time running out); low, it blinks garnet; a refill throws off pearly motes. */
+export class FocusRod {
+  private b = new Buf();
+  private bits = new Bits();
+  private lastV = -1;
+  private glow = 0;
+  draw(ui: PixelUI, x: number, y: number, w: number, s: FocusState) {
+    const h = 9, b = this.b, t = s.t, r = h / 2;
+    b.size(w, h); b.clear();
+    this.glow += ((s.on ? 1 : 0) - this.glow) * Math.min(1, s.dt * 10);
+    const hg = 7;                                   // the hourglass at the left end
+    const x0 = hg + 2, x1 = w - 4, span = x1 - x0;
+    const v = Math.max(0, Math.min(1, s.v));
+    const fill = x0 + Math.round(v * span);
+    if (this.lastV >= 0 && v > this.lastV + 0.02) for (let i = 0; i < 6; i++) this.bits.add({ x: x + fill + rnd(-3, 1), y: y + rnd(1, 7), vx: rnd(-14, 14), vy: rnd(-40, -16), c: i % 2 ? '#ffffff' : '#f0d8dc', g: -8, life: rnd(0.35, 0.7) });
+    this.lastV = v;
+    const low = v < 0.22, blink = low && Math.sin(t * 18) > 0;
+    const pal = blink ? MLOW : MS;
+    // the light runs right-to-left while time is slowed (it is being spent), left-to-right as it refills
+    const sweep = s.on ? fill - ((t * 70) % Math.max(16, fill - x0 + 16)) : x0 + ((t * 30) % Math.max(24, span + 24)) - 12;
+    for (let yy = 0; yy < h; yy++) for (let xx = hg; xx < w; xx++) {
+      if (xx >= x1) {
+        const ex = xx - x1, q = ex * 1.2 + Math.abs(yy + 0.5 - r);
+        if (q > r) continue;
+        b.set(xx, yy, q > r - 1 ? INK : yy < r - 1 ? GD[5] : yy < r + 1 ? GD[4] : GD[2]);
+        continue;
+      }
+      if (xx < x0) { b.set(xx, yy, yy === 0 || yy === h - 1 ? INK : yy < r ? GD[4] : GD[2]); continue; }
+      if (yy === 0 || yy === h - 1) { b.set(xx, yy, INK); continue; }
+      if (yy === 1) { b.set(xx, yy, GD[5]); continue; }
+      if (yy === h - 2) { b.set(xx, yy, GD[2]); continue; }
+      const ry = (yy - 2) / (h - 5);
+      let c: U;
+      if (xx < fill) {
+        const lift = this.glow > 0.5 ? 1 : 0;
+        c = ry < 0.25 ? pal[Math.min(5, 4 + lift)] : ry < 0.5 ? pal[Math.min(5, 3 + lift)] : ry < 0.8 ? pal[2 + lift] : pal[1 + lift];
+        if ((xx - x0) % 9 === 0 && ry > 0.2) c = pal[2];
+        if (Math.abs(xx - sweep) <= 1 + this.glow * 2) c = ry < 0.5 ? pal[Math.min(pal.length - 1, 6)] ?? WHITE : pal[4];
+        if (xx >= fill - 1) c = WHITE;
+      } else c = ry < 0.5 ? WELL[1] : WELL[2];
+      b.set(xx, yy, c);
+    }
+    // the hourglass: two gold bulbs pinched in the middle, sand in the lower one as FOCUS empties
+    const hx = 0;
+    for (let yy = 0; yy < h; yy++) {
+      const d = Math.abs(yy - r + 0.5), half = Math.round(d * 0.75);
+      for (let xx = 3 - half; xx <= 3 + half; xx++) {
+        const edge = xx === 3 - half || xx === 3 + half || yy === 0 || yy === h - 1;
+        const top = yy < r - 0.5;
+        const sand = top ? (yy > (r - 1) * (1 - v)) : (yy >= h - 1 - Math.round((r - 1) * (1 - v)));
+        b.set(hx + xx, yy, edge ? (yy === 0 || yy === h - 1 ? GD[4] : INK) : sand ? MS[4] : MS[1]);
+      }
+    }
+    b.put();
+    ui.img(b.shadow(), x + 1, y + 1, { alpha: 0.45 });
+    ui.img(b.cv, x, y);
+    if (this.glow > 0.05) ui.fill(x + x0, y - 1, Math.max(1, fill - x0), 1, '#fff0ec', 0.4 * this.glow);
+    this.bits.draw(ui, s.dt);
+  }
+}
+
 // ------------------------------------------------------------------ BOSS: the carved harpoon
 const WD = P('#1a0e14', '#2e1a1c', '#48291f', '#653b27', '#845230', '#a26b3e', '#bd8751', '#d6a76c', '#ecca95');
 const IR = P('#0c0e14', '#1e2230', '#363c4a', '#56606a', '#848e96', '#bcc4c8');

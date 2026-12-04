@@ -5,7 +5,8 @@
 //     (the ring trails the thumb if it wanders off); it feeds Input.axis() (analog) and, past half-way, the arrow
 //     keys (menus, the fishing QTE's arrow sequences)
 //   - round brass BUTTONS on the right, thumb-sized, clustered around the big ATTACK: DASH (held = Shift held: tap to
-//     dart, hold to charge, let go to launch), GUARD (ability), SKILL (the selected slot) and the little CYCLE chip
+//     dart; hold for bullet time and DRAG the thumb off the key to aim (no drag: the auto-aimed foe), let go to
+//     dash-strike; v8f), GUARD (ability), SKILL (the selected slot) and the little CYCLE chip
 //     (ability2), USE (interact, with the screen's word on it), HEAL (the clams), BOMB; BAG and PAUSE up top right
 //   - context: each screen says what makes sense right now (Screen.touch() -> TouchSpec); anything not listed is
 //     hidden, `dim` ones are faint (they would do nothing). Menus and panels list nothing: a tap there is a click.
@@ -294,6 +295,8 @@ export class TouchLayer implements TouchHook {
   private press = new Map<TouchBtn, number>();
   private fade = new Map<TouchBtn, number>();
   private portrait = false;
+  /** v8f: the thumb on DASH: where it went down (the key's centre) and where it is now (UI px) */
+  private dashDrag: { id: number; x0: number; y0: number; x: number; y: number; on: boolean } | null = null;
 
   constructor(private input: Input) {
     input.touch = this;
@@ -316,6 +319,7 @@ export class TouchLayer implements TouchHook {
     }
     if (best) {
       this.held.set(e.pointerId, best);
+      if (best.id === 'dash') this.dashDrag = { id: e.pointerId, x0: best.x, y0: best.y, x, y, on: false };
       this.input.press(best.code);
       this.press.set(best.id, 1);
       if (best.id !== 'attack' && best.id !== 'dash') audio.play('k_tick1', { vol: 0.12, dry: true, rate: 1.3 });
@@ -347,6 +351,15 @@ export class TouchLayer implements TouchHook {
       this.stickKeys();
       return true;
     }
+    // v8f: a thumb dragged off DASH aims the dash (past a small dead zone; back inside it: the auto-aim again)
+    const dd = this.dashDrag;
+    if (dd && dd.id === e.pointerId) {
+      const [x, y] = this.toUi(e);
+      dd.x = x; dd.y = y;
+      const dx = x - dd.x0, dy = y - dd.y0, dz = 14 * this.k;
+      dd.on = Math.hypot(dx, dy) > dz;
+      this.input.setAimStick(dd.on ? { x: dx, y: -dy } : null);
+    }
     return this.held.has(e.pointerId);
   }
   up(e: PointerEvent): boolean {
@@ -354,12 +367,14 @@ export class TouchLayer implements TouchHook {
     const b = this.held.get(e.pointerId);
     if (!b) return false;
     this.held.delete(e.pointerId);
+    if (this.dashDrag?.id === e.pointerId) { this.dashDrag = null; this.input.setAimStick(null); }
     if (![...this.held.values()].some((q) => q.code === b.code)) this.input.release(b.code);
     return true;
   }
   reset() {
     for (const b of this.held.values()) this.input.release(b.code);
     this.held.clear();
+    if (this.dashDrag) { this.dashDrag = null; this.input.setAimStick(null); }
     this.endStick();
   }
   private endStick() {
@@ -471,6 +486,15 @@ export class TouchLayer implements TouchHook {
       }
     }
     for (const id of [...this.fade.keys()]) if (!this.laid.some((b) => b.id === id)) this.fade.delete(id);
+    // v8f: the aim drag off DASH: a fine gold tether from the key to a small gold knob under the thumb
+    const dd = this.dashDrag;
+    if (dd && dd.on) {
+      const dx = dd.x - dd.x0, dy = dd.y - dd.y0, d = Math.hypot(dx, dy), n = Math.max(1, Math.floor(d / Math.max(3, 4 * k)));
+      for (let i = 1; i < n; i++) { const t = i / n; ui.fill(Math.round(dd.x0 + dx * t) - 1, Math.round(dd.y0 + dy * t) - 1, 2, 2, i % 2 ? '#f3d98e' : '#1c1442', 0.85); }
+      const KR = Math.round(12 * k);
+      ui.img(keyArt(KR, true, '#e8b850'), Math.round(dd.x - KR - 0.5), Math.round(dd.y - KR - 0.5), { alpha: 0.95 });
+      ui.text('AIM', Math.round(dd.x), Math.round(dd.y - KR - ui.cap('small') - 3), { font: 'small', color: '#fff4d8', outline: '#0b1622', align: 'center' });
+    }
   }
 
   private drawPortrait() {

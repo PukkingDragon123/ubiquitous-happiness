@@ -37,8 +37,24 @@ export class Game {
   touch: TouchLayer;
   time = 0;
   dt = 0;
+  /** v8f: this frame's real seconds (no time scale, no hit-stop; capped at 0.05): bullet time drains on it */
+  realDt = 0;
   paused = false;
   timeScale = 1;
+  /**
+   * v8f BULLET TIME (the aim dash), kept apart from timeScale so cinematics / boss deaths / the death slow-mo never
+   * fight over it: whoever wants it calls bullet(k) EVERY frame; it lapses by itself the first frame nobody does (a
+   * pause, a menu, a screen change, death), so the world can never stay slow. bulletK is this frame's factor.
+   */
+  bulletK = 1;
+  private btK = 1; private btFrame = -9; private frameNo = 0; private btLook = 0; private btShow = 1;
+  /** k: the world's speed; show: whether the bullet-time look and sound go with it (a tap-dart's instant of slow
+   *  motion stays invisible) */
+  bullet(k: number, show = true) {
+    const again = this.btFrame === this.frameNo;
+    this.btK = again ? Math.min(this.btK, k) : k; this.btShow = again ? Math.max(this.btShow, show ? 1 : 0) : show ? 1 : 0;
+    this.btFrame = this.frameNo;
+  }
   /** hit-stop: freeze the sim for a few frames on big impacts */
   private hitStop = 0;
   screen: Screen | null = null;
@@ -139,8 +155,16 @@ export class Game {
       this.last = now;
       this.fpsAcc += dt; this.fpsN++;
       if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; }
+      this.realDt = dt;
+      this.input.poll();
+      this.frameNo++;
+      this.bulletK = this.btFrame >= this.frameNo - 1 && !this.paused && !this.modal ? Math.max(0.05, Math.min(1, this.btK)) : 1;
+      // the look follows it (a cool drained grade, indigo edges) and the sound sinks
+      this.btLook += ((1 - this.bulletK) / 0.8 * this.btShow - this.btLook) * Math.min(1, dt * (this.bulletK < 1 ? 16 : 9));
+      POST.uBullet.value = Math.max(0, Math.min(1, this.btLook));
+      audio.setSlowmo(this.btLook);
       if (this.hitStop > 0) { this.hitStop -= dt; dt *= 0.05; }
-      dt *= this.timeScale;
+      dt *= this.timeScale * this.bulletK;
       this.dt = dt;
       this.time += dt;
       UW.uTime.value = this.time;

@@ -154,4 +154,11 @@ export interface PlayerCombatHud {
   move: string | null;
   /** i-frames active */
   iframes: boolean;
+  /** v8f: the FOCUS (bullet-time) meter 0..1, and whether bullet time is on right now */
+  focus?: number; focusOn?: boolean;
+  /** v8f: dash-chain links so far */
+  chain?: number;
+  /** v8f: the STREAK (combo counter): blows, rank word ('' below NEAT), rank index, 0..1 time left before it drops,
+   *  0..1 pop on a rank-up */
+  streak?: number; streakRank?: string; streakRankIdx?: number; streakLeft?: number; streakPop?: number;
 }

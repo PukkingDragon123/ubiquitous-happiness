@@ -168,7 +168,7 @@ function touchWords(t: string) {
   return t.replace(/\b(click|Click|CLICK)(s|ed|ing)?\b/g, (_m, w: string, e = '') => {
     const out = 'tap' + (END[e.toLowerCase()] ?? '');
     return w === 'CLICK' ? out.toUpperCase() : w === 'Click' ? 'T' + out.slice(1) : out;
-  });
+  }).replace(/\bSHIFT\b/g, 'DASH').replace(/with your mouse/g, 'by dragging your thumb off DASH');
 }
 
 export class Dialogue {

@@ -68,6 +68,8 @@ export const POST = {
   uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, // rgb + amount (hit flashes, ability flashes)
   uDesat: { value: 0 },          // e.g. when dragged up / low health
   uPulse: { value: 0 },          // red heartbeat vignette 0..1
+  /** v8f bullet time 0..1 (the aim dash): a cool, slightly drained grade and a deep indigo edge */
+  uBullet: { value: 0 },
   uUnderwaterPost: { value: 1 }, // 0 disables the water optics (map / backpack / hideout scenes)
   /** camera motion blur shutter: 0 off, 1 = a frame's worth of motion, 2+ = heavy */
   uMotionBlur: { value: 2.0 },
@@ -318,7 +320,7 @@ void main() {
 const FINAL_FS = /* glsl */ `
 precision highp float; in vec2 vUv; out vec4 fragColor;
 uniform sampler2D tSrc; uniform sampler2D tBloom; uniform float uBloom; uniform float uExposure; uniform float uSaturation; uniform float uContrast;
-uniform vec3 uGradeLift; uniform vec3 uGain; uniform float uVignette; uniform float uTime; uniform vec4 uFlash; uniform float uDesat; uniform float uPulse;
+uniform vec3 uGradeLift; uniform vec3 uGain; uniform float uVignette; uniform float uTime; uniform vec4 uFlash; uniform float uDesat; uniform float uPulse; uniform float uBullet;
 uniform vec2 uRes;
 uniform float uLetterbox; uniform float uFade; uniform vec3 uFadeCol; uniform float uDither; uniform float uColorBits;
 uniform float uSplit; uniform vec3 uSplitLo; uniform vec3 uSplitHi; uniform float uBlack;
@@ -354,6 +356,10 @@ void main() {
   // light vignette, heartbeat pulse, flashes
   col *= mix(1.0, smoothstep(0.95, 0.15, r2 * 1.6), uVignette);
   col = mix(col, vec3(0.5, 0.0, 0.03), uPulse * smoothstep(0.1, 0.5, r2) * 0.6);
+  // bullet time: drained toward a cool steel blue, the edges sink into indigo
+  float bl = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(col, vec3(bl * 0.86, bl * 0.97, bl * 1.12), uBullet * 0.42);
+  col = mix(col, vec3(0.06, 0.05, 0.16), uBullet * smoothstep(0.08, 0.42, r2) * 0.55);
   col = mix(col, uFlash.rgb, uFlash.a);
   col = mix(col, uFadeCol, uFade);
   float bar = uLetterbox * max(0.0, 1.0 - (uRes.x / uRes.y) / 2.39) * 0.5;
