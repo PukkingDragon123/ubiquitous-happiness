@@ -148,3 +148,20 @@ cinematics, with flag physics; looks beautiful, detailed, hand-painted."
 - Every UI surface is part of the remake (title, home, bag, loadout, codex, shop, summary, death, ending, settings,
   pause, dialogue, toasts, touch). No screen keeps the old kit.
 | 17 | Area + boss intro cinematics, cloth banners | agent C10 |
+
+## v8h (2026-12-04)
+User: "UI looks kinda lazy; the 2D pixel art icons too: never use low-res icons, use cool 3D models instead; UI should
+have floating text instead of weird ugly boxes; top-right UI looks ugly. Also no mobile UI (unless touching)."
+- Icons: NO low-res pixel sprites anywhere (supersedes I10's iconForge pixel icons). Every item, critter, loot, boss
+  and codex entry is shown as a live 3D model:
+  - full resolution, ink and cel lighting like the game
+  - a slow idle turn and bob in bag, loadout, stash, mail, shop and codex
+  - a tilt toward the cursor on hover, and a spin-pop on pickup
+  - rarity shown as a coloured rim light or glow
+  Use shared offscreen render/atlas or a single overlay scene for performance.
+- Text floats: labels, stats, names, tooltips, toasts, prompts, menu options and headers are free-floating, bold,
+  outlined Alagard text with a soft drop shadow and small motion. No boxed plaques or label boxes around text.
+  Wood panels stay only where they hold something (the bag grid, a board), never as a box around a word.
+- Not lazy: richer detail and motion, but quality over clutter.
+- Touch buttons appear only after a real touch and hide on mouse or keyboard input.
+| 18 | 3D model icons everywhere + floating text, no boxes, UI richness pass | agent R10 |
