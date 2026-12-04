@@ -77,3 +77,18 @@ apply a 2D effect and black outline to the game; lastly make the game polished, 
 | 8 | UI: no kelp/critters, no menu title, luxury | agent L9 |
 | 9 | 2D look + black outlines game-wide | agent K9 |
 | 10 | Complete-game polish pass | agent Z9 |
+
+## v8f (2026-12-04)
+User: "add a beach map; make the dash aim-based, slow time down and can combo; a beach stage with land you need to
+bounce on, and more gimmicks; harder bosses, a lot more bosses like Hollow Knight that need skill and attempts."
+- Aim dash: hold dash → time slows (bullet time, short meter), aim with mouse / right stick / touch drag, release
+  to dash along the aim. Dash can chain into combos (dash-strike, dash-cancel, juggle, multi-dash on hit/reset).
+- Beach biome/stage: a shoreline area reachable via crossroads, with LAND where the blobfish is out of water and must
+  BOUNCE to move (jump arcs, tide pools to recover, waves that wash in/out, crabs, gulls, sand castles, driftwood,
+  bounce pads like jellyfish/kelp springs, sand burrows). Its own enemies, loot, and a beach boss.
+- Bosses: Hollow-Knight-style. Clear telegraphs, learnable multi-phase patterns, punishing but fair, little
+  RNG cheese, no big HP sponges, staggers on skilled play. Rework existing bosses to be harder and add MANY new ones
+  (each with unique arena + moveset + phase transitions), plus a boss rush / boss gallery to retry.
+| 11 | Aim dash + bullet time + combos | agent D10 |
+| 12 | Beach stage: land bounce + gimmicks + beach boss | agent B10 |
+| 13 | Harder Hollow-Knight-style bosses, many new | agent H10 |
