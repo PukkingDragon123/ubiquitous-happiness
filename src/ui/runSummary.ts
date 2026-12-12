@@ -22,12 +22,8 @@ import type { PixelUI } from './pixel/ui';
 import { ITEMS, RARITY_COLOR, getItem } from '../game/items';
 import { audio } from '../audio/audio';
 import { UiStage, PlanePool } from './obj/stage';
-import { itemModel } from '../backpack/models';
 import { pixelShadeAll, ramp } from './obj/pixtex';
-import { PAL, plate, bigText, bigMeasure, GLYPH, solid, caustics, Px, hash } from './obj/plates';
-import { woodFrame, woodWell, woodCached, stud, type Inset } from './pixel/wood';
-import { uiDensity } from './pixel/hd';
-import { clamProp } from './obj/clam';
+import { GLYPH, solid, caustics, Px } from './obj/plates';
 import { itemTurntable, propTurntable, drawTurntable, type Turntable } from './obj/icon3d';
 import { BlobModel } from '../player/blobModel';
 import { retro } from '../gfx/retro';
@@ -174,7 +170,7 @@ export class RunSummaryCard {
     // the result, big and floating
     {
       const k = lineK(li++);
-      if (k > 0) ui.wave(L.word, cx, y + (1 - ease(k)) * 8, { font: 'title', color: head, align: 'center', scale: 1.7, alpha: k, glow: lost ? undefined : head, glowA: 0.25 }, 1.2);
+      if (k > 0) ui.text(L.word, cx, y + (1 - ease(k)) * 8 + Math.sin(this.t * 1.6) * 1.2, { font: 'title', color: head, align: 'center', scale: 1.7, alpha: k, glow: lost ? undefined : head, glowA: 0.25, depth: 2.5 });
       y += Math.round(ui.lh('title') * 1.7) + 2;
       const k2 = lineK(li++);
       if (k2 > 0) ui.text(s.cause ?? L.line, cx, y + (1 - ease(k2)) * 6, { font: 'body', color: '#cfc4b0', align: 'center', alpha: k2 });
@@ -257,6 +253,8 @@ export class RunSummaryCard {
         m.play(lost ? 'idle' : 'cheer');
         m.root.traverse((ob) => { const me = ob as THREE.Mesh; if (!me.isMesh) return; for (const mt of Array.isArray(me.material) ? me.material : [me.material]) retro(mt, { snap: 0 }); });
         m.root.userData.noPixel = true;
+        // (no inverted-hull ink: the hull does not follow the soft body's skin and pokes through it in black patches)
+        m.root.userData.noInk = true;
         this.blob = m;
       } catch (e) { console.warn('[summary] blob failed', e); }
     }

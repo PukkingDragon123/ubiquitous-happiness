@@ -2,12 +2,13 @@
 // nemeses, some progress) so build mode, the workshop and the run config have something to show.
 //
 // Flags: &view=tv | config | settings | build | stash | workshop | cinematic    jump straight to a view
+//        &mail=1 (parcels in the mailbox)
 //        &fresh=1   start from an empty save (default layout, no materials)
 //        &rich=1    lots of materials (afford everything)
 //        &yaw=..&pitch=..&dist=..   camera
 import type { Game, Screen } from '../game/game';
 import { HideoutScreen } from '../hideout';
-import { META, saveMeta, resetMeta, stashItem } from '../meta/meta';
+import { META, saveMeta, resetMeta, stashItem, postMail } from '../meta/meta';
 import { ITEMS } from '../game/items';
 
 function seed(rich: boolean) {
@@ -21,6 +22,8 @@ function seed(rich: boolean) {
     { id: 'n2', name: 'Big Marge Okonkwo', title: 'Harpoon Queen', arch: 'spearfisher', level: 1, scars: ['bandage'], memories: ['got away with your pearls'], kills: 1, defeats: 0, seed: 8, alive: true },
   ];
   META.lastConfig = { mastery: 1, startArea: 'kelp', loadout: META.stash.slice(0, 4).map((s) => s.uid) };
+  // &mail=1: a few parcels waiting in the mailbox (the first-person letter scene)
+  if (new URLSearchParams(location.search).get('mail') === '1') postMail({ amethyst: 3, kelp: 6 }, [{ id: 'harpoonGun' }, { id: 'rubberDuck' }, { id: 'tideCrown', level: 2 }], 'mail');
   if (new URLSearchParams(location.search).get('resume') === '1') META.activeRun = { stub: true } as unknown as typeof META.activeRun;
   saveMeta();
 }

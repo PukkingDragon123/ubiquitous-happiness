@@ -145,6 +145,12 @@ export interface TextOpts {
   glow?: string;
   /** v8h: glow strength 0..1 */
   glowA?: number;
+  /**
+   * v8h R10: EXTRUDED letters (floating text): the glyphs are given a solid side this many font px deep, shaded
+   * darker with depth, so the words read as chunky 3D letters seen slightly from above. Default: 2 for titles,
+   * 1 for body, 0 for small; hover lifts (more depth) are the caller's.
+   */
+  depth?: number;
 }
 
 interface Glyphs { cv: HTMLCanvasElement; w: number; h: number; ox: number; oy: number }
@@ -344,9 +350,22 @@ export function drawText(ctx: CanvasRenderingContext2D, str: string, x: number, 
         ctx.drawImage(gl, X - P * sp.k, Y - P * sp.k, (gl.width / S) * sp.k, (gl.height / S) * sp.k);
         ctx.globalCompositeOperation = 'source-over';
       }
+      const font0 = o.font ?? 'body';
+      const dep = Math.max(0, o.depth ?? (font0 === 'title' || font0 === 'big' || font0 === 'fancy' ? 2 : font0 === 'body' ? 1 : 0));
+      const dpx = Math.round(dep * sp.k * 0.75);
       ctx.globalAlpha = a0 * 0.62;
-      ctx.drawImage(sh, X - P * sp.k + Math.max(1, sp.k * 0.5), Y - P * sp.k + Math.max(1, sp.k * 0.9), (sh.width / S) * sp.k, (sh.height / S) * sp.k);
+      ctx.drawImage(sh, X - P * sp.k + Math.max(1, sp.k * 0.5), Y - P * sp.k + Math.max(1, sp.k * 0.9) + dpx, (sh.width / S) * sp.k, (sh.height / S) * sp.k);
       ctx.globalAlpha = a0; ctx.imageSmoothingEnabled = sc !== 1;
+      if (dpx > 0) {
+        // the extruded side: the letters stacked downward in deepening shades of their own hue
+        const [r, gg, b] = rgba(o.color ?? '#ffffff');
+        for (let i = dpx; i >= 1; i--) {
+          const k = 0.62 - 0.3 * (i / dpx);
+          const side = '#' + [r, gg, b].map((v) => Math.round(v * k).toString(16).padStart(2, '0')).join('');
+          const gs = glyphs(str, { ...o2, color: side, color2: side }, sd);
+          ctx.drawImage(gs.cv, X, Y + i, gs.w * sp.k, gs.h * sp.k);
+        }
+      }
     }
     ctx.drawImage(g.cv, X, Y, g.w * sp.k, g.h * sp.k);
     ctx.restore();

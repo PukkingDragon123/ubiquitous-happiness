@@ -43,7 +43,12 @@ export function statRows(ui: PixelUI, lines: { text: string; good: boolean }[], 
     drawGlyph3d(ui.ctx, it.ic, rx + 2, ry + dy + ui.liftOff - 1, 18, t, { alpha: pop * ui.fadeAlpha });
     const vc = it.good ? '#a8f07a' : '#ff9a84';
     const vw = ui.text(it.value, rx + 23, ry + dy + 3, { font: 'title', color: flash > 0.5 ? '#ffffff' : vc, glow: flash > 0.05 ? vc : undefined, glowA: flash * 0.8, alpha: pop });
-    ui.text(it.label, rx + 28 + vw, ry + dy + 6, { font: 'body', color: '#eedcb4', alpha: pop });
+    // the label fits its column: the small face when it is long, then trimmed
+    const room = cw - 30 - vw;
+    let lab = it.label, lf: 'body' | 'small' = 'body';
+    if (ui.measure(lab, 'body') > room) lf = 'small';
+    while (lab.length > 3 && ui.measure(lab, lf) > room) lab = lab.slice(0, -2) + '.';
+    ui.text(lab, rx + 28 + vw, ry + dy + (lf === 'small' ? 8 : 6), { font: lf, color: '#eedcb4', alpha: pop });
   });
   return used;
 }

@@ -323,10 +323,10 @@ export class DungeonHud {
     const by = y + H - P[3] - 26;
     const bw = 112;
     const sendLabel = m.picked.size ? `SEND ${m.picked.size}` : 'SEND';
-    if (ui.button('mail:send', sendLabel, gx, by, bw, 24, { style: 'green', disabled: !m.picked.size || m.used > m.capacity, key: 'Enter' })) out = 'mail:send';
+    if (ui.button('mail:send', sendLabel, gx, by, bw, 24, { style: 'green', disabled: !m.picked.size || m.used > m.capacity, key: 'Enter', font: 'body' })) out = 'mail:send';
     const hasMats = m.items.some((i) => ITEMS[i.id]?.kind === 'material');
-    if (ui.button('mail:mats', 'ALL MATERIALS', gx + bw + 6, by, 140, 24, { style: 'brass', key: 'KeyA', disabled: !hasMats })) out = 'mail:mats';
-    if (ui.button('mail:close', 'DONE', x + W - pad - 96, by, 96, 24, { style: 'wood', key: 'Escape' })) out = 'mail:close';
+    if (ui.button('mail:mats', 'ALL MATERIALS', gx + bw + 6, by, 140, 24, { style: 'brass', key: 'KeyA', disabled: !hasMats, font: 'body' })) out = 'mail:mats';
+    if (ui.button('mail:close', 'DONE', x + W - pad - 96, by, 96, 24, { style: 'wood', key: 'Escape', font: 'body' })) out = 'mail:close';
     // clicking outside the panel closes it (no way to get stuck in it)
     if (ui.pressed && !ui.hover(x - 4, y - 14, W + 8, H + 18)) out = out ?? 'mail:close';
     return out;

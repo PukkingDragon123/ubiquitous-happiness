@@ -777,7 +777,8 @@ export class PixelUI {
     const tw = label ? this.measure(label, font) : 0;
     const total = (hasIc ? isz + (label ? 3 : 0) : 0) + tw + (kc ? kcW + 4 : 0);
     let cx = o.align === 'left' ? x + 4 : x + Math.round((w - total) / 2);
-    const lift = -Math.round(hk * 1.5) + pk * 1.5;
+    // v8h R10: hover LIFTS the extruded letters toward the camera (deeper sides, up 3 px), a press pushes them flat
+    const lift = -hk * 3 + pk * 3;
     const cy = y + h / 2 + lift + this.liftY;
     const sc = 1 + hk * 0.1 - pk * 0.08 + (state === 'on' ? 0.04 : 0);
     // the hook pointer swings in on hover
@@ -790,7 +791,7 @@ export class PixelUI {
       cx += isz + 3;
     }
     if (label) {
-      this.text(label, cx, Math.round(cy - lift - this.cap(font) / 2 - this.liftY) + lift, { font, color: hk > 0.5 && state !== 'disabled' ? lighten(col) : col, scale: sc, glow: hk > 0.05 ? col : undefined, glowA: hk * 0.55, alpha: state === 'disabled' ? 0.7 : 1 });
+      this.text(label, cx, Math.round(cy - lift - this.cap(font) / 2 - this.liftY + lift), { font, color: hk > 0.5 && state !== 'disabled' ? lighten(col) : col, scale: sc, glow: hk > 0.05 ? col : undefined, glowA: hk * 0.55, alpha: state === 'disabled' ? 0.7 : 1, depth: state === 'disabled' ? 0.5 : (font === 'title' ? 2 : 1.3) + hk * 2 - pk * 1.5 });
       // the swoosh under it: grows on hover, stays (gold) while toggled on
       const sk = Math.max(hk, state === 'on' ? 1 : 0);
       if (sk > 0.02) swoosh(this.ctx, cx - 2, cx + tw + 2, cy + this.cap(font) / 2 + 3, sk, state === 'on' ? '#ffd36a' : col, this.t, 1.6);
@@ -810,6 +811,8 @@ export class PixelUI {
     const f = o.font ?? 'body';
     const tw = this.measure(str, f);
     let sx = o.align === 'center' ? x - tw / 2 : o.align === 'right' ? x - tw : x;
+    // (a scaled word waves as one piece: per-letter scaling about each letter's centre would overlap them)
+    if ((o.scale ?? 1) !== 1) { this.text(str, x, y, o); return tw; }
     if (amp <= 0 || str.length > 40) return this.text(str, sx, y, { ...o, align: 'left' });
     let pre = '';
     for (let i = 0; i < str.length; i++) {

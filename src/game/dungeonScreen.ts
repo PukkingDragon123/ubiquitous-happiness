@@ -329,7 +329,7 @@ export class DungeonScreen implements Screen {
 
   enter(data?: unknown) {
     const d = (data ?? {}) as DungeonEnter;
-    this.ended = false; this.paused = false; this.seq = []; this.deadT = -1; this.death = null; this.killer = null; this.mail = null; this.phase = 'play'; this.summary = null;
+    this.ended = false; this.paused = false; this.seq = []; this.deadT = -1; this.death?.dm.dispose(); this.death = null; this.killer = null; this.mail = null; this.phase = 'play'; this.summary = null;
     this.arrive = null;
     this.game.timeScale = 1;
     POST.uDesat.value = 0; POST.uPulse.value = 0; POST.uFade.value = 0;
@@ -2012,7 +2012,7 @@ export class DungeonScreen implements Screen {
       if (p && this.world.terrain.sdf(p.x, p.y - 0.7) > 0.2) { p.y -= dt * 1.6; p.vx *= 0.9; }
       const skip = !!this.death?.dm.skippable(rt) && (inp.keyHit('Enter') || inp.keyHit('Space') || inp.keyHit('Escape') || inp.keyHit('Mouse0'));
       if (!this.death || this.death.dm.done(rt) || skip) {
-        this.deadT = -1; this.death = null; this.game.timeScale = 1;
+        this.deadT = -1; this.death?.dm.dispose(); this.death = null; this.game.timeScale = 1;
         if (this.fight?.boss && (this.bossSnap || this.gallery)) this.openRetry(); else this.endLost();
       }
     }

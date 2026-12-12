@@ -37,7 +37,7 @@ import { defaultHero, type HideoutHero, type HeroFactory } from './hero';
 import { HubPlayer } from './player';
 import { Tag, type TagLine } from './tag';
 import { House, PORCH, BOARD_AT, CRAB_HOME, CODEX_AT, MAILBOX_AT, MAILBOX_STAND } from './house';
-import { MailPanel, mailRect } from './mailPanel';
+import { MailScene } from './mailScene';
 import { pearls } from './mail';
 import { FLOAT, drawFloat } from './tag';
 import { Dialogue } from '../story/dialogue';
@@ -103,7 +103,7 @@ export class HideoutScreen implements Screen {
   /** v7: Mr. Crab's words float over him with no box (T7's Dialogue barks) */
   private dlg: Dialogue;
   private crabT = 0;
-  private mail = new MailPanel();
+  private mail = new MailScene();
   private t = 0;
   private modeT = 0;
   private ray = (() => { const r = new THREE.Raycaster(); r.params.Line = { threshold: 0.02 }; r.params.Points = { threshold: 0.02 }; return r; })();
@@ -348,7 +348,8 @@ export class HideoutScreen implements Screen {
       case 'settings': return { x: Math.round((ui.w - SETTINGS_W) / 2), y: Math.round((ui.h - SETTINGS_H) / 2), w: SETTINGS_W, h: SETTINGS_H };
       case 'pause': return { x: 0, y: 0, w: ui.w, h: ui.h };
       case 'codex': return { x: 0, y: 0, w: ui.w, h: ui.h };
-      case 'mail': return mailRect(ui);
+      // the mail is a first-person moment over the whole screen (no click-outside)
+      case 'mail': return { x: 0, y: 0, w: ui.w, h: ui.h };
     }
   }
   private drawPanel(dt: number, live: boolean) {
