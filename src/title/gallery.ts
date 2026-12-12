@@ -5,7 +5,7 @@
 //   const r = g.draw(ui, dt);   // null | 'close' | { ids, mode, rush }
 import { PixelUI } from '../ui/pixel/ui';
 import { KIT } from '../ui/pixel/skins';
-import { ropeDivider, TEXT as WOOD_TEXT } from '../ui/px/kit';
+import { ropeDivider, TEXT as WOOD_TEXT, COL as PC } from '../ui/px/kit';
 import { clamp01 } from '../core/math';
 import { BOSSES } from '../bosses';
 import { bossRecord } from '../bosses/records';
@@ -37,16 +37,17 @@ export class BossGalleryPanel {
     const mode = MODES[this.mode];
     // the roster: two columns, a row each
     const compact = H < 230;
-    const rowH = compact ? 17 : 21, lx = x + 10, ly = y + 34, lw = W - 20;
-    const listH = Math.min(rowH * Math.ceil(BOSSES.length / 2), H - (compact ? 108 : 124));
+    const rowH = 18, lx = x + 10, ly = y + 34, lw = W - 20;
+    const listH = Math.min(rowH * Math.ceil(BOSSES.length / 2), H - 112);
     const clicked = ui.list('gal:list', lx, ly, lw, listH, BOSSES.length, rowH, (i, rx, ry, rw, hov) => {
       const b = BOSSES[i], rec = bossRecord(b.id), on = i === this.sel;
       if (on) { ui.fill(rx + 1, ry + 1, rw - 2, rowH - 2, '#b87a1e', 0.35); ui.fill(rx + 1, ry + 1, 2, rowH - 2, '#ecc25a'); }
       else if (hov) ui.fill(rx + 1, ry + 1, rw - 2, rowH - 2, '#ffffff', 0.08);
       const best = mode === 'hard' ? rec.bestHard : mode === 'radiant' ? rec.bestRadiant : rec.best;
-      ui.text(b.name, rx + 5, ry + 2, { font: 'small', color: on ? '#ffeab0' : rec.kills ? '#e8d8b0' : KIT.text, shadow: '#06141a' });
-      if (!compact) ui.text(`${BIOME[b.biome] ?? ''}  ${best !== undefined ? 'BEST ' + fmtTime(best) : rec.attempts ? rec.attempts + (rec.attempts === 1 ? ' TRY' : ' TRIES') : 'NEW'}`, rx + 5, ry + 11, { font: 'small', color: best !== undefined ? '#9ad88a' : KIT.textDim, shadow: '#06141a' });
-      if (rec.kills) ui.text('*', rx + rw - 8, ry + 2, { font: 'small', color: '#ffd860', shadow: '#06141a' });
+      const nm = on ? '#fff2c8' : rec.kills ? PC.cream : PC.sea4;
+      ui.text(b.name, rx + 6, ry + 1, { color: nm, alpha: a });
+      const st = best !== undefined ? fmtTime(best) : rec.kills ? '*' : '';
+      if (st && ui.measure(b.name) + ui.measure(st) + 18 < rw) ui.text(st, rx + rw - 6, ry + 1, { color: best !== undefined ? PC.sea3 : PC.brass4, align: 'right', alpha: a });
     }, { style: 'dark', cols: 2 });
     if (clicked >= 0) this.sel = clicked;
     // the chosen boss: name, title, record, blurb
@@ -57,8 +58,10 @@ export class BossGalleryPanel {
     yy += 18;
     const best = mode === 'hard' ? rec.bestHard : mode === 'radiant' ? rec.bestRadiant : rec.best;
     ui.text(`DANGER ${b.danger}/5  ATTEMPTS ${rec.attempts}  KILLS ${rec.kills}  BEST ${best !== undefined ? fmtTime(best) : '--:--'}`, x + W / 2, yy, { font: 'small', color: '#e8c468', shadow: '#06141a', align: 'center' });
-    yy += 12;
-    if (!compact) ui.textBox(b.blurb, x + 16, yy, W - 32, { font: 'small', color: KIT.textDim, shadow: '#06141a', align: 'center' });
+    yy += 17;
+    { const lh = ui.lh('small'), room = Math.floor((y + H - 30 - (this.mode === 2 ? 14 : 2) - yy) / lh);
+      const ls = ui.wrap(b.blurb, 'small', W - 32);
+      if (room > 0) ls.slice(0, room).forEach((l, i) => ui.text(i === room - 1 && ls.length > room ? l.replace(/\W*\S*$/, '...') : l, x + W / 2, yy + i * lh, { font: 'small', color: KIT.textDim, align: 'center', alpha: a })); }
     // the buttons
     const by = y + H - 30, bw = Math.min(96, Math.floor((W - 40) / 3));
     const gap = Math.round((W - bw * 3) / 4);

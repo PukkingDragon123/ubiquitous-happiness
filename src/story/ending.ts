@@ -147,7 +147,7 @@ export class EndingScreen implements Screen {
       const la = clamp01(this.st - 1.4 - i * 0.4);
       ui.text(k, ui.w / 2 - 6, y, { ...WOOD_TEXT.label, align: 'right', alpha: la });
       ui.text(v, ui.w / 2 + 6, y, { font: 'small', color: WOOD_TEXT.text, shadow: '#000000', alpha: la });
-      y += 13;
+      y += 17;
     }
   }
 

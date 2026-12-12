@@ -13,6 +13,7 @@
 import type { PixelUI } from '../ui/pixel/ui';
 import { Cloth2D } from './cloth2d';
 import { audio } from '../audio/audio';
+import { snapPal } from '../ui/px/kit';
 
 export type BannerStyleId = 'reef' | 'kelp' | 'graveyard' | 'arctic' | 'abyss' | 'beach' | 'boss' | 'hadal';
 type Emblem = 'shell' | 'frond' | 'anchor' | 'flake' | 'lure' | 'sun' | 'skull' | 'vent';
@@ -37,6 +38,12 @@ const STYLES: Record<BannerStyleId, PixStyle> = {
   beach: { cloth: ['#7a3a12', '#b8661e', '#e09a30', '#f8c858'], trim: ['#1a5e6a', '#2e98a6', '#9ae8e8'], ink: '#2a1206', text: ['#fffaf0', '#fff0a8'], textInk: '#4a1e08', sub: '#fff2d0', back: ['#6a3210', '#94521a', '#b87028'], emblem: 'sun', edge: 'swallow' },
   boss: { cloth: ['#1a040a', '#3a0a14', '#62141e', '#902a2c'], trim: ['#9a6a24', '#e2b250', '#fff0b0'], ink: '#0a0204', text: ['#fff2cc', '#f2b440'], textInk: '#140306', sub: '#f4ddb0', back: ['#16040a', '#2e0810', '#46101a'], emblem: 'skull', edge: 'torn' },
 };
+// v8i P10: every banner colour sits on the UI's one palette (src/ui/px/sprites.ts)
+for (const st of Object.values(STYLES)) for (const [k, v] of Object.entries(st)) {
+  const o = st as unknown as Record<string, unknown>;
+  if (typeof v === 'string' && v.startsWith('#')) o[k] = snapPal(v);
+  else if (Array.isArray(v)) o[k] = v.map((c) => (typeof c === 'string' && c.startsWith('#') ? snapPal(c) : c));
+}
 
 // palette slots of the painted face (0 = no cloth)
 const S_CLOTH = 1, S_DYE = 2, S_TRIM = 3, S_INK = 4, S_TXT0 = 5, S_TXT1 = 6, S_TINK = 7, S_SUB = 8, S_SLEEVE = 9, S_EMB = 10, S_EMBHI = 11, S_DARK = 12;

@@ -16,7 +16,7 @@
 //   const fx = new SeaBubbles(); fx.add(x, y, { r: 2 }); fx.step(dt); fx.draw(ui)   (UI px)
 //   onScreenUI((ui) => ...)    draw on the screen UI that is drawing now, else on the next one to finish a frame
 import * as THREE from 'three';
-import { glyphs, capH, measure, fontK, type FontName } from './pixel/font';
+import { glyphs, capH, measure, type FontName } from './pixel/font';
 import { PixelUI } from './pixel/ui';
 import { POST } from '../gfx/post';
 
@@ -41,16 +41,14 @@ export const SEA = {
  */
 export type Tier = 'small' | 'body' | 'title' | 'big' | 'huge' | 'giant';
 export const TIERS: Tier[] = ['small', 'body', 'title', 'big', 'huge', 'giant'];
-const TIER_LH: Record<Tier, number> = { small: 11, body: 15, title: 21, big: 30, huge: 46, giant: 60 };
+const TIER_LH: Record<Tier, number> = { small: 15, body: 15, title: 16, big: 17, huge: 18, giant: 19 };
 
 /** the face and integer canvas px per font px of a tier on a canvas of density hd */
 export function tierSpec(tier: Tier, hd: number): { face: FontName; k: number } {
   hd = Math.max(1, Math.round(hd));
-  switch (tier) {
-    case 'small': case 'body': case 'title': case 'big': return { face: 'body', k: fontK(tier, hd) };
-    case 'huge': return { face: 'body', k: hd * 3 };
-    case 'giant': return { face: 'body', k: hd * 4 };
-  }
+  // v8i P10: one size on the UI grid: Alagard at its native 16 px, one font px = one UI px, whatever the tier
+  void tier;
+  return { face: 'body', k: hd };
 }
 /** cap height of a tier in UI px */
 export function tierCap(tier: Tier, hd: number) { const s = tierSpec(tier, hd); return (capH(s.face) * s.k) / Math.max(1, hd); }
@@ -170,7 +168,7 @@ export function seaArt(str: string, st: SeaStyle, tier: Tier, hd: number): SeaAr
         if (core[yy * W + xx]) { hit = true; break; }
       }
     }
-    if (hit) put(x, y, deep, 92);
+    if (hit && halo < 0) put(x, y, deep, 92); // (v8i: no soft halo: a 1 px outline and a 1 px shadow only)
   }
   fctx.putImageData(FI, 0, 0); ectx.putImageData(EI, 0, 0);
   const out: SeaArt = { edge: edgeC, fill: fillC, pad, adv, cap: cap * k };

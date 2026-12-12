@@ -64,7 +64,7 @@ const ROLE_K: Record<Role, number[]> = {
   big: [2, 2, 4, 6, 8, 10, 12],
 };
 /** fixed line heights per role on a PixelUI canvas (UI px) */
-const ROLE_LH: Record<Role, number> = { small: 13, body: 15, title: 17, big: 19 };
+const ROLE_LH: Record<Role, number> = { small: 15, body: 16, title: 17, big: 19 };
 function roleOf(font: FontName): Role {
   switch (font) {
     case 'small': case 'tiny': case 'hd10': return 'small';

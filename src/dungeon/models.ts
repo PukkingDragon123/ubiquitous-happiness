@@ -719,7 +719,7 @@ function stampTex(): THREE.Texture {
 
 /** world size of one board texel (the crossroads boards) */
 const BOARD_TEXEL = 1 / 20;
-const PAD = 7;
+const PAD = 9, BLH = 15;
 interface BoardLay { b: SignBoardSpec; arrow: string; lines: string[]; iconsL: string[]; iconsR: string[]; row: boolean; rowH: number; cw: number; ch: number; textW: number }
 function layBoard(b: SignBoardSpec): BoardLay {
   const arrow = arrowKey(b.dir);
@@ -741,7 +741,7 @@ function layBoard(b: SignBoardSpec): BoardLay {
   const rowW = iconsL.reduce((s, k) => s + iconW(k), 0) + safeW + (iconsR.length ? 8 : 0) + iconsR.reduce((s, k) => s + iconW(k), 0);
   const aw = arrow ? arrowW(arrow) + 6 : 0;
   const cw = Math.max(PAD * 2 + aw + Math.max(textW, rowW), 44);
-  const ch = Math.max(PAD + lines.length * 13 + (row ? 2 + rowH : 0) + PAD - 2, arrow ? arrowH(arrow) + PAD * 2 : 0);
+  const ch = Math.max(PAD + lines.length * BLH + (row ? 2 + rowH : 0) + PAD - 2, arrow ? arrowH(arrow) + PAD * 2 : 0);
   return { b, arrow, lines, iconsL, iconsR, row, rowH, cw, ch, textW };
 }
 /** a board face: the UI kit's driftwood plank (grain, nails, sea-worn paint rim, barnacles, algae) with the carving */
@@ -755,9 +755,9 @@ function paintBoardFace(L: BoardLay): HTMLCanvasElement {
   if (L.b.tint) { x.fillStyle = L.b.tint; x.fillRect(5, 4, L.cw - 10, 2); x.fillStyle = 'rgba(20,10,4,0.55)'; x.fillRect(5, 6, L.cw - 10, 1); }
   let cx = PAD;
   if (L.arrow) { paintArrow(x, L.arrow, cx, Math.round((L.ch - arrowH(L.arrow)) / 2)); cx += arrowW(L.arrow) + 6; }
-  L.lines.forEach((ln, i) => carve(x, ln, 'body', cx, PAD - 1 + i * 13));
+  L.lines.forEach((ln, i) => carve(x, ln, 'body', cx, PAD - 1 + i * BLH));
   if (L.row) {
-    const iy = PAD - 1 + L.lines.length * 13 + 1, rh = L.rowH;
+    const iy = PAD - 1 + L.lines.length * BLH + 1, rh = L.rowH;
     let ix = cx - 1;
     if (L.b.danger === 0 && !L.b.giant) { carve(x, 'SAFE', 'small', ix + 1, iy + Math.round((rh - 7) / 2), '#163a12', '#d8f0b0'); ix += measure('SAFE', 'small') + 4; }
     for (const k of L.iconsL) { paintIcon(x, k, ix, iy + Math.round((rh - iconH(k)) / 2)); ix += iconW(k); }

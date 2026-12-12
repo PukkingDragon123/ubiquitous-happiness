@@ -190,11 +190,11 @@ export class CodexBook {
       ui.img(well(pw, ph), px, y + 12);
       drawCodexPortrait(ui, e.id, px + 2, y + 14, pw - 4, ph - 4, { dark: !known, big: true, hover: ui.ease('codex:hbig', ui.hover(px, y + 12, pw, ph) ? 1 : 0, 10) });
       let yy = y + 20 + ph;
-      ui.text(known ? e.name : '???', px, yy, { font: 'title', color: '#2a1408', shadow: null }); yy += 20;
-      if (e.habitat || known) { ui.text(known ? (e.habitat ?? (e.kind === 'fish' ? 'open water' : '')) : 'not yet met', px, yy, { font: 'small', color: '#7a5a3a', shadow: null }); yy += 12; }
-      const dg = e.danger ?? 1;
-      for (let i = 0; i < 5; i++) { const on = i < dg; ui.fill(px + i * 10, yy + 1, 7, 6, on ? '#7a1a10' : '#c8b088'); ui.fill(px + i * 10 + 1, yy + 2, 2, 2, on ? '#f0e0c0' : '#d8c49a'); ui.fill(px + i * 10 + 4, yy + 2, 2, 2, on ? '#f0e0c0' : '#d8c49a'); }
-      ui.text('danger', px + 54, yy, { font: 'small', color: '#7a5a3a', shadow: null }); yy += 14;
+      ui.text(known ? e.name : '???', px, yy, { font: 'title', color: '#2a1408', shadow: null }); yy += 17;
+      if (e.habitat || known) { ui.text(known ? (e.habitat ?? (e.kind === 'fish' ? 'open water' : '')) : 'not yet met', px, yy, { font: 'small', color: '#7a5a3a', shadow: null }); }
+      const dg = e.danger ?? 1, sx = px + pw - 50;
+      for (let i = 0; i < 5; i++) { const on = i < dg; ui.fill(sx + i * 10, yy + 5, 7, 6, on ? '#7a1a10' : '#c8b088'); ui.fill(sx + i * 10 + 1, yy + 6, 2, 2, on ? '#f0e0c0' : '#d8c49a'); ui.fill(sx + i * 10 + 4, yy + 6, 2, 2, on ? '#f0e0c0' : '#d8c49a'); }
+      yy += 17;
       yy += ui.textBox(known ? e.desc : 'Meet it out there and the page fills itself in.', px, yy, pw, { font: 'small', color: '#3a2810', shadow: null }) + 6;
       if (known && s) ui.text(`met ${s.n}  ·  beaten ${s.beaten}  ·  first at -${s.depth} m`, px, Math.min(yy, y + H - 16), { font: 'small', color: '#5a3a1c', shadow: null });
     }

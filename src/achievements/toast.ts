@@ -196,7 +196,7 @@ export class Toasts {
       if (sk > 0.2) { const sx = [x + 6, x + 34, x + 30, ix - 3, ix + 30][i], sy = y + [5, 9, 38, 8, 36][i]; ui.ctx.save(); star4(ui.ctx, sx, sy, 1.5 + sk * 2, '#fff6c0', sk); ui.ctx.restore(); }
     }
     const tx = x + 42;
-    ui.wave(label, tx, y + 10, { font: 'small', color: '#ffd77a' }, 0.6);
-    ui.text(unlock, tx, y + 23, { font: 'body', color: '#fbf0d6', glow: '#ffd77a', glowA: Math.max(0, Math.sin(t * 2.4)) * 0.3 });
+    ui.wave(label, tx, y + 6, { font: 'small', color: '#ffd77a' }, 0.6);
+    ui.text(unlock, tx, y + 22, { font: 'body', color: '#fbf0d6', glow: '#ffd77a', glowA: Math.max(0, Math.sin(t * 2.4)) * 0.3 });
   }
 }

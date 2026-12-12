@@ -27,7 +27,7 @@ type Phase = 'arrive' | 'sealed' | 'break' | 'unfold' | 'read' | 'sort' | 'empty
 
 /** the envelope (UI px at scale 1), its flap's height, the wax seal's radius, the letter unfolded */
 const EW = 168, EH = 104, ED = 6, FH = 62, SR = 14;
-const LW = 200, LH = 136;
+const LW = 236, LH = 196;
 /** paper texels per UI px (the handwriting stays sharp when the letter comes up close) */
 const D = 4;
 const INK = '#3b2a1e';
@@ -406,10 +406,10 @@ export class MailScene {
       ink(c, title, M, 12, 'title');
       let font: FontName = 'body';
       let lines = wrap(body, font, LW - M * 2 - 4, D);
-      if (lines.length * lineH(font, D) > LH - 70) { font = 'small'; lines = wrap(body, font, LW - M * 2 - 4, D); }
+      if (lines.length * lineH(font, D) > LH - 64) { font = 'small'; lines = wrap(body, font, LW - M * 2 - 4, D); }
       const lh = lineH(font, D);
       let y = 34;
-      for (const l of lines) { ink(c, l, M + 2, y, font); y += lh; }
+      for (const l of lines) { if (y + lh > LH - 28) break; ink(c, l, M + 2, y, font); y += lh; }
       ink(c, sign, LW - M - 30, LH - 26, 'title', 'right');
       doodle(c, LW - M - 14, LH - 20);
       if (folded) {
@@ -650,7 +650,7 @@ export class MailScene {
       const kind = d ? (isMaterial(p.m) ? 'MATERIAL' : KIND_LABEL[d.kind] ?? d.kind.toUpperCase()) : 'UNKNOWN';
       const sub = `${d ? d.rarity.toUpperCase() + ' ' : ''}${kind}${p.m.n > 1 ? `  x${p.m.n}` : ''}${p.m.from === 'home' ? '  ·  CARRIED HOME' : ''}`;
       ui.text(sub, cx, y, { font: 'small', color: '#cdbb9c', align: 'center' });
-      y += 11;
+      y += 16;
       if (d?.desc) y += ui.textBox(d.desc, cx - 150, y, 300, { font: 'small', color: '#efe3c6', align: 'center' }) + 4;
       // KEEP / SELL for the chosen parcel
       const v = mailValue(p.m), sellL = `SELL +${v}`;

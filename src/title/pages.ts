@@ -20,7 +20,7 @@ import { clamp01 } from '../core/math';
 import { TitleMenu, MENU_ROW, signArt, hangSign, ropeSeg, type MenuItem } from './menu2d';
 import { ropeDivider, TEXT as WOOD_TEXT } from '../ui/px/kit';
 
-export const SETTINGS_W = 268, SETTINGS_H = 276;
+export const SETTINGS_W = 280, SETTINGS_H = 304;
 export const CREDITS_W = 260, CREDITS_H = 214;
 const LABEL = WOOD_TEXT.label.color, W = KIT.text, D = KIT.textDim;
 const BLUR = ['OFF', 'LOW', 'MID', 'HIGH', 'MAX'];
@@ -105,16 +105,13 @@ export class SettingsPanel {
     const keys: [string, string][] = PixelUI.touch
       ? [['STICK', 'swim'], ['ATTACK', 'hit'], ['GUARD', 'parry'], ['DASH', 'tap: dart'], ['DASH', 'hold: aim'], ['SKILL', 'cast'], ['USE', 'use'], ['HEAL', 'clam'], ['BAG', 'bag']]
       : [['WASD', 'swim'], ['LMB', 'attack'], ['RMB', 'parry'], ['SHIFT', 'tap: dart'], ['SHIFT', 'hold: aim'], ['1-4', 'skills'], ['E', 'use'], ['R', 'heal'], ['TAB', 'bag']];
-    // columns as wide as their widest hint, spread across the row
-    const cw = [0, 1, 2].map((c) => Math.max(ui.hintW(...keys[c]), ui.hintW(...keys[c + 3]), ui.hintW(...keys[c + 6])));
-    const gap = Math.max(0, Math.floor((iw - 6 - cw[0] - cw[1] - cw[2]) / 2));
-    const cols = [ix + 6, ix + 6 + cw[0] + gap, ix + 6 + cw[0] + cw[1] + gap * 2];
-    keys.forEach(([k, l], i) => ui.hint(k, l, cols[i % 3], yy + Math.floor(i / 3) * 16));
-    // the aim dash and its combos, in two short lines
-    yy += 50;
+    // two columns, five rows (16 px Alagard: three columns would not fit)
+    const half = Math.floor((iw - 6) / 2);
+    keys.forEach(([k, l], i) => ui.hint(k, l, ix + 6 + (i % 2) * half, yy + Math.floor(i / 2) * 16));
+    yy += 82;
     ui.textBox(PixelUI.touch
-      ? 'Hold DASH: time slows. Drag off it to aim, let go to dash-strike. A hit gives the dash back: chain foe to foe. Attack right after a dash: a launcher.'
-      : 'Hold SHIFT: time slows. Aim with the mouse, let go to dash-strike. A hit gives the dash back: chain foe to foe. Attack right after a dash: a launcher.', ix + 6, yy, iw - 12, { font: 'small', color: D });
+      ? 'Hold DASH, drag to aim, let go: dash-strike.'
+      : 'Hold SHIFT, aim, let go: dash-strike.', ix + 6, yy, iw - 12, { font: 'small', color: D });
     // ---- the buttons
     void changed;
     const by = y + h - 33;
@@ -133,7 +130,7 @@ export const LINES: [string, string, 'head' | 'big' | 'body' | 'small' | 'gap'][
   ['ALSO', LABEL, 'head'], ['Water from FISHTOP', W, 'body'], ['People from Limbophobia', W, 'body'], ['Every texture painted in code', W, 'body'], ['Every hat woven by hand', W, 'body'], ['', '', 'gap'],
   ['Full list in CREDITS.md', D, 'small'], ['', '', 'gap'], ['thanks for playing', KIT.brass[3], 'head'], ['', '', 'gap'], ['', '', 'gap'],
 ];
-export const LH: Record<string, number> = { big: 30, head: 21, body: 15, small: 13, gap: 10 };
+export const LH: Record<string, number> = { big: 30, head: 21, body: 17, small: 16, gap: 10 };
 
 export class CreditsPanel {
   private t = 0;

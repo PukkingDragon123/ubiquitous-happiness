@@ -171,8 +171,8 @@ export class SkillCard3D {
     x.fillStyle = '#c8b088'; x.fillRect(0, 0, cv.width, 1); x.fillRect(0, cv.height - 1, cv.width, 1);
     let y = 6;
     drawText(x, (SKILL_NAMES[skill] ?? skill).toUpperCase(), 6, y, { font: 'title', color: '#3a2410', shadow: null }); y += 18;
-    drawText(x, rarity.toUpperCase() + ' SKILL', 6, y, { font: 'small', color: '#7a5a3a', shadow: null }); y += 13;
-    for (const l of wrap(it?.desc ?? '', 'small', cv.width - 12)) { drawText(x, l, 6, y, { font: 'small', color: '#2a1808', shadow: null }); y += 11; }
+    drawText(x, rarity.toUpperCase() + ' SKILL', 6, y, { font: 'small', color: '#7a5a3a', shadow: null }); y += 15;
+    for (const l of wrap(it?.desc ?? '', 'small', cv.width - 12)) { drawText(x, l, 6, y, { font: 'small', color: '#2a1808', shadow: null }); y += 15; }
     const inset = canvasPlane(cv, LW - 10, LH - 10);
     inset.position.set(LW / 2, 0, W * 0.03);
     this.ledger.add(board, inset);

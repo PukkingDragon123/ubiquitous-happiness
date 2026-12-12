@@ -283,3 +283,20 @@ export function ropeRingArt(r: number): HTMLCanvasElement {
 /** a mote (a bubble) and a dust puff for the scene flourishes */
 export function moteArt(k: 0 | 1 | 2): HTMLCanvasElement { return spr(k === 2 ? 'bubble' : k === 1 ? 'bubble1' : 'dot'); }
 export function puffArt(k: 0 | 1 | 2): HTMLCanvasElement { return spr(k === 0 ? 'puff0' : k === 1 ? 'puff1' : 'puff2'); }
+
+/** the palette colour nearest a hex colour (for art that must sit on the one palette: the cine banners) */
+const snapCache = new Map<string, string>();
+export function snapPal(hex: string): string {
+  let r = snapCache.get(hex);
+  if (r) return r;
+  const v = parseInt(hex.replace('#', '').slice(0, 6), 16), cr = (v >> 16) & 255, cg = (v >> 8) & 255, cb = v & 255;
+  let bd = 1e9; r = hex;
+  for (const k of Object.keys(PAL)) {
+    const [pr, pg, pb] = rgbOf(k);
+    // weighted (redmean) distance
+    const rm = (cr + pr) / 2, d = (2 + rm / 256) * (cr - pr) ** 2 + 4 * (cg - pg) ** 2 + (2 + (255 - rm) / 256) * (cb - pb) ** 2;
+    if (d < bd) { bd = d; r = PAL[k]; }
+  }
+  snapCache.set(hex, r);
+  return r;
+}

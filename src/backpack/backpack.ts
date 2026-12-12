@@ -364,6 +364,7 @@ export class BackpackScreen implements Screen {
     fg.text('ON THE SEABED', L.trayX + 2, ly + 1, { font: 'body', color: K.brass2, outline: K.ink2 });
     let note = loose ? `${loose} loose · left behind when you close the bag` : 'left behind when you close the bag';
     if (fg.measure('ON THE SEABED', 'body') + fg.measure(note, 'small') + 16 > L.trayW) note = loose ? `${loose} loose · left behind` : 'left behind on close';
+    if (fg.measure('ON THE SEABED', 'body') + fg.measure(note, 'small') + 12 > L.trayW) note = loose ? `${loose} loose` : '';
     fg.text(note, L.trayX + L.trayW - 2, ly + 1 + Math.max(0, fg.cap('body') - fg.cap('small')), { font: 'small', color: loose ? K.cream : K.dim, shadow: K.ink2, align: 'right' });
     // faint corner ticks mark the slots
     for (let by = 0; by < L.bRows; by++) for (let bx = 0; bx < L.bCols; bx++) {

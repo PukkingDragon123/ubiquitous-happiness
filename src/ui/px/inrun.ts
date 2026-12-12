@@ -20,7 +20,7 @@ export const PAL = {
 };
 
 const FRAME: Record<string, string> = {
-  lacquer: 'drift', board: 'drift', brass: 'plaque', well: 'well', cream: 'card', ribbon: 'plaque', glass: 'well', disc: 'slot',
+  lacquer: 'drift', board: 'plank', brass: 'plaque', well: 'well', cream: 'card', ribbon: 'plaque', glass: 'well', disc: 'slot',
   nameplate: 'plaque', logbook: 'card', iron: 'slim', sign: 'plaque', drum: 'slot', alcove: 'well',
 };
 export type PlateKind = keyof typeof FRAME;

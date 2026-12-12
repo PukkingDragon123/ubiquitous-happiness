@@ -54,10 +54,7 @@ export class AchievementsPanel {
       const bob = got && on ? Math.round(Math.sin(this.t * 5) * 1) : 0;
       ui.img(medal(a.emblem, a.tier, !got), cx + Math.round((CW - 2 - 28) / 2), cy + 4 + bob);
       if (got && Math.sin(this.t * 2.5 + i * 1.3) > 0.85) { ui.fill(cx + 12, cy + 15, 1, 3, '#ffffff'); ui.fill(cx + 11, cy + 16, 3, 1, '#ffffff'); }
-      ui.bar(cx + 4, cy + 38, CW - 10, 4, got ? 1 : p / a.goal, got ? '#f0c040' : '#5ac8ff');
-      let label = got ? 'DONE' : `${p}/${a.goal}`;
-      if (ui.measure(label, 'small') > CW - 4) label = `${Math.floor((p / a.goal) * 100)}%`;
-      ui.text(label, cx + (CW - 2) / 2, cy + 44, { font: 'small', color: got ? K.brass2 : '#9aa4cc', shadow: '#0c0f26', align: 'center' });
+      ui.bar(cx + 4, cy + CH - 9, CW - 10, 4, got ? 1 : p / a.goal, got ? '#f0c040' : '#5ac8ff');
       ui.block(cx, cy, CW - 2, CH - 2);
     });
     // ---- the card: a brass-edged plate on the velvet
@@ -81,7 +78,7 @@ export class AchievementsPanel {
     if (c) ui.text(SLOT_NAME[c.slot], dx + dw - 7, ry, { font: 'small', color: '#8a94b0', align: 'right' });
     ui.img(cellArt(26, got ? 'on' : 'off'), dx + 7, ry + 11);
     ui.img(cosmeticIcon(a.reward, 22), dx + 9, ry + 13, { w: 22, h: 22, alpha: got ? 1 : 0.4 });
-    if (c) ui.textBox(c.name.toUpperCase(), dx + 38, ry + 14, dw - 44, { font: 'small', color: got ? '#ffffff' : '#a8a0b0' });
+    if (c) { let nm = c.name.toUpperCase(); while (nm.length > 3 && ui.measure(nm, 'small') > dw - 44) nm = nm.slice(0, -2) + '.'; ui.text(nm, dx + 38, ry + 16, { font: 'small', color: got ? '#ffffff' : '#a8a0b0' }); }
     // the bottom rail: browse keys and BACK
     const by = y + ACH_H - PANEL_IN.trophy[3] - 22;
     let hx = gx;

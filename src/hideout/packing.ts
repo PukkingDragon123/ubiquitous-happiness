@@ -825,17 +825,17 @@ export class Packing {
     const s = applyItems({ ...BASE_STATS, abilities: [], skills: [], sets: {}, gear: {} }, packed);
     STAT_ROWS.forEach((row, i) => {
       const col = i % 2, r = Math.floor(i / 2);
-      const cx = x + 8 + col * Math.round(w / 2), cy = y + 6 + r * 15, cw = Math.round(w / 2) - 14;
+      const cx = x + 5 + col * Math.round(w / 2), cy = y + 4 + r * 17, cw = Math.round(w / 2) - 9;
       const v = Math.round((s[row.k] as number) * row.mul), b = Math.round((BASE_STATS[row.k] as number) * row.mul);
       const prev = this.statShown.get(row.k);
       if (prev !== undefined && prev !== v) this.statFlash.set(row.k, { t: 1.1, up: v > prev });
       this.statShown.set(row.k, v);
       const fl = this.statFlash.get(row.k);
       if (fl) { fl.t -= ui.dt; if (fl.t <= 0) this.statFlash.delete(row.k); }
-      if (fl) ui.fill(cx - 3, cy - 1, cw + 6, 13, fl.up ? '#7ef08a' : '#ff7a6a', 0.14 * Math.min(1, fl.t * 2));
+      if (fl) ui.fill(cx - 3, cy, cw + 6, 15, fl.up ? '#7ef08a' : '#ff7a6a', 0.14 * Math.min(1, fl.t * 2));
       // v8h R10: the stat glyphs as tiny live 3D models (src/ui/obj/icon3d.ts), the same as the bag's stat rows
-      drawGlyph3d(ui.ctx, row.icon, cx - 3, cy - 2 + ui.liftOff, 16, ui.t, { alpha: ui.fadeAlpha });
-      ui.text(row.label, cx + 15, cy + 1, { font: 'small', color: '#e0d2b4' });
+      drawGlyph3d(ui.ctx, row.icon, cx - 3, cy + ui.liftOff, 14, ui.t, { alpha: ui.fadeAlpha });
+      ui.text(row.label, cx + 13, cy, { font: 'small', color: '#e0d2b4' });
       const shown = ui.count('pack:st:' + row.k, v, { sfx: false });
       const color = v > b ? K.kelpL : v < b ? K.coralL : K.cream;
       ui.text(row.fmt(shown), cx + cw, cy, { font: 'body', color, outline: K.ink2, align: 'right' });
@@ -848,15 +848,15 @@ export class Packing {
     });
     // the sets this gear starts: compact chips under the tally
     const sets = setBonuses(packed);
-    let sx = x, sy = y + h + 3;
+    let sx = x, sy = y + h + 2;
     for (const st of sets.slice(0, 4)) {
       const lab = `${st.name.toUpperCase()} ${st.count}${st.next ? '/' + st.next : ''}`;
-      const cw = ui.measure(lab, 'small') + 14;
-      if (sx + cw > x + w) { sx = x; sy += 14; }
-      ui.fill(sx, sy, cw, 12, K.ink2, 0.9); ui.rect(sx, sy, cw, 12, st.color);
-      ui.fill(sx + 3, sy + 4, 4, 4, st.color); if (st.tier) ui.fill(sx + 3, sy + 4, 2, 1, '#ffffff', 0.7);
-      ui.text(lab, sx + 9, sy + 2, { font: 'small', color: st.tier ? st.color : K.cream2, shadow: null });
-      sx += cw + 3;
+      const cw = ui.measure(lab, 'small') + 10;
+      if (sx + cw > x + w) { sx = x; sy += 16; }
+      // a little set gem, then the words floating (no box)
+      ui.fill(sx + 1, sy + 5, 5, 5, K.ink2); ui.fill(sx + 2, sy + 6, 3, 3, st.color); if (st.tier) ui.fill(sx + 2, sy + 6, 1, 1, '#ffffff');
+      ui.text(lab, sx + 8, sy, { font: 'small', color: st.tier ? st.color : K.cream2 });
+      sx += cw + 4;
     }
   }
   /** the abilities: medallions hanging on a rope, bottom left (y0: slide-in offset) */
@@ -945,11 +945,11 @@ export class Packing {
       this.mastery = nm; audio.play('k_tick2', { vol: 0.4, dry: true, rate: 0.8 + nm * 0.05 }); audio.play('clank2', { vol: 0.15 });
     };
     // v8h R10: floating words (MASTERY, its name, the big number), no brass plate
-    ui.text('MASTERY', x + 8, y + 3, { font: 'small', color: '#e8c468' });
+    ui.text('MASTERY', x + 8, y - 1, { font: 'small', color: '#e8c468' });
     const num = ui.count('pack:mastery', this.mastery, { dur: 0.2, sfx: false });
     const mp = ui.countPulse('pack:mastery');
     ui.text(String(num), x + w - 16, y + Math.round((h - ui.cap('title')) / 2) - 1, { font: 'title', color: this.mastery ? '#ff9a84' : '#ffd77a', align: 'center', scale: 1.25 + mp * 0.3, glow: this.mastery ? '#ff6a4a' : undefined, glowA: 0.35 });
-    ui.text(m.name, x + 8, y + 3 + ui.lh('small'), { font: 'body', color: '#f6e6c4' });
+    { let nm = m.name; while (nm.length > 3 && ui.measure(nm) > w - 34) nm = nm.slice(0, -2) + '.'; ui.text(nm, x + 8, y + 1 + ui.lh('small'), { font: 'body', color: '#f6e6c4' }); }
     const hov = ui.hover(x, y, w, h);
     if (live && !this.drag) {
       if (ui.button('pack:mLess', '', x - 18, y + 6, 16, 18, { style: 'dark', icon: 'left', disabled: this.mastery <= 0, sfx: '' })) setM(this.mastery - 1);

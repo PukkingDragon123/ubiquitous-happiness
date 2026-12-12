@@ -59,7 +59,7 @@ const INK = '#fbf5e8';
 const FONT: FontName = 'body';
 const TIER: Tier = 'body';
 /** the floating line's leading (UI px): a touch more air than a panel's, for the outline */
-const LH = 15;
+const LH = 16;
 const EDGE = '#06121a';
 /** how long a finished line takes to lift away, and a bark to fade */
 const LEAVE = 0.22;
@@ -461,7 +461,7 @@ export class Dialogue {
       const nst = this.nameStyle(a.sp.color);
       const art = seaArt(a.sp.name, nst, 'small', hd);
       const left = a.anchored ? Math.round((cx - a.w / 2) * hd) : Math.round(cx * hd - art.adv / 2);
-      const X = left, Y = Math.round((top - 11) * hd);
+      const X = left, Y = Math.round((top - 15) * hd);
       seaDraw(ctx, art, X, Y, pass, alpha * Math.max(0, Math.min(1, (a.t - a.wait) / 0.2)));
       if (pass === 'fill') {
         // a short rule in their colour after the name (and before it on a centred caption)
