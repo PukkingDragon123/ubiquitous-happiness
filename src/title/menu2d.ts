@@ -12,7 +12,7 @@ import type { PixelUI } from '../ui/pixel/ui';
 import { setTextDensity, drawText, type TextOpts, type FontName } from '../ui/pixel/font';
 import { clamp01, damp } from '../core/math';
 import { audio } from '../audio/audio';
-import { signBoard, woodCached, W, type Ramp } from '../ui/pixel/wood';
+import { nine, cached, COL as PC } from '../ui/px/kit';
 import { swoosh } from '../ui/pixel/float';
 
 const lift = (c: string) => { const v = parseInt(c.slice(1), 16); return '#' + [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((k) => Math.round(k + (255 - k) * 0.3).toString(16).padStart(2, '0')).join(''); };
@@ -31,12 +31,9 @@ export const MENU_ROW = 34;
 const BOARD_H = 26;
 
 type Paint = 'green' | 'ochre' | 'red' | 'teal' | 'cream';
-const PAINT: Record<Paint, { ramp: Ramp; base: number; text: TextOpts }> = {
-  green: { ramp: W.green, base: 4, text: { color: '#fbf6e4', shadow: '#0e1d1a' } },
-  ochre: { ramp: W.ochre, base: 5, text: { color: '#2a160c', shadow: '#fbe39a' } },
-  red: { ramp: W.red, base: 4, text: { color: '#fff2e4', shadow: '#220b17' } },
-  teal: { ramp: W.teal, base: 4, text: { color: '#f4fbf6', shadow: '#0a1522' } },
-  cream: { ramp: W.cream, base: 5, text: { color: '#2a160c', shadow: '#fdf7e6' } },
+const PAINT: Record<Paint, { text: TextOpts }> = {
+  green: { text: { color: PC.sea4 } }, ochre: { text: { color: PC.brass4, color2: PC.brass3 } }, red: { text: { color: PC.coral2 } },
+  teal: { text: { color: PC.sea4 } }, cream: { text: { color: PC.cream } },
 };
 const BY_ID: Record<string, Paint> = { new: 'green', continue: 'ochre', bosses: 'red', settings: 'teal', credits: 'cream', resume: 'green', quit: 'red', home: 'ochre', title: 'ochre', retry: 'green', abandon: 'red', giveup: 'red' };
 const CYCLE: Paint[] = ['cream', 'teal', 'ochre', 'green', 'cream'];
@@ -47,10 +44,10 @@ const CYCLE: Paint[] = ['cream', 'teal', 'ochre', 'green', 'cream'];
  */
 export function signArt(ui: PixelUI, label: string, font: FontName, w: number, h: number, paint: Paint, hot: boolean, seed: number): HTMLCanvasElement {
   const hd = ui.hd, P = PAINT[paint];
-  return woodCached(`msign|${label}|${font}|${w}|${h}|${paint}|${hot}|${seed}|${hd}`, () => {
+  return cached(`msign|${label}|${font}|${w}|${h}|${paint}|${hot}|${seed}|${hd}`, () => {
     const cv = document.createElement('canvas'); cv.width = w * hd; cv.height = h * hd;
     const c = cv.getContext('2d')!; c.imageSmoothingEnabled = false;
-    c.drawImage(signBoard(w, h, P.ramp, P.base + (hot ? 1 : 0), seed), 0, 0, w * hd, h * hd);
+    c.drawImage(nine('plaque', w, h), 0, 0, w * hd, h * hd);
     c.setTransform(hd, 0, 0, hd, 0, 0); setTextDensity(c, hd);
     const cap = ui.cap(font);
     drawText(c, label, w / 2, Math.round((h - 3 - cap) / 2) - 1, { font, ...P.text, align: 'center' });
@@ -177,7 +174,7 @@ export class TitleMenu<T extends string = ItemId> {
     // ---- v8h R10: no boards, no ropes: each item is a FLOATING WORD in its paint's colour. The words drop in one
     // after another and bob gently; the chosen one grows, glows, gets a hand-drawn swoosh under it and a little 3D
     // hook swings in to point at it; activating one flashes it white.
-    const COL: Record<Paint, string> = { green: '#a6f28e', ochre: '#ffd36a', red: '#ff9a84', teal: '#8ff1da', cream: '#f6e6c4' };
+    const COL: Record<Paint, string> = { green: PC.sea4, ochre: PC.brass4, red: PC.coral2, teal: PC.sea4, cream: PC.cream };
     void top;
     for (const g of geo) {
       const { it, s, on, w, bx, by } = g;
@@ -191,7 +188,7 @@ export class TitleMenu<T extends string = ItemId> {
       const bob = Math.sin(t * 1.6 + g.i * 1.3) * 1.2;
       const ty = by + Math.round((BOARD_H - ui.cap(font)) / 2) + bob;
       const sc = 1 + s.hov * 0.14;
-      ui.text(label, cx, ty, { font, color: on ? lift(col) : col, align: 'center', scale: sc, glow: s.hov > 0.05 ? col : undefined, glowA: s.hov * 0.6, alpha: (on || it.warn ? 1 : 0.86) * g.k });
+      ui.text(label, cx, ty - (on ? 1 : 0), { font, color: on ? PC.white : col, color2: on ? col : undefined, align: 'center', alpha: (on || it.warn ? 1 : 0.86) * g.k });
       const tw = ui.measure(label, font);
       if (s.hov > 0.02) {
         swoosh(ui.ctx, cx - (tw * sc) / 2, cx + (tw * sc) / 2, ty + ui.cap(font) * (1 + (sc - 1) / 2) + 5, s.hov, col, t, 2);

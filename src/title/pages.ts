@@ -18,7 +18,7 @@ import { META, saveMeta, resetMeta } from '../meta/meta';
 import { audio } from '../audio/audio';
 import { clamp01 } from '../core/math';
 import { TitleMenu, MENU_ROW, signArt, hangSign, ropeSeg, type MenuItem } from './menu2d';
-import { ropeDivider, WOOD_TEXT } from '../ui/pixel/wood';
+import { ropeDivider, TEXT as WOOD_TEXT } from '../ui/px/kit';
 
 export const SETTINGS_W = 268, SETTINGS_H = 276;
 export const CREDITS_W = 260, CREDITS_H = 214;
@@ -198,21 +198,19 @@ export class PausePanel {
     const k = clamp01(this.t / 0.26), ke = 1 - Math.pow(1 - k, 3);
     const bx = Math.round((ui.w - HW) / 2), by = y - Math.round((1 - ke) * (y + HH + 12));
     if (k >= 1 && !this.landed) { this.landed = true; audio.play('wood_knock1', { vol: 0.3, dry: true, rate: 0.9 }); ui.dust(bx + 6, by + HH, 3); ui.dust(bx + HW - 6, by + HH, 3); }
+    void subW;
     const theta = Math.sin(this.t * 1.1) * 0.008 + (k >= 1 ? Math.exp(-(this.t - 0.26) * 5) * Math.sin((this.t - 0.26) * 16) * 0.035 : 0);
-    const le = Math.round(HW * 0.16) + 1, re = Math.round(HW * 0.84) - 1;
-    ropeSeg(ui, bx + le, -2, bx + le, by + 2); ropeSeg(ui, bx + re, -2, bx + re, by + 2);
-    ui.fill(bx + 3, by + HH, HW - 3, 2, '#05030a', 0.35 * a);
-    hangSign(ui, signArt(ui, title, 'big', HW, HH, 'cream', false, 5), bx, by, HW, HH, theta);
+    // v8i: one driftwood panel holds it all; the heading floats on its top beam between knots, where you are floats
+    // under it, the choices float inside
+    void theta; void hangSign; void signArt; void ropeSeg;
     const subY = by + HH + 2;
     const chainY = Math.max(subY + (o.sub ? subH + 4 : 0) + 12, y + HH + (o.sub ? subH + 4 : 0) + 14);
+    const pw = Math.min(ui.w - 16, Math.max(HW, 220)), px0 = Math.round((ui.w - pw) / 2);
+    const ph = chainY + n * MENU_ROW + (o.note ? 16 : 6) - by;
+    ui.panel('wood', px0, by + 6, pw, ph, title, { alpha: a, enter: 'none' });
     const items: MenuItem<string>[] = o.items.map((it) => ({ id: it.id, label: it.label, desc: it.desc ?? '', danger: it.danger }));
     const r = this.menu.draw(ui, Math.round(ui.w / 2), chainY, { items, t: this.t, appear: Math.max(0, this.t - 0.16), live: this.t > 0.15, align: 'center', idPrefix: 'pause:', hangFrom: by + HH - 4 });
-    // the paper tag of where you are, pinned over the ropes (drawn after the chain so they run behind it)
-    if (o.sub) {
-      const sx = Math.round((ui.w - subW) / 2);
-      ui.frame('paper', sx, subY, subW, subH, a);
-      ui.text(o.sub, ui.w / 2, subY + 3, { font: 'small', color: KIT.textInk, align: 'center', alpha: a });
-    }
+    if (o.sub) ui.text(o.sub, ui.w / 2, subY + 1, { font: 'small', color: KIT.textDim, align: 'center', alpha: a });
     if (o.note) ui.text(o.note, ui.w / 2, chainY + n * MENU_ROW + 2, { font: 'small', color: KIT.textDim, align: 'center', shadow: '#000000', alpha: a });
     // the chosen item's line, and the hints
     const it = o.items.find((q) => q.id === this.menu.sel);

@@ -20,7 +20,6 @@
 // Drop-in for SkillCard3D where a skill is shown as an object (w / h / root / update), minus the card's ledger.
 import * as THREE from 'three';
 import { Px, R, hx, type C } from '../pixel/decor';
-import { W as WOOD } from '../pixel/wood';
 import { ramp } from './pixtex';
 import { skillItem } from '../../game/items';
 import { itemStill } from './icon3d';
@@ -46,7 +45,7 @@ function paintRing(d: number, seed: number): HTMLCanvasElement {
   if (hit) return hit;
   const px = new Px(d, d), c = d / 2, ro = d / 2 - 0.5, ri = innerR(d);
   const B = R.brass; // 8 tones dark -> light
-  const O = WOOD.oak as unknown as C[]; // v8g: the band is oak (wood.ts)
+  const O: C[] = ['#0e0b12', '#3a302e', '#3a302e', '#574a43', '#574a43', '#7a6758', '#9c8870', '#bfa98a', '#e0d0b0', '#f8efd8'].map(hx); // v8i: the band is driftwood (the kit palette)
   const ink = hx('#120a06');
   for (let y = 0; y < d; y++) for (let x = 0; x < d; x++) {
     const dx = x + 0.5 - c, dy = y + 0.5 - c, r = Math.hypot(dx, dy);
@@ -276,6 +275,26 @@ function paintArt(skill: string, d: number, color: string): HTMLCanvasElement {
     x.globalCompositeOperation = 'source-over';
   }
   artCache.set(key, cv);
+  return cv;
+}
+/** v8i P10: the window art alone at ONE texel per UI px (radius ri): the skill's water and its motif, no 3D item,
+ *  for the HUD's pixel medallions (src/ui/hud3.ts) */
+const lowCache = new Map<string, HTMLCanvasElement>();
+export function medalArt(skill: string, ri: number, color = SKILL_COLOR[skill] ?? '#9a7aff'): HTMLCanvasElement {
+  const key = `${skill}|${ri}|${color}`;
+  const hit = lowCache.get(key);
+  if (hit) return hit;
+  const S = ri * 2, px = new Px(S, S), c = ri;
+  const inside = (x: number, y: number) => Math.hypot(x + 0.5 - c, y + 0.5 - c) <= ri;
+  const Wt = rc(mix(color, '#12333a', 0.68));
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    if (!inside(x, y)) continue;
+    const f = y / S;
+    px.set(x, y, f < 0.3 ? Wt[4] : f < 0.62 ? Wt[3] : Wt[2]);
+  }
+  (MOTIF[skill] ?? MOTIF.manaBolt)(px, c, c, ri - 1, rc(color), inside);
+  const cv = px.done();
+  lowCache.set(key, cv);
   return cv;
 }
 function mix(a: string, b: string, t: number) { const A = new THREE.Color(a), B = new THREE.Color(b); return '#' + A.lerp(B, t).getHexString(); }

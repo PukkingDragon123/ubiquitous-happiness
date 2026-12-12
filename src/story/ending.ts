@@ -11,7 +11,7 @@ import type { Game, Screen } from '../game/game';
 import type { HideoutScreen } from '../hideout/screen';
 import type { TouchSpec } from '../ui/touch';
 import { PixelUI } from '../ui/pixel/ui';
-import { woodCached, woodFrame, ropeDivider, WOOD_TEXT } from '../ui/pixel/wood';
+import { frame, ropeDivider, TEXT as WOOD_TEXT } from '../ui/px/kit';
 import { KIT } from '../ui/pixel/skins';
 import { LINES, LH } from '../title/pages';
 import { META, saveMeta } from '../meta/meta';
@@ -116,7 +116,7 @@ export class EndingScreen implements Screen {
     // a little above the middle: the achievement toasts rise from the bottom edge
     const y = Math.round(ui.h * 0.46 - h / 2 + (1 - fadeIn) * 8);
     ui.seat(x, y, w, h, fadeIn);
-    ui.img(woodCached(`ending:frame:${w}x${h}`, () => woodFrame(w, h, { inset: 'parch', pad: [9, 9, 9, 9], seed: 61 })), x, y, { alpha: fadeIn });
+    ui.img(frame(w, h), x, y, { alpha: fadeIn });
     // the page turns over to the next (a sheet swinging off to the left)
     if (this.st < 0.32 && this.page > 0) ui.pageTurn(x + 9, y + 9, w - 18, h - 18, this.st / 0.32);
     ui.text(p.head, ui.w / 2, y + 18, { font: 'title', color: INK_HEAD, align: 'center', alpha: fadeIn });

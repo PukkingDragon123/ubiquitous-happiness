@@ -4,7 +4,7 @@
 //   rope(ui, x, y, len, vertical)        a twisted rope (a lashing / hanging line)
 //   const fx = new SeaFx(); fx.burst(x, y); fx.draw(ui, dt)   a knock of wood chips and dust (press, drops)
 import type { PixelUI } from '../ui/pixel/ui';
-import { moteArt, puffArt } from '../ui/pixel/wood';
+import { moteArt, puffArt } from '../ui/px/kit';
 
 /** (v8e: no UI bubbles) kept for API compatibility */
 export function bubble(_ui: PixelUI, _x: number, _y: number, _r: number, _a = 1) { /* none */ }

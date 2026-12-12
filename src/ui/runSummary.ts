@@ -23,7 +23,7 @@ import { ITEMS, RARITY_COLOR, getItem } from '../game/items';
 import { audio } from '../audio/audio';
 import { UiStage, PlanePool } from './obj/stage';
 import { pixelShadeAll, ramp } from './obj/pixtex';
-import { GLYPH, solid, caustics, Px } from './obj/plates';
+import { GLYPH, solid, caustics, Px } from './px/inrun';
 import { itemTurntable, propTurntable, drawTurntable, type Turntable } from './obj/icon3d';
 import { BlobModel } from '../player/blobModel';
 import { retro } from '../gfx/retro';

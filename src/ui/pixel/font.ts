@@ -64,7 +64,7 @@ const ROLE_K: Record<Role, number[]> = {
   big: [2, 2, 4, 6, 8, 10, 12],
 };
 /** fixed line heights per role on a PixelUI canvas (UI px) */
-const ROLE_LH: Record<Role, number> = { small: 11, body: 15, title: 21, big: 30 };
+const ROLE_LH: Record<Role, number> = { small: 13, body: 15, title: 17, big: 19 };
 function roleOf(font: FontName): Role {
   switch (font) {
     case 'small': case 'tiny': case 'hd10': return 'small';
@@ -75,9 +75,10 @@ function roleOf(font: FontName): Role {
 }
 /** the face (always Alagard 16) and integer glyph scale a role is drawn with on a canvas of this density (0 = unregistered) */
 function spec(font: FontName, hd: number, size?: number): { face: FontName; k: number } {
-  if (size && size > 0) return { face: 'body', k: Math.max(1, Math.round(size * Math.max(1, hd))) };
+  // v8i P10: on a UI canvas EVERY role (and any `size`) is Alagard at its native 16 px, one font px = one UI px
+  void size; void ROLE_K;
   if (!hd) return { face: font === 'big' ? 'big' : 'body', k: 1 };
-  return { face: 'body', k: ROLE_K[roleOf(font)][Math.min(6, Math.max(1, Math.round(hd)))] };
+  return { face: 'body', k: Math.max(1, Math.round(hd)) };
 }
 
 /**
@@ -166,7 +167,7 @@ export function measure(str: string, font: FontName = 'body', hd = 0, size?: num
   meas.font = `${f.px}px '${f.family}'`;
   return Math.ceil(meas.measureText(str).width) + f.track * Math.max(0, str.length - 1);
 }
-export function lineH(font: FontName = 'body', hd = 0, size?: number) { if (!calibrated) calibrateFonts(); if (size) return Math.round(16 * size); return hd ? ROLE_LH[roleOf(font)] : fontOf(font).lh; }
+export function lineH(font: FontName = 'body', hd = 0, size?: number) { if (!calibrated) calibrateFonts(); if (size && !hd) return Math.round(16 * size); return hd ? ROLE_LH[roleOf(font)] : fontOf(font).lh; }
 export function capH(font: FontName = 'body', hd = 0, size?: number) { if (!calibrated) calibrateFonts(); if (!hd && !size) return fontOf(font).cap; const sp = spec(font, hd, size); return (fontOf(sp.face).cap * sp.k) / Math.max(1, hd); }
 
 /** hard-pixel glyph mask for a string; row 0 is the cap top */
@@ -210,39 +211,6 @@ function boldMask(str: string, font: FontName) {
   if (bolds.size > 3000) bolds.clear();
   return out;
 }
-/** a soft, blurred dark copy of a glyph canvas's silhouette (drawn smoothly scaled under floating text) */
-const softs = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
-function softShadow(g: HTMLCanvasElement): HTMLCanvasElement {
-  let c = softs.get(g);
-  if (c) return c;
-  const P = 3, S = 2;
-  c = document.createElement('canvas'); c.width = (g.width + P * 2) * S; c.height = (g.height + P * 2) * S;
-  const x = c.getContext('2d')!;
-  x.imageSmoothingEnabled = false;
-  // the shadowBlur trick (works everywhere ctx.filter doesn't): draw far off-canvas, keep only the blurred shadow
-  x.shadowColor = 'rgba(4,2,8,1)'; x.shadowBlur = 2.2 * S; x.shadowOffsetX = 4000;
-  x.drawImage(g, P * S - 4000, P * S, g.width * S, g.height * S);
-  x.drawImage(g, P * S - 4000, P * S, g.width * S, g.height * S);
-  softs.set(g, c);
-  return c;
-}
-
-/** a soft coloured glow of a glyph canvas's silhouette (cached per colour) */
-const glows = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement>>();
-function softGlow(g: HTMLCanvasElement, col: string): HTMLCanvasElement {
-  let m = glows.get(col);
-  if (!m) { m = new WeakMap(); glows.set(col, m); }
-  let c = m.get(g);
-  if (c) return c;
-  const P = 3, S = 2;
-  c = document.createElement('canvas'); c.width = (g.width + P * 2) * S; c.height = (g.height + P * 2) * S;
-  const x = c.getContext('2d')!;
-  x.shadowColor = col; x.shadowBlur = 3.2 * S; x.shadowOffsetX = 4000;
-  for (let i = 0; i < 3; i++) x.drawImage(g, P * S - 4000, P * S, g.width * S, g.height * S);
-  m.set(g, c);
-  return c;
-}
-
 function rgba(c: string): [number, number, number, number] {
   let s = c.replace('#', '');
   if (s.length === 3 || s.length === 4) s = s.split('').map((ch) => ch + ch).join('');
@@ -285,20 +253,6 @@ export function glyphs(str: string, o: TextOpts = {}, sd = 1): Glyphs {
   return out;
 }
 
-/** floating style? explicit, else automatic for light text that asked for no flat style (shadow: null opts out) */
-function isFloat(o: TextOpts): boolean {
-  if (o.float !== undefined) return o.float;
-  if (o.shadow === null && !o.outline) return false;
-  const [r, g, b] = rgba(o.color ?? '#ffffff');
-  return r * 0.3 + g * 0.55 + b * 0.15 >= 110;
-}
-/** the outline ink of floating text: a deep shade of its own hue */
-function floatInk(c?: string): string {
-  const [r, g, b] = rgba(c ?? '#ffffff');
-  const k = 0.12;
-  return '#' + [r, g, b].map((v) => Math.round(v * k + 8).toString(16).padStart(2, '0')).join('');
-}
-
 /**
  * Light text with no shadow/outline given gets an automatic 1 px drop shadow in a deep shade of its own hue, so
  * it always separates from busy 3D behind it (pass shadow: null to opt out). Dark text (on paper) gets none.
@@ -316,61 +270,7 @@ function withAutoShadow(o: TextOpts): TextOpts {
 export function drawText(ctx: CanvasRenderingContext2D, str: string, x: number, y: number, o: TextOpts = {}): number {
   if (!str) return 0;
   const hd = density.get(ctx) ?? (o.size ? 1 : 0);
-  if (hd) {
-    // a screen font: rasterise at the face's native size, then blit at an integer glyph scale k onto the canvas
-    // (map the UI position through the current transform, draw untransformed), so every glyph pixel is k x k
-    // canvas pixels. The drop shadow is ~1 UI px whatever k is.
-    const sp = spec(o.font ?? 'body', hd, o.size);
-    const fl = isFloat(o);
-    const o2 = fl ? { ...o, font: sp.face, size: undefined, outline: o.outline ?? floatInk(o.color), shadow: null, bold: o.bold ?? true } : withAutoShadow({ ...o, font: sp.face, size: undefined });
-    const sd = o2.shadow ? Math.max(1, Math.floor(hd / sp.k)) : 1;
-    const g = glyphs(str, o2, sd);
-    const twF = g.w - (o2.outline ? 2 : 0) - (o2.shadow ? sd : 0) - (o2.bold ? 1 : 0);
-    const tw = (twF * sp.k) / hd;
-    let ux = x;
-    if (o.align === 'center') ux = x - tw / 2; else if (o.align === 'right') ux = x - tw;
-    const m = ctx.getTransform();
-    const X = Math.round(m.a * Math.round(ux) + m.e) + g.ox * sp.k, Y = Math.round(m.d * Math.round(y) + m.f) + g.oy * sp.k;
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-    if (o.alpha !== undefined && o.alpha < 1) ctx.globalAlpha *= Math.max(0, o.alpha);
-    const sc = o.scale ?? 1;
-    if (sc !== 1) {
-      // grow / squash about the text's centre (smooth: only while it is animating)
-      const cx = X + (g.w * sp.k) / 2, cy = Y + (g.h * sp.k) / 2;
-      ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
-    }
-    if (fl) {
-      // the soft drop shadow: a blurred silhouette, smoothly scaled, a little down and right
-      const sh = softShadow(g.cv), P = 3, S = 2, a0 = ctx.globalAlpha;
-      ctx.imageSmoothingEnabled = true;
-      if (o.glow) {
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = a0 * (o.glowA ?? 0.8);
-        const gl = softGlow(g.cv, o.glow);
-        ctx.drawImage(gl, X - P * sp.k, Y - P * sp.k, (gl.width / S) * sp.k, (gl.height / S) * sp.k);
-        ctx.globalCompositeOperation = 'source-over';
-      }
-      const font0 = o.font ?? 'body';
-      const dep = Math.max(0, o.depth ?? (font0 === 'title' || font0 === 'big' || font0 === 'fancy' ? 2 : font0 === 'body' ? 1 : 0));
-      const dpx = Math.round(dep * sp.k * 0.75);
-      ctx.globalAlpha = a0 * 0.62;
-      ctx.drawImage(sh, X - P * sp.k + Math.max(1, sp.k * 0.5), Y - P * sp.k + Math.max(1, sp.k * 0.9) + dpx, (sh.width / S) * sp.k, (sh.height / S) * sp.k);
-      ctx.globalAlpha = a0; ctx.imageSmoothingEnabled = sc !== 1;
-      if (dpx > 0) {
-        // the extruded side: the letters stacked downward in deepening shades of their own hue
-        const [r, gg, b] = rgba(o.color ?? '#ffffff');
-        for (let i = dpx; i >= 1; i--) {
-          const k = 0.62 - 0.3 * (i / dpx);
-          const side = '#' + [r, gg, b].map((v) => Math.round(v * k).toString(16).padStart(2, '0')).join('');
-          const gs = glyphs(str, { ...o2, color: side, color2: side }, sd);
-          ctx.drawImage(gs.cv, X, Y + i, gs.w * sp.k, gs.h * sp.k);
-        }
-      }
-    }
-    ctx.drawImage(g.cv, X, Y, g.w * sp.k, g.h * sp.k);
-    ctx.restore();
-    return tw;
-  }
+  if (hd) return drawGrid(ctx, str, x, y, o, Math.max(1, Math.round(hd)));
   return drawText1(ctx, str, x, y, o);
 }
 function drawText1(ctx: CanvasRenderingContext2D, str: string, x: number, y: number, o: TextOpts): number {
@@ -397,4 +297,34 @@ export function wrap(str: string, font: FontName, maxW: number, hd = 0): string[
     out.push(cur);
   }
   return out;
+}
+
+// ------------------------------------------------------------------ v8i P10: text on the ONE UI grid
+const INK = '#0e0b12', SHADOW = '#0000008c', CREAM = '#f8efd8', DIM = '#bfa98a';
+/** light text only (every UI surface is dark): very dark colours become cream, mid-dark ones a dim bone */
+function onGrid(c: string | undefined): string {
+  const [r, g, b] = rgba(c ?? CREAM);
+  const l = r * 0.3 + g * 0.55 + b * 0.15;
+  return l < 64 ? CREAM : l < 104 ? DIM : (c ?? CREAM);
+}
+/**
+ * FLOATING text on a UI canvas of density k: Alagard at its native 16 px, every font px exactly one UI px (k x k
+ * canvas px), a 1 px ink outline and a 1 px drop shadow down-right, snapped to the UI grid. No smooth scaling, glow
+ * or blur. `outline: null` / `shadow: null` drop them; `color2` paints the lower half (stepped two-tone).
+ */
+function drawGrid(ctx: CanvasRenderingContext2D, str: string, x: number, y: number, o: TextOpts, k: number): number {
+  const col = onGrid(o.color), col2 = o.color2 ? onGrid(o.color2) : undefined;
+  const g = glyphs(str, { font: 'body', color: col, color2: col2, outline: o.outline === null ? null : INK, shadow: o.shadow === null ? null : SHADOW }, 1);
+  const pad = o.outline === null ? 0 : 1;
+  const tw = g.w - pad * 2 - (o.shadow === null ? 0 : 1);
+  let ux = x;
+  if (o.align === 'center') ux = x - tw / 2; else if (o.align === 'right') ux = x - tw;
+  const m = ctx.getTransform();
+  // the UI-px position through the current transform, snapped to whole UI px
+  const X = Math.round((m.a * Math.round(ux) + m.e) / k) * k + g.ox * k, Y = Math.round((m.d * Math.round(y) + m.f) / k) * k + g.oy * k;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+  if (o.alpha !== undefined && o.alpha < 1) ctx.globalAlpha *= Math.max(0, o.alpha);
+  ctx.drawImage(g.cv, X, Y, g.w * k, g.h * k);
+  ctx.restore();
+  return tw;
 }

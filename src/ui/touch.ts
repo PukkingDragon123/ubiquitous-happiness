@@ -17,7 +17,7 @@
 // Drawn on its own PixelUI over everything (the 640 x 360 UI grid; sizes are picked in CSS px so a thumb always fits).
 //
 //   const t = new TouchLayer(input); each frame: t.update(dt, spec, w, h, pixelRatio); overlays.push(t.layer) when t.visible
-import { woodRound, ropeRing, paintOf, W as WD } from './pixel/wood';
+import { roundArt, ropeRingArt } from './px/kit';
 import { itemTurntable, propTurntable, glyphTurntable, drawTurntable } from './obj/icon3d';
 import { kitIcon, lightOf } from './pixel/float';
 import { PixelUI } from './pixel/ui';
@@ -66,12 +66,21 @@ const GLASS = R.water, BRASS = R.brass;
 
 /** a round wooden key (r in UI px): an oak rim round a painted face in the key's colour, sunk while pressed (wood kit) */
 function keyArt(r: number, down: boolean, tint: string | undefined): HTMLCanvasElement {
-  if (tint === '#000000') return woodRound(r, null, false);
-  return woodRound(r, tint ? paintOf(tint) : WD.walnut, down);
+  if (tint === '#000000') return roundArt(r, false, ['1', '2', 'm']);
+  return roundArt(r, down, tintFace(tint));
 }
 
 /** the stick's ring: a ring of twisted rope with four oak pegs pointing out */
-function ringArt(r: number): HTMLCanvasElement { return ropeRing(r); }
+function ringArt(r: number): HTMLCanvasElement { return ropeRingArt(r); }
+/** a button's face ramp (palette keys) from its tint */
+function tintFace(tint?: string): [string, string, string] {
+  if (!tint) return ['l', 'm', 'n'];
+  const v = parseInt(tint.replace('#', '').slice(0, 6), 16), r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
+  if (r > g + 40 && r > b + 40) return ['v', 'w', 'x'];
+  if (r > 150 && g > 110 && b < 110) return ['h', 'i', 'j'];
+  if (b > r + 30 && b >= g) return ['C', 'C', 'D'];
+  return ['l', 'm', 'n'];
+}
 
 /** hand-placed glyphs ('k' ink outline, 'w' cream light, 'm' / 'M' steel, 'y' / 'Y' gold, 'b' / 'B' leather,
  *  'r' / 'R' coral, 'p' pearl, 'c' sea-glass, 'g' kelp) */

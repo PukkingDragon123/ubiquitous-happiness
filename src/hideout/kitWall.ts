@@ -12,7 +12,7 @@
 //   satchelArt(bulge)  the satchel panel (v8g wood kit): an oak frame on walnut, its pocket tray of sunk cubbies;
 //                      folds that bow out as it fills, the oilcloth lining with 8 x 6 stitched pockets, a front pocket
 //                      band with two buckled straps, a kelp frond tucked under a strap, a barnacle on a corner
-import { frameWithTray } from '../ui/pixel/wood';
+import { trayFrame } from '../ui/px/kit';
 import { uiDensity } from '../ui/pixel/hd';
 import * as THREE from 'three';
 import { Kit } from './kit';
@@ -310,5 +310,5 @@ const artCache = new Map<string, HTMLCanvasElement>();
  *  cubbies; its width is SAT.w + 2 * bulge */
 export function satchelArt(bulge: number): HTMLCanvasElement {
   const b = bulge, W = SAT.w + b * 2, H = SAT.h;
-  return frameWithTray(W, H, { inset: 'walnut', pad: [8, 11, 8, 8], seed: 31 }, GRID_W, GRID_H, SAT.cell, SAT.gx + b, SAT.gy);
+  return trayFrame(W, H, { inset: 'walnut' }, GRID_W, GRID_H, SAT.cell, SAT.gx + b, SAT.gy);
 }

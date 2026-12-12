@@ -1,128 +1,90 @@
-// The UI skins: ONE hand-painted WOODEN pixel-art kit (src/ui/pixel/wood.ts, v8g) behind the names every screen
-// already uses. Every panel, card, slot, plaque, button, tab, keycap, knob and checkbox is painted at ONE texel per UI
-// px, so the UI canvas blows it up by whole numbers with nearest filtering, on the same pixel grid as the Alagard text:
-// oak beams with grain and knots, iron corner straps and nails, stained walnut wells, parchment, painted plank tabs.
+// The UI skins (v8i P10): every panel, card, slot and widget is a hand-authored 9-slice pixel sprite of the ONE
+// nautical kit (src/ui/px/sprites.ts: driftwood mouldings with brass corner caps, rope-bound sea-glass cards, recessed
+// wells, brass-riveted cubbies), at one texel per UI px, behind the names every screen already uses:
 //
 //   skin('wood', 160, 90)                 panel canvas, 160 x 90 UI px
-//   btnSkin('green', 'hover', 64, 22)     button canvas (normal | hover | down | disabled | on)
 //   PAD.wood                              content insets [l, t, r, b] (UI px)
 //
-// Kinds (the old names keep working):
-//   wood / stone / cream    the big oak frame (straps, nails) round walnut boards / sea-stained boards / parchment
-//   dark / sail             a slimmer oak card round walnut / parchment (sub-panels, speech bubbles, tags)
-//   paper                   a tacked parchment card (tooltips, objectives)
-//   inset / insetCream      a recessed walnut / parchment well; slot (+ slotBlue / slotTv): a small cubby
-//   plaque / brass          a cream-painted sign plank with brass nails / an ochre-painted one
-//   blueprint / card / cardSel / tv   sea-stained cards and wells (cardSel: the painted ochre rim)
-import { woodFrame, woodCard, woodPaper, woodWell, woodPlaque, woodButton, woodTab, woodClose, woodKeycap, woodKnob, woodCheck, W } from './wood';
+//   wood / cream          the driftwood panel round night-blue boards
+//   stone                 the driftwood panel round sea-glass boards
+//   dark                  a slimmer driftwood card (sub-panels, tags)
+//   paper / sail / blueprint   a rope-bound sea-glass card with brass rings (tooltips, speech, notes)
+//   inset / insetCream / tv    a recessed sea-glass well
+//   slot / slotBlue / slotTv / card   an item cubby;  cardSel: the cubby lit in brass
+//   plaque / brass        a brass-rimmed plate
+// All surfaces are dark, so all words are light FLOATING text (1 px ink outline + 1 px drop shadow).
+import { nine, spr, NINE, COL } from '../px/kit';
 
 export type SkinKind = 'wood' | 'stone' | 'blueprint' | 'paper' | 'tv' | 'dark' | 'slot' | 'slotBlue' | 'slotTv' | 'card' | 'cardSel' | 'plaque'
   | 'cream' | 'inset' | 'insetCream' | 'brass' | 'sail';
 export type BtnStyle = 'wood' | 'blue' | 'tv' | 'red' | 'green' | 'gold' | 'stone' | 'dark' | 'brass';
 export type BtnState = 'normal' | 'hover' | 'down' | 'disabled' | 'on';
 
-export const PAD: Record<SkinKind, [number, number, number, number]> = {
-  wood: [9, 9, 9, 9], stone: [9, 9, 9, 9], cream: [10, 10, 10, 10], blueprint: [7, 7, 7, 7], paper: [6, 5, 6, 7], tv: [5, 5, 5, 5],
-  dark: [6, 6, 6, 6], slot: [2, 2, 2, 2], slotBlue: [2, 2, 2, 2], slotTv: [2, 2, 2, 2], card: [4, 4, 4, 4], cardSel: [4, 4, 4, 4],
-  plaque: [6, 4, 6, 5], brass: [6, 4, 6, 5], inset: [4, 4, 4, 4], insetCream: [4, 4, 4, 4], sail: [7, 7, 7, 7],
+/** which 9-slice sprite each kind uses */
+export const NINE_OF: Record<SkinKind, string> = {
+  wood: 'drift', cream: 'drift', stone: 'driftSea', dark: 'slim',
+  paper: 'card', sail: 'card', blueprint: 'card',
+  inset: 'well', insetCream: 'well', tv: 'well',
+  slot: 'slot', slotBlue: 'slot', slotTv: 'slot', card: 'slot', cardSel: 'slotOn',
+  plaque: 'plaque', brass: 'plaque',
 };
+export const PAD = Object.fromEntries(Object.entries(NINE_OF).map(([k, n]) => [k, NINE[n].pad])) as Record<SkinKind, [number, number, number, number]>;
 
-/** the kit palette: use these for anything drawn next to the skins (oak, walnut, brass, parchment, paint accents) */
+/** the kit palette for anything drawn next to the skins (kept names; v8i: all text is light on dark surfaces) */
 export const KIT = {
-  ink: '#170d14', ink2: '#231920',
-  /** (kept name) the dark rule tones on walnut cards */
-  teal: ['#170d14', '#231920', '#4a2729', '#64362f', '#7f4a36', '#9b623f'],
-  brass: ['#542f0c', '#825114', '#d0a034', '#ebc95a', '#fff0a6'],
-  cream: ['#b89766', '#d4b884', '#e6d1a1', '#fbf2da'],
-  oil: ['#120c12', '#1a1219', '#2d2027', '#443139'],
-  wood: ['#1f1119', '#321b22', '#4a2729', '#64362f', '#7f4a36', '#9b623f', '#b57c4b'],
-  water: ['#081016', '#112129', '#1d363d', '#315155', '#a2d2b6'],
-  sand: ['#94744f', '#b89766', '#d4b884', '#e6d1a1'],
-  kelp: ['#1d4229', '#3f7836', '#5b963e', '#bcd97a'],
-  coral: ['#601a27', '#ad3a32', '#cc5a3c', '#f5b27a'],
-  sea: ['#173a4c', '#2c6d6e', '#438a80', '#a2d2b6'],
-  /** text on dark wood and on parchment */
-  text: '#f6ead0', textDim: '#bfa98a', textInk: '#2a160c', textInkDim: '#6e4e34',
-  good: '#3f7836', goodLight: '#a8d870', bad: '#ad3a32', badLight: '#ff9a7a', info: '#2c6d6e', infoLight: '#a2d2b6', gold: '#ebc95a',
+  ink: COL.ink, ink2: COL.night,
+  teal: [COL.ink, COL.night, COL.board, COL.sea1, COL.sea2, COL.sea3],
+  brass: [COL.brass0, COL.brass1, COL.brass2, COL.brass3, COL.brass4],
+  cream: [COL.wood3, COL.wood4, COL.bone, COL.cream],
+  oil: [COL.ink, COL.night, COL.board, COL.sea1],
+  wood: [COL.ink, COL.wood0, COL.wood1, COL.wood2, COL.wood3, COL.wood4, COL.bone],
+  water: [COL.ink, COL.sea0, COL.sea1, COL.sea2, COL.sea4],
+  sand: [COL.wood3, COL.wood4, COL.bone, COL.cream],
+  kelp: [COL.sea0, COL.sea2, COL.sea3, COL.sea4],
+  coral: [COL.coral0, COL.coral1, COL.coral1, COL.coral2],
+  sea: [COL.sea1, COL.sea2, COL.sea3, COL.sea4],
+  /** text on the dark surfaces (the old "ink on parchment" names point at light text too) */
+  text: COL.cream, textDim: COL.wood4, textInk: COL.cream, textInkDim: COL.wood4,
+  good: COL.sea2, goodLight: COL.sea4, bad: COL.coral1, badLight: COL.coral2, info: COL.sea2, infoLight: COL.sea4, gold: COL.brass3,
 } as const;
 
-// ------------------------------------------------------------------ cache
-const cache = new Map<string, HTMLCanvasElement>();
-let cacheTexels = 0;
-/** painted canvases, LRU, within a texel budget */
-function cached(key: string, fn: () => HTMLCanvasElement) {
-  let c = cache.get(key);
-  if (c) { cache.delete(key); cache.set(key, c); return c; }
-  c = fn(); cache.set(key, c); cacheTexels += c.width * c.height;
-  while ((cacheTexels > 8e6 || cache.size > 1200) && cache.size > 1) {
-    const first = cache.keys().next().value as string;
-    const old = cache.get(first)!; cache.delete(first); cacheTexels -= old.width * old.height;
-  }
-  return c;
-}
-
-const KINDS: Record<SkinKind, (w: number, h: number) => HTMLCanvasElement> = {
-  wood: (w, h) => woodFrame(w, h, { inset: 'walnut', pad: [8, 8, 8, 8] }),
-  stone: (w, h) => woodFrame(w, h, { inset: 'sea', pad: [8, 8, 8, 8] }),
-  cream: (w, h) => woodFrame(w, h, { inset: 'parch', pad: [8, 8, 8, 8] }),
-  dark: (w, h) => woodCard(w, h, 'walnut', 4), sail: (w, h) => woodCard(w, h, 'parch', 3), paper: (w, h) => woodPaper(w, h),
-  inset: (w, h) => woodWell(w, h, 'walnut'), insetCream: (w, h) => woodWell(w, h, 'parch'), slot: (w, h) => woodWell(w, h, 'slot'),
-  slotBlue: (w, h) => woodWell(w, h, 'slot'), slotTv: (w, h) => woodWell(w, h, 'slot'),
-  plaque: (w, h) => woodPlaque(w, h), brass: (w, h) => woodPlaque(w, h, { paint: W.ochre, base: 5 }),
-  blueprint: (w, h) => woodCard(w, h, 'sea', 4), tv: (w, h) => woodWell(w, h, 'sea'),
-  card: (w, h) => woodWell(w, h, 'slot'), cardSel: (w, h) => woodWell(w, h, 'slot', 'on'),
-};
-/** a panel / card / well canvas of w x h UI px (the `d` argument is kept for callers; art is 1 texel per UI px) */
+/** a panel / card / well canvas of w x h UI px */
 export function skin(kind: SkinKind, w: number, h: number, _d = 1): HTMLCanvasElement {
-  w = Math.max(4, Math.round(w)); h = Math.max(4, Math.round(h));
-  return cached(`${kind}|${w}|${h}`, () => KINDS[kind](w, h));
+  return nine(NINE_OF[kind] ?? 'drift', Math.max(4, Math.round(w)), Math.max(4, Math.round(h)));
 }
 
-// ------------------------------------------------------------------ buttons
-/** label colours per button style: `text` and its shadow (light paint) or emboss (ochre / bare-wood keys) */
+// ------------------------------------------------------------------ buttons (v8h onward: floating words, no box)
 interface BtnPal { text: string; textSh: string }
 export const BTN: Record<BtnStyle, BtnPal> = {
-  wood: { text: '#fbf0d6', textSh: '#1f1119' }, brass: { text: '#2a160c', textSh: '#fbe39a' }, gold: { text: '#2a160c', textSh: '#fbe39a' },
-  green: { text: '#fbf6e4', textSh: '#0e1d1a' }, red: { text: '#fff2e4', textSh: '#220b17' }, blue: { text: '#f4fbf6', textSh: '#0a1522' },
-  dark: { text: '#f6ead0', textSh: '#120c12' }, stone: { text: '#f3f0e8', textSh: '#0f1118' }, tv: { text: '#f4fbf6', textSh: '#0a1522' },
+  wood: { text: COL.cream, textSh: COL.ink }, brass: { text: COL.brass4, textSh: COL.ink }, gold: { text: COL.brass3, textSh: COL.ink },
+  green: { text: COL.sea4, textSh: COL.ink }, red: { text: COL.coral2, textSh: COL.ink }, blue: { text: COL.sea4, textSh: COL.ink },
+  dark: { text: COL.wood4, textSh: COL.ink }, stone: { text: COL.cream, textSh: COL.ink }, tv: { text: COL.sea4, textSh: COL.ink },
 };
-/** the lip (dark side) under a resting button face; a resting face also leaves 1 px of headroom for the hover lift */
 export const LIP = 2;
-/**
- * where a button's face sits for a state, relative to its box: [top offset, face height] in UI px. Resting faces
- * start 2 px down (1 px headroom + the outline), hover lifts 1 px, down sinks 2 px, on (toggled) sits 1 px down.
- * The face is h - 5 tall.
- */
 export function btnFace(state: BtnState, h: number): [number, number] {
   const top = state === 'hover' ? 1 : state === 'down' ? 4 : state === 'on' ? 3 : 2;
   return [top, h - 5];
 }
-/** a painted wooden tab button canvas */
-export function btnSkin(style: BtnStyle, state: BtnState, w: number, h: number, _d = 1): HTMLCanvasElement {
-  w = Math.max(6, Math.round(w)); h = Math.max(8, Math.round(h));
-  return cached(`btn|${style}|${state}|${w}|${h}`, () => woodButton(style, state, w, h, btnFace(state, h)));
+/** a boxed button body (only the touch layer's round keys and old callers want one): a slot cubby */
+export function btnSkin(_style: BtnStyle, state: BtnState, w: number, h: number, _d = 1): HTMLCanvasElement {
+  return nine(state === 'hover' || state === 'down' || state === 'on' ? 'slotOn' : 'slot', Math.max(7, Math.round(w)), Math.max(7, Math.round(h)));
 }
 
 // ------------------------------------------------------------------ small widget art
 export const KEYCAP_H = 13;
-/** a keycap (no label): a birch (or walnut) peg */
-export function keycapBody(w: number, h = KEYCAP_H, dark = false, down = false, _d = 1): HTMLCanvasElement {
-  return cached(`kc|${w}|${h}|${dark}|${down}`, () => woodKeycap(w, h, dark, down));
+/** (v8h: keys are floating words; kept for callers) an empty canvas the keycap's size */
+export function keycapBody(w: number, h = KEYCAP_H, _dark = false, _down = false, _d = 1): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c;
 }
-/** the close peg: a red-painted wooden block with a cream X; `size` wide, size + 3 tall (UI px) */
-export function closeArt(size: number, state: 'normal' | 'hover' | 'down' | 'disabled', _d = 1): HTMLCanvasElement {
-  const S = Math.max(11, Math.round(size));
-  return cached(`close|${S}|${state}`, () => woodClose(S, state));
+/** the close cross (coral; pale coral when hot) */
+export function closeArt(_size: number, state: 'normal' | 'hover' | 'down' | 'disabled', _d = 1): HTMLCanvasElement {
+  return spr(state === 'hover' || state === 'down' ? 'crossHot' : 'cross');
 }
-/** a folder tab (open at its foot): an oak tab; on = lit with a painted ochre edge */
+/** a folder tab body (kept for callers): a slot cubby */
 export function tabSkin(state: 'on' | 'hover' | 'off', w: number, h: number, _d = 1): HTMLCanvasElement {
-  return cached(`tab|${state}|${w}|${h}`, () => woodTab(state, w, h));
+  return nine(state === 'on' ? 'slotOn' : 'slot', w, h);
 }
-/** the slider knob: a wooden peg with a brass band (9 x 14 UI px) */
-export function knobArt(state: 'normal' | 'hover' | 'down', _d = 1): HTMLCanvasElement {
-  return cached(`knob|${state}`, () => woodKnob(state));
-}
-/** a checkbox: a little oak crate with a parchment floor and a green brush tick */
-export function checkArt(on: boolean, hover: boolean, down: boolean, S = 13, _d = 1): HTMLCanvasElement {
-  return cached(`chk|${on}|${hover}|${down}|${S}`, () => woodCheck(on, hover, down, S));
-}
+/** the slider knob: a brass capstan */
+export function knobArt(state: 'normal' | 'hover' | 'down', _d = 1): HTMLCanvasElement { return spr(state === 'normal' ? 'knob' : 'knobHot'); }
+/** a toggle: a brass ring, a lit sea-glass gem in it when on */
+export function checkArt(on: boolean, _hover: boolean, _down: boolean, _S = 13, _d = 1): HTMLCanvasElement { return spr(on ? 'ringOn' : 'ringOff'); }

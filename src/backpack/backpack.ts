@@ -34,7 +34,7 @@ import { easeOutBack } from '../core/math';
 import { K, modelWindow, itemHead, itemBody, buildLines, setRow, footprint } from '../hideout/itemCard';
 import { statRows, pocketMeter } from '../ui/obj/statRows';
 import { SeaFx } from '../hideout/seaFx';
-import { woodCached, woodFrame, frameWithTray } from '../ui/pixel/wood';
+import { frame, trayFrame } from '../ui/px/kit';
 import { uiDensity, uiSize } from '../ui/pixel/hd';
 
 export interface BackpackEnter { run: Run; onClose?: () => void }
@@ -74,12 +74,12 @@ function rivet(f: Fill, x: number, y: number) { f(x - 1, y - 1, 4, 4, BR.out); f
  *  fitted tray of sunk cubbies; the grid's top-left is at (EXT + SIDE, TOP) */
 function packArt(nw: number, nh: number, c: number): HTMLCanvasElement {
   const gw = nw * c, gh = nh * c, W = gw + (SIDE + EXT) * 2, H = TOP + gh + BOT + 1;
-  return frameWithTray(W, H, { inset: 'sea', pad: [EXT + 6, 11, EXT + 6, 7], seed: 19, lash: true }, nw, nh, c, EXT + SIDE, TOP);
+  return trayFrame(W, H, { inset: 'walnut' }, nw, nh, c, EXT + SIDE, TOP);
 }
 
 /** the seabed tray (what is left behind): a slim oak rim round walnut boards */
 function trayArt(w: number, h: number): HTMLCanvasElement {
-  return woodCached(`bpTray|${w}|${h}`, () => woodFrame(w, h, { inset: 'walnut', pad: [6, 6, 6, 6], straps: false, nails: w >= 100, seed: 29 }));
+  return frame(w, h, { inset: 'sea' });
 }
 
 // ------------------------------------------------------------------ the screen

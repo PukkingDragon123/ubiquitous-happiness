@@ -18,7 +18,7 @@ import { ctex, T, tone, bevel, rivet, rust, type Tones } from '../skills/texkit'
 import { chamferBox, lpCyl, lpCone, lpSphere, facet, boxUV } from '../gfx/lowpoly';
 import { hash2 } from '../core/math';
 import { measure, glyphs } from '../ui/pixel/font';
-import { plate } from '../ui/obj/plates';
+import { plate } from '../ui/px/inrun';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const TAU = Math.PI * 2;

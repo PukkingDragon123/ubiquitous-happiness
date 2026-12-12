@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import type { PixelUI } from './pixel/ui';
 import { audio } from '../audio/audio';
 import { UiStage, PlanePool } from './obj/stage';
-import { solid } from './obj/plates';
+import { solid } from './px/inrun';
 import { BlobModel } from '../player/blobModel';
 import { retro, chainKey } from '../gfx/retro';
 

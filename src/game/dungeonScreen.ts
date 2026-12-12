@@ -96,7 +96,7 @@ import { DungeonHud, type DungeonHudState, type HudAnchor, type MailState, type 
 import type { PixelUI } from '../ui/pixel/ui';
 import type { HudSign } from '../ui/hud3';
 import { runSpec, type TouchSpec } from '../ui/touch';
-import { plate, PAL } from '../ui/obj/plates';
+import { plate, PAL } from '../ui/px/inrun';
 import { Pedestal, ShopStock, Chest, type ShopStand } from '../dungeon/contents';
 import { Critters, registerCritterCodex, type CritterHost } from '../dungeon/critters';
 import { healMasks } from '../combat/types';

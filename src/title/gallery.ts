@@ -5,7 +5,7 @@
 //   const r = g.draw(ui, dt);   // null | 'close' | { ids, mode, rush }
 import { PixelUI } from '../ui/pixel/ui';
 import { KIT } from '../ui/pixel/skins';
-import { ropeDivider, WOOD_TEXT } from '../ui/pixel/wood';
+import { ropeDivider, TEXT as WOOD_TEXT } from '../ui/px/kit';
 import { clamp01 } from '../core/math';
 import { BOSSES } from '../bosses';
 import { bossRecord } from '../bosses/records';

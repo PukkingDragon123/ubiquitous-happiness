@@ -7,7 +7,7 @@ import type { Game, Screen } from '../game/game';
 import { PixelUI } from '../ui/pixel/ui';
 import { ICON_NAMES, cursorTex, type CursorName } from '../ui/pixel/art';
 import { KIT, skin, btnSkin, closeArt, keycapBody, type BtnStyle, type BtnState, type SkinKind } from '../ui/pixel/skins';
-import { signBoard, ropeDivider, woodRound, ropeRing, W as WD } from '../ui/pixel/wood';
+import { nine, ropeDivider, roundArt, ropeRingArt } from '../ui/px/kit';
 import { Dialogue } from '../story/dialogue';
 import { Toasts } from '../achievements/toast';
 import { ACH } from '../achievements';
@@ -165,11 +165,11 @@ export default function make(game: Game): Screen {
     zoom(btnSkin('green', 'normal', 82, 24, d), 0, 0, 30, 24, zx + 60 * 2 + 20, y3, 2, 'PAINT');
     zoom(btnSkin('red', 'normal', 82, 24, d), 52, 0, 30, 24, zx + 90 * 2 + 30, y3, 2, 'CHIPS');
     zoom(closeArt(20, 'normal', d), 0, 0, 20, 23, zx + 120 * 2 + 40, y3, 2, 'CLOSE');
-    const sg = signBoard(60, 26, WD.green, 4, 7);
+    const sg = nine('plaque', 60, 26);
     zoom(sg, 0, 0, 60, 26, X, Y + 262, 2, 'SIGNBOARD');
     zoom(ropeDivider(60), 0, 0, 60, 7, X + 130, Y + 262, 2, 'ROPE');
-    zoom(woodRound(14, WD.red, false), 0, 0, 30, 30, X + 260, Y + 262, 2, 'TOUCH KEY');
-    zoom(ropeRing(24), 0, 0, 50, 50, X + 330, Y + 250, 1, 'STICK RING');
+    zoom(roundArt(14, false, ['v', 'w', 'x']), 0, 0, 30, 30, X + 260, Y + 262, 2, 'TOUCH KEY');
+    zoom(ropeRingArt(24), 0, 0, 50, 50, X + 330, Y + 250, 1, 'STICK RING');
     void keycapBody;
   }
 

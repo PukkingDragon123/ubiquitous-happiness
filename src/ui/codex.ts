@@ -9,7 +9,7 @@
 //
 // The book closes with Esc, its close button, or a click outside it. Progress is saved in localStorage
 // ('blobfish.codex.v1'), separate from the meta save so any screen can record sightings.
-import { woodCached, woodFrame, woodWell } from './pixel/wood';
+import { frame, well } from './px/kit';
 import { audio } from '../audio/audio';
 import * as THREE from 'three';
 import type { PixelUI } from './pixel/ui';
@@ -138,7 +138,7 @@ export class CodexBook {
     ui.block(0, 0, ui.w, ui.h);
     // the book: oak boards for covers, iron-strapped, two parchment pages and a rope-stitched spine
     ui.seat(x - 8, y - 8, W + 16, H + 16);
-    ui.img(woodCached(`codexCover|${W}|${H}`, () => woodFrame(W + 16, H + 16, { inset: 'walnut', pad: [8, 8, 8, 8], seed: 71 })), x - 8, y - 8);
+    ui.img(frame(W + 16, H + 16), x - 8, y - 8);
     const half = Math.floor(W / 2);
     ui.frame('paper', x, y, half - 2, H); ui.frame('paper', x + half + 2, y, W - half - 2, H);
     ui.fill(x + half - 2, y, 4, H, '#321b22'); ui.fill(x + half - 1, y, 1, H, '#7f4a36');
@@ -172,7 +172,7 @@ export class CodexBook {
       // v8g: each entry a cubby cut into the page's board: sea-stained when met, bare parchment when not, a painted
       // ochre rim round the one you're reading
       const st = selNow ? 'on' : hov ? 'hover' : 'off';
-      ui.img(woodCached(`codex:cell:${cell}:${known}:${st}`, () => woodWell(cell - 4, cell - 4, known ? 'sea' : 'parch', st)), cx, cy);
+      ui.img(well(cell - 4, cell - 4, known ? 'slot' : 'walnut', st), cx, cy);
       const pw0 = cell - 8, ph0 = Math.round((cell - 8) * 0.66);
       const hk = ui.ease('codex:h:' + e.id, hov ? 1 : 0, 14);
       if (!drawCodexPortrait(ui, e.id, cx + 1, cy + 4, pw0 + 2, ph0 + 4, { dark: !known, hover: hk, alpha: known ? 1 : 0.8 })) ui.text('?', cx + (cell - 4) / 2, cy + 12, { font: 'title', color: '#6a5a4a', shadow: null, align: 'center' });
@@ -187,7 +187,7 @@ export class CodexBook {
     if (e) {
       const known = !!seen[e.id], s = seen[e.id];
       const ph = Math.round(pw * 0.62);
-      ui.img(woodCached(`codex:pic:${pw}x${ph}:${known}`, () => woodWell(pw, ph, known ? 'sea' : 'parch')), px, y + 12);
+      ui.img(well(pw, ph), px, y + 12);
       drawCodexPortrait(ui, e.id, px + 2, y + 14, pw - 4, ph - 4, { dark: !known, big: true, hover: ui.ease('codex:hbig', ui.hover(px, y + 12, pw, ph) ? 1 : 0, 10) });
       let yy = y + 20 + ph;
       ui.text(known ? e.name : '???', px, yy, { font: 'title', color: '#2a1408', shadow: null }); yy += 20;

@@ -16,7 +16,11 @@
 //
 // Widgets return their result directly (button -> clicked, slider -> new value, tabs -> index, list -> clicked
 // row). Anything drawn with panel()/block() swallows the mouse: check `ui.overUI` before world interaction.
-import { moteArt, puffArt, glintArt, W as WOOD } from './wood';
+import { spr, ropeRun, COL } from '../px/kit';
+/** v8i: the kit's motes, puffs and glints (pixel sprites of the one palette) */
+const moteArt = (k: 0 | 1 | 2) => spr(k === 1 ? 'chip' : k === 2 ? 'bubble1' : 'glint1');
+const puffArt = (k: 0 | 1 | 2) => spr(('puff' + k) as string);
+const glintArt = (k: 0 | 1) => spr(k ? 'glint' : 'glint1');
 import { uiSize } from './hd';
 import * as THREE from 'three';
 import type { Input } from '../../core/input';
@@ -662,7 +666,7 @@ export class PixelUI {
   keycap(label: string, x: number, y: number, dark = false, down = false) {
     void dark;
     const w = this.keycapW(label);
-    if (label) this.text(label, x + w / 2, y + (down ? 3 : 2) + Math.round((8 - this.cap('small')) / 2), { font: 'small', color: down ? '#fff4c8' : '#ffd36a', align: 'center' });
+    if (label) this.text(label, x + w / 2, y + (down ? 2 : 1), { font: 'small', color: down ? COL.cream : COL.brass4, color2: down ? undefined : COL.brass3, align: 'center' });
     return w;
   }
   /** the width keycap(label) takes */
@@ -684,12 +688,9 @@ export class PixelUI {
   rowFx(id: string, x: number, y: number, w: number, h: number, sel: boolean, hov: boolean) {
     const k = this.ease('row:' + id, sel ? 1 : hov ? 0.5 : 0, 14);
     if (k < 0.02) return;
-    const c = this.ctx, Y = y + this.liftY;
-    const g = c.createLinearGradient(x, 0, x + w, 0);
-    const col = sel ? '255,214,120' : '200,230,225';
-    g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(0.12, `rgba(${col},${0.16 * k})`); g.addColorStop(0.7, `rgba(${col},${0.1 * k})`); g.addColorStop(1, `rgba(${col},0)`);
-    c.save(); c.globalAlpha = this.fadeK; c.fillStyle = g; c.fillRect(x, Y + 1, w, h - 2); c.restore();
-    if (sel) swoosh(c, x + 6, x + w * 0.8, Y + h - 2, Math.min(1, k), '#ffd77a', this.t, 1.2);
+    // v8i: a flat band of brass light on the grid (whole pixels, one alpha), a brass rule under the selected row
+    this.fill(x + 1, y + 1, w - 2, h - 2, sel ? COL.brass3 : COL.sea4, (sel ? 0.16 : 0.1) * Math.min(1, k * 1.4));
+    if (sel) { swoosh(this.ctx, x + 3, x + w - 3, y + h - 2 + this.liftY, Math.min(1, k), COL.brass3, this.t, 1); this.img(spr('pointer'), x - 7 + (Math.sin(this.t * 6) > 0 ? 1 : 0), y + Math.round((h - 9) / 2)); }
   }
   /**
    * a panel: the skin, an optional title (a driftwood plank sign on the frame for 'wood' / 'stone' / 'cream', a
@@ -721,8 +722,13 @@ export class PixelUI {
       const tw = this.measure(title, f);
       void tw;
       // v8h: the title FLOATS over the top beam (bold gold, a gentle wave), no plaque
-      if (lacq) this.wave(title, fx + fw / 2, fy - Math.round(this.cap(f) / 2) - 1, { font: f, color: '#ffd77a', align: 'center', alpha: Math.min(1, fa) }, 1);
-      else this.text(title, fx + PAD[kind][0] + 2, fy + PAD[kind][1] + 2, { ...st, alpha: (st.alpha ?? 1) * Math.min(1, fa) });
+      // v8i: the title floats over the top beam in two-tone brass, a knot of rope either side of it
+      if (lacq) {
+        const tw2 = Math.ceil(this.measure(title, f)), ty = fy - 4;
+        this.img(spr('knot'), Math.round(fx + fw / 2 - tw2 / 2) - 10, fy - 1, { alpha: Math.min(1, fa) });
+        this.img(spr('knot'), Math.round(fx + fw / 2 + tw2 / 2) + 5, fy - 1, { alpha: Math.min(1, fa) });
+        this.wave(title, fx + fw / 2, ty, { font: f, color: COL.brass4, color2: COL.brass3, align: 'center', alpha: Math.min(1, fa) }, 1);
+      } else this.text(title, fx + PAD[kind][0] + 2, fy + PAD[kind][1] + 1, { font: f, color: COL.brass4, color2: COL.brass3, alpha: (st.alpha ?? 1) * Math.min(1, fa) });
     }
     // the contents ride with the panel
     this.liftY = dy;
@@ -766,38 +772,37 @@ export class PixelUI {
     const hk = this.ease(id + ':hov', state === 'hover' || state === 'down' ? 1 : 0, 16);
     const pk = this.ease(id + ':prs', state === 'down' ? 1 : 0, 30);
     if (held && this.pressed) { this.bubble(x + w / 2, y + h / 2, { r: 2, vy: -20, life: 0.6 }); this.thud('wood_knock1', 0.12, 1.5); }
-    const col = state === 'disabled' ? '#8d847a' : FLOAT_COL[st] ?? '#f4e2b8';
+    const col = state === 'disabled' ? '#8d847a' : FLOAT_COL[st] ?? COL.cream;
     const font = o.font ?? (h >= 24 ? 'title' : 'body');
     const icCv = typeof o.icon === 'string' ? null : o.icon;
     const icName = typeof o.icon === 'string' ? o.icon : '';
-    const isz = Math.min(h - 2, Math.max(12, Math.round(this.cap(font) * 1.6)));
+    const isz = Math.min(h - 2, Math.max(9, Math.round(this.cap(font) * 1.2)));
     const hasIc = !!icCv || !!icName;
     const kc = o.key && !PixelUI.touch ? (o.keyLabel ?? labelForKey(o.key)) : '';
     const kcW = kc ? this.keycapW(kc) : 0;
-    const tw = label ? this.measure(label, font) : 0;
+    const tw = label ? Math.ceil(this.measure(label, font)) : 0;
     const total = (hasIc ? isz + (label ? 3 : 0) : 0) + tw + (kc ? kcW + 4 : 0);
     let cx = o.align === 'left' ? x + 4 : x + Math.round((w - total) / 2);
-    // v8h R10: hover LIFTS the extruded letters toward the camera (deeper sides, up 3 px), a press pushes them flat
-    const lift = -hk * 3 + pk * 3;
-    const cy = y + h / 2 + lift + this.liftY;
-    const sc = 1 + hk * 0.1 - pk * 0.08 + (state === 'on' ? 0.04 : 0);
-    // the hook pointer swings in on hover
-    if (hk > 0.02 && state !== 'disabled') this.hookAt(cx - 3 - isz * (0.9 + (1 - hk) * 0.8), y + h / 2 - isz * 0.55 + this.liftY, isz * 1.05, hk);
+    // v8i: hover LIFTS the words one whole pixel, a press squashes them one pixel down; the brass pennant points
+    const lift = (hk > 0.5 ? -1 : 0) + (pk > 0.5 ? 2 : 0);
+    const cy = Math.round(y + h / 2 + lift);
+    if (hk > 0.05 && state !== 'disabled' && label) this.hookAt(cx - 4 - 9, y + Math.round(h / 2) - 4 + this.liftY, 9, hk);
     if (hasIc) {
       const a = state === 'disabled' ? 0.5 : 1;
-      const isx = cx + (sc - 1) * -2, isy = cy - isz / 2;
-      if (icName) { if (!kitIcon(this.ctx, icName, isx, isy, isz, col, this.t, a * this.fadeK)) { const i = iconTex(icName); this.img(i, isx, isy - this.liftY, { alpha: a, w: i.width, h: i.height }); } }
-      else if (icCv) { const [iw, ih] = uiSize(icCv); const k = Math.min(isz / iw, isz / ih); this.img(icCv, isx, isy - this.liftY, { alpha: a, w: iw * k, h: ih * k }); }
+      const isx = cx, isy = Math.round(cy - isz / 2);
+      if (icName) { if (!kitIcon(this.ctx, icName, isx, isy + this.liftY, isz, col, this.t, a * this.fadeK)) { const i = iconTex(icName); this.img(i, isx, isy, { alpha: a, w: i.width, h: i.height }); } }
+      else if (icCv) { const [iw, ih] = uiSize(icCv); const k = Math.min(isz / iw, isz / ih); this.img(icCv, isx, isy, { alpha: a, w: Math.round(iw * k), h: Math.round(ih * k) }); }
       cx += isz + 3;
     }
     if (label) {
-      this.text(label, cx, Math.round(cy - lift - this.cap(font) / 2 - this.liftY + lift), { font, color: hk > 0.5 && state !== 'disabled' ? lighten(col) : col, scale: sc, glow: hk > 0.05 ? col : undefined, glowA: hk * 0.55, alpha: state === 'disabled' ? 0.7 : 1, depth: state === 'disabled' ? 0.5 : (font === 'title' ? 2 : 1.3) + hk * 2 - pk * 1.5 });
-      // the swoosh under it: grows on hover, stays (gold) while toggled on
+      const ty = Math.round(cy - this.cap(font) / 2);
+      this.text(label, cx, ty, { font, color: hk > 0.5 && state !== 'disabled' ? lighten(col) : col, color2: state === 'disabled' ? undefined : hk > 0.5 ? col : undefined, alpha: state === 'disabled' ? 0.7 : 1 });
+      // the underline draws in on hover, stays (brass) while toggled on
       const sk = Math.max(hk, state === 'on' ? 1 : 0);
-      if (sk > 0.02) swoosh(this.ctx, cx - 2, cx + tw + 2, cy + this.cap(font) / 2 + 3, sk, state === 'on' ? '#ffd36a' : col, this.t, 1.6);
+      if (sk > 0.02) swoosh(this.ctx, cx, cx + tw, ty + this.cap(font) + 3 + this.liftY, sk, state === 'on' ? COL.brass3 : col, this.t, 1);
       cx += tw + 4;
     }
-    if (kc) this.keycap(kc, cx, Math.round(cy - KEYCAP_H / 2 - this.liftY), false, state === 'down');
+    if (kc) this.keycap(kc, cx, Math.round(cy - KEYCAP_H / 2), false, state === 'down');
     if (over && o.tip) this.tooltip(o.tip);
     if (clicked && this.sfx && o.sfx !== '') audio.play(o.sfx ?? (o.disabled ? 'k_err1' : 'k_click1'), { vol: 0.4, dry: true });
     return clicked;
@@ -843,13 +848,8 @@ export class PixelUI {
     if (key && !o.disabled && this.input?.keyHit(key)) clicked = true;
     const stt = o.state ?? (o.disabled ? 'disabled' : held ? 'down' : over ? 'hover' : 'normal');
     const hk = this.ease(id + ':hov', stt === 'hover' || stt === 'down' ? 1 : 0, 16);
-    const c = this.ctx;
-    c.save();
-    c.translate(x + s / 2, y + s / 2 + this.liftY + (stt === 'down' ? 1 : 0));
-    c.rotate(hk * 0.5);
-    c.scale(1 + hk * 0.15, 1 + hk * 0.15);
-    kitIcon(c, 'close', -s / 2, -s / 2, s, stt === 'disabled' ? '#8d847a' : hk > 0.5 ? '#ffb4a0' : '#ff7a66', this.t, this.fadeK);
-    c.restore();
+    const cv = spr(hk > 0.5 ? 'crossHot' : 'cross');
+    this.img(cv, x + Math.round((s - cv.width) / 2), y + Math.round((s - cv.height) / 2) + (stt === 'down' ? 1 : hk > 0.5 ? -1 : 0), { alpha: stt === 'disabled' ? 0.5 : 1 });
     if (over && o.tip) this.tooltip(o.tip);
     if (clicked && this.sfx && o.sfx !== '') audio.play(o.sfx ?? 'k_close1', { vol: 0.4, dry: true });
     return clicked;
@@ -869,10 +869,11 @@ export class PixelUI {
       const on = i === sel;
       const { over, clicked } = this.interact(id + ':' + i, cx, y, w, h);
       const hk = this.ease(id + ':' + i + ':h', over && !on ? 1 : 0, 16), sk = this.ease(id + ':' + i + ':s', on ? 1 : 0, 12);
-      const ty = y + Math.round((h - this.cap(font)) / 2) - Math.round(hk * 1.5);
-      this.text(l, cx + w / 2, ty, { font, color: on ? '#ffd77a' : hk > 0.4 ? '#f6e6c0' : '#b8a284', align: 'center', scale: 1 + sk * 0.06 + hk * 0.05, glow: on ? '#ffb43a' : undefined, glowA: 0.35 * sk });
-      const tw = this.measure(l, font);
-      swoosh(this.ctx, cx + w / 2 - tw / 2 - 2, cx + w / 2 + tw / 2 + 2, ty + this.cap(font) + 4 + this.liftY, Math.max(sk, hk * 0.6), on ? '#ffd36a' : '#e8d2a2', this.t, 1.6);
+      const ty = y + Math.round((h - this.cap(font)) / 2) - (hk > 0.5 ? 1 : 0);
+      this.text(l, cx + w / 2, ty, { font, color: on ? COL.brass4 : hk > 0.4 ? COL.cream : COL.wood4, color2: on ? COL.brass3 : undefined, align: 'center' });
+      const tw = Math.ceil(this.measure(l, font));
+      swoosh(this.ctx, Math.round(cx + w / 2 - tw / 2), Math.round(cx + w / 2 + tw / 2), ty + this.cap(font) + 3 + this.liftY, Math.max(sk, hk * 0.6), on ? COL.brass3 : COL.bone, this.t, 1);
+      if (on) { this.img(spr('pipGold'), Math.round(cx + w / 2 - tw / 2) - 8, ty + 3); }
       if (clicked && !on) { out = i; this.bubble(cx + w / 2, y + h / 2, { r: 2, vy: -18 }); if (this.sfx) { audio.play('tab1', { vol: 0.35, dry: true }); } }
       cx += w + (o.gap ?? 2);
     });
@@ -884,28 +885,14 @@ export class PixelUI {
     const min = o.min ?? 0, max = o.max ?? 1;
     const { over, held } = this.interact(id, x - 4, y - 3, w + 8, 16);
     const k = Math.max(0, Math.min(1, (v - min) / (max - min || 1)));
-    const fillC = KIT.sea;
-    // track: a groove cut into an oak rail (ink cut, walnut floor, a lit lip under it); the filled part painted
-    // ochre (or sea teal), lit along its top
-    const ty = y + 4;
-    this.fill(x - 2, ty - 2, w + 4, 8, '#64362f');
-    this.fill(x - 2, ty - 2, w + 4, 1, '#9b623f');
-    this.fill(x - 2, ty + 5, w + 4, 1, '#321b22');
-    this.fill(x - 1, ty - 1, w + 2, 6, '#170d14');
-    this.fill(x, ty, w, 4, '#231920');
-    this.fill(x, ty, w, 1, '#120c12');
-    const fw = Math.round(w * k);
-    if (fw > 0) {
-      const blue = o.style === 'blue' || o.style === 'tv';
-      this.fill(x, ty, fw, 4, blue ? '#2c6d6e' : '#b87a1e');
-      this.fill(x, ty, fw, 1, blue ? '#a2d2b6' : '#fbe39a');
-      this.fill(x, ty + 1, fw, 1, blue ? '#6aac98' : '#ecc25a');
-      this.fill(x, ty + 3, fw, 1, blue ? '#1f525c' : '#925a14');
-    }
-    // notches burnt into the rail under the groove
-    for (let i = 0; i <= 4; i++) { const nx = x + Math.round((w - 1) * i / 4); this.fill(nx, ty + 6, 1, i % 2 ? 1 : 2, '#321b22'); }
-    const kx = x + Math.round((w - 1) * k) - 4;
-    this.img(knobArt(held ? 'down' : over ? 'hover' : 'normal'), kx, y - 1, { w: 9, h: 14 });
+    // v8i: a rope stretched between two brass pins, the run left of the knob lit sea-glass, a brass capstan knob
+    const ty = y + 3, fw = Math.round(w * k);
+    this.img(ropeRun(w), x, ty);
+    if (fw > 1) { this.fill(x, ty + 1, fw, 3, COL.sea3, 0.35); this.fill(x, ty + 1, fw, 1, COL.sea4, 0.5); }
+    this.img(spr('rivet'), x - 3, ty + 1); this.img(spr('rivet'), x + w, ty + 1);
+    const kx = x + Math.round((w - 1) * k) - 3;
+    this.img(knobArt(held ? 'down' : over ? 'hover' : 'normal'), kx, y - 1 + (held ? 1 : 0));
+    void kx;
     if (held) {
       let nv = min + ((this.mx - x) / (w - 1)) * (max - min);
       if (o.step) nv = Math.round(nv / o.step) * o.step;
@@ -920,16 +907,11 @@ export class PixelUI {
   /** v8h: a labelled toggle: a floating tick (or an empty ring) and the words, glowing on hover; returns the new state */
   toggle(id: string, on: boolean, label: string, x: number, y: number, o: { style?: BtnStyle; font?: FontName; color?: string } = {}): boolean {
     const font = o.font ?? 'body';
-    const w = 13 + 5 + Math.ceil(this.measure(label, font));
+    const w = 16 + Math.ceil(this.measure(label, font));
     const { over, clicked } = this.interact(id, x, y, w, 13);
     const hk = this.ease(id + ':hov', over ? 1 : 0, 16);
-    const c = this.ctx, cx = x + 6.5, cy = y + 6.5 + this.liftY;
-    c.save(); c.globalAlpha = this.fadeK;
-    c.lineWidth = 3.4; c.strokeStyle = '#140a12'; c.beginPath(); c.arc(cx, cy, 5.2, 0, Math.PI * 2); c.stroke();
-    c.lineWidth = 1.6; c.strokeStyle = on ? '#9ef08a' : hk > 0.5 ? '#f6e6c0' : '#b8a284'; c.beginPath(); c.arc(cx, cy, 5.2, 0, Math.PI * 2); c.stroke();
-    c.restore();
-    if (on) kitIcon(c, 'check', x - 1, y - 2 + this.liftY, 15, '#c8ff9a', this.t, this.fadeK);
-    this.text(label, x + 18, y + Math.round((13 - this.cap(font)) / 2), { font, color: o.color ? lightOf(o.color) : hk > 0.5 ? '#ffffff' : '#f0e2c4', glow: hk > 0.05 ? '#ffe7a0' : undefined, glowA: hk * 0.4 });
+    this.img(spr(on ? 'ringOn' : 'ringOff'), x + 2, y + 2 + (hk > 0.5 ? -1 : 0));
+    this.text(label, x + 16, y + Math.round((13 - this.cap(font)) / 2) + (hk > 0.5 ? -1 : 0), { font, color: o.color ? lightOf(o.color) : hk > 0.5 ? COL.cream : COL.bone });
     if (clicked) { if (this.sfx) audio.play('k_toggle2', { vol: 0.35, dry: true }); return !on; }
     return on;
   }
@@ -964,11 +946,11 @@ export class PixelUI {
     const d = ITEMS[id];
     if (!d) return [{ text: id, font: 'title' }];
     const out: TipLine[] = [
-      { text: d.name + (level > 1 ? ` +${level - 1}` : ''), font: 'title', color: shadeFor(RARITY_COLOR[d.rarity]) },
+      { text: d.name + (level > 1 ? ` +${level - 1}` : ''), font: 'title', color: RARITY_COLOR[d.rarity] },
       { text: `${d.rarity} ${d.kind}`.toUpperCase(), font: 'small', color: KIT.textInkDim, gap: 1 },
       { text: d.desc, color: KIT.textInk, gap: 3 },
     ];
-    if (d.note) out.push({ text: d.note(level), color: '#1f5a8a', gap: 2 });
+    if (d.note) out.push({ text: d.note(level), color: COL.sea4, gap: 2 });
     return out.concat(extra);
   }
 
@@ -1053,19 +1035,19 @@ export class PixelUI {
     if (maxScroll > 0) {
       const tx = x + w - sbW;
       // the track: a groove cut in the boards; the thumb: an oak peg riding in it
-      this.fill(tx + 1, y, 5, h, '#120c12', 0.9);
-      this.fill(tx + 5, y, 1, h, '#64362f', 0.8);
+      this.fill(tx + 1, y, 5, h, COL.ink, 0.9);
+      this.fill(tx + 5, y, 1, h, COL.wood1, 0.8);
       const th = Math.max(14, Math.round((h * h) / contentH));
       const ty = y + Math.round(((h - th) * sc) / maxScroll);
       const sbHover = this.hover(tx - 2, y, sbW + 2, h);
       if (sbHover && this.pressed) { s.drag = this.my - ty; if (s.drag < 0 || s.drag > th) s.drag = th / 2; }
       if (s.drag >= 0) { if (!this.down) s.drag = -1; else { s.target = s.scroll = Math.max(0, Math.min(maxScroll, ((this.my - s.drag - y) / (h - th)) * maxScroll)); } }
       const lit = s.drag >= 0 || sbHover;
-      this.fill(tx + 1, ty, 5, th, '#1f1119');
-      this.fill(tx + 2, ty + 1, 3, th - 2, lit ? '#cc985b' : '#b57c4b');
-      this.fill(tx + 2, ty + 1, 1, th - 2, lit ? '#f3d69c' : '#e1b674');
-      this.fill(tx + 4, ty + 1, 1, th - 2, '#7f4a36');
-      for (let j = ty + 4; j < ty + th - 3; j += 3) this.fill(tx + 3, j, 1, 1, '#7f4a36');
+      this.fill(tx + 1, ty, 5, th, COL.ink);
+      this.fill(tx + 2, ty + 1, 3, th - 2, lit ? COL.brass3 : COL.brass2);
+      this.fill(tx + 2, ty + 1, 1, th - 2, lit ? COL.brass4 : COL.brass3);
+      this.fill(tx + 4, ty + 1, 1, th - 2, COL.brass1);
+      for (let j = ty + 4; j < ty + th - 3; j += 3) this.fill(tx + 3, j, 1, 1, COL.brass1);
     }
     return clicked;
   }
@@ -1108,35 +1090,29 @@ export class PixelUI {
     const a = Math.min(1, pt / 0.12);
     // v8h: FLOATING: a tick ring, the words, the count, a thin glowing progress line; a feathered haze behind (no card)
     const X = x + dx;
-    softBackdrop(this.ctx, X - 6, y - 4, w + 12, h + 8, 0.55 * a);
     const p = 0.5 + 0.5 * Math.sin(this.t * 6);
-    const bx = X + 6, by = y + 3 + Math.round((rowH - 11) / 2);
-    {
-      const c = this.ctx, cx = bx + 5.5, cy = by + 5.5 + this.liftY;
-      c.save(); c.globalAlpha = a * this.fadeK;
-      c.lineWidth = 3.2; c.strokeStyle = '#140a12'; c.beginPath(); c.arc(cx, cy, 4.6, 0, Math.PI * 2); c.stroke();
-      c.lineWidth = 1.5; c.strokeStyle = done ? '#9ef08a' : ready ? '#c8ff9a' : '#e8d2a2'; c.beginPath(); c.arc(cx, cy, 4.6, 0, Math.PI * 2); c.stroke();
-      c.restore();
-      if (done) kitIcon(this.ctx, 'check', bx - 2, by - 3 + this.liftY, 15, '#c8ff9a', this.t, a * this.fadeK);
-    }
+    const bx = X + 6, by = y + 3 + Math.round((rowH - 9) / 2);
+    this.img(spr(done ? 'ringOn' : 'ringOff'), bx, by, { alpha: a });
+    if (done) this.img(spr('check'), bx + 2, by - 1, { alpha: a });
+    void p;
     let cx = X + 22;
     if (o.icon) { this.item(o.icon, cx, y + 1 + Math.round((rowH - 18) / 2), 18, 18, 1, a); cx += iconW + 4; }
     const ty = y + 3 + Math.round((rowH - cap) / 2);
-    this.text(text, cx, ty, { font: F, color: done ? '#b8f09a' : '#f6e8c8', alpha: a, glow: ready || o.pulse ? (ready ? '#9ef08a' : '#ffd36a') : undefined, glowA: 0.45 * p });
+    this.text(text, cx, ty, { font: F, color: done ? COL.sea4 : (ready || o.pulse) && Math.sin(this.t * 6) > 0 ? COL.brass4 : COL.cream, alpha: a });
     let rx = X + w - 7;
     if (stamp) {
       const s2 = 1 + Math.max(0, Math.sin(this.t * 6)) * 0.08;
-      this.text(stamp, rx, ty, { font: 'small', color: '#c8ff9a', align: 'right', alpha: a, scale: s2, glow: '#7ae05a', glowA: 0.5 });
+      void s2; this.text(stamp, rx, ty - (Math.sin(this.t * 6) > 0.3 ? 1 : 0), { font: 'small', color: COL.sea4, align: 'right', alpha: a });
       rx -= stampW;
     }
     if (count) this.text(count, rx, ty, { font: F, color: done ? '#b8f09a' : '#ffd36a', align: 'right', alpha: a });
     if (barH) {
       const bx2 = X + 22, bw = X + w - 7 - bx2, by2 = y + 4 + rowH;
       const shown = this.ease(id + ':bar', frac, 8);
-      const c = this.ctx; c.save(); c.globalAlpha = a * this.fadeK; c.lineCap = 'round';
-      c.lineWidth = 4; c.strokeStyle = 'rgba(10,6,12,0.75)'; c.beginPath(); c.moveTo(bx2, by2 + this.liftY); c.lineTo(bx2 + bw, by2 + this.liftY); c.stroke();
-      if (shown > 0.005) { c.lineWidth = 2.2; c.strokeStyle = done ? '#9ef08a' : '#ffc44a'; c.beginPath(); c.moveTo(bx2, by2 + this.liftY); c.lineTo(bx2 + bw * shown, by2 + this.liftY); c.stroke(); c.lineWidth = 0.8; c.strokeStyle = '#fff4c8'; c.beginPath(); c.moveTo(bx2 + 1, by2 - 0.6 + this.liftY); c.lineTo(bx2 + bw * shown - 1, by2 - 0.6 + this.liftY); c.stroke(); }
-      c.restore();
+      // v8i: a 2 px pixel bar: ink trough, the fill lit along its top
+      this.fill(bx2, by2 - 1, bw, 3, COL.ink, 0.85 * a);
+      const fw2 = Math.round(bw * shown);
+      if (fw2 > 0) { this.fill(bx2, by2, fw2, 1, done ? COL.sea3 : COL.brass2, a); this.fill(bx2, by2 - 1, fw2, 1, done ? COL.sea4 : COL.brass4, a); }
     }
     if (o.cost) {
       const fk = this.fadeK; this.fadeK = fk * a;
@@ -1268,6 +1244,7 @@ export function drawCard(ui: PixelUI, lines: { text: string; color?: string; fon
  * on busy art. It rises and fades in over 0.15 s.
  */
 export function floatCard(ui: PixelUI, lines: { text: string; color?: string; font?: FontName; icon?: HTMLCanvasElement; gap?: number; key?: string }[], kind: SkinKind, maxW: number, at: [number, number] | null, o: { alpha?: number; age?: number } = {}) {
+  kind = 'paper';
   const { rows, w, h, rowH } = cardLayout(ui, lines, kind, maxW);
   let x = at ? at[0] : ui.mx + 14, y = at ? at[1] : ui.my + 14;
   if (!at && x + w > ui.w - 4) x = ui.mx - 10 - w;
@@ -1276,7 +1253,8 @@ export function floatCard(ui: PixelUI, lines: { text: string; color?: string; fo
   const k = Math.min(1, (o.age ?? 1) / 0.15);
   const a = (o.alpha ?? 1) * k;
   y += Math.round((1 - k) * 4);
-  softBackdrop(ui.ctx, x - 10, y - 8, w + 20, h + 16, 0.78 * a);
+  ui.fill(x + 2, y + 2, w, h, '#000000', 0.3 * a);
+  ui.frame('paper', x, y, w, h, a);
   const pad = PAD[kind];
   let cy = y + pad[1] + 1;
   rows.forEach((r, i) => {
@@ -1288,7 +1266,7 @@ export function floatCard(ui: PixelUI, lines: { text: string; color?: string; fo
     const ih = Math.max(r.icon ? r.icon.height : 0, r.key ? KEYCAP_H - 2 : 0);
     const col = lightOf(r.color ?? KIT.text);
     ui.text(r.text, cx, cy + Math.max(0, Math.round((ih - ui.cap(r.font)) / 2)), { font: r.font, color: col, alpha: a });
-    if (r.head) swoosh(ui.ctx, cx - 1, cx + Math.min(w - 8, ui.measure(r.text, r.font)) + 2, cy + ui.cap(r.font) + 3, k, col, ui.t, 1.4);
+    if (r.head) { ui.fill(x + pad[0], cy + ui.cap(r.font) + 4, w - pad[0] - pad[2], 1, COL.rope1, a); ui.fill(x + pad[0], cy + ui.cap(r.font) + 5, w - pad[0] - pad[2], 1, COL.ink, a * 0.8); }
     cy += rh;
   });
   return { x, y, w, h };
