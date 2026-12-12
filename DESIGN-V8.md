@@ -165,3 +165,38 @@ have floating text instead of weird ugly boxes; top-right UI looks ugly. Also no
 - Not lazy: richer detail and motion, but quality over clutter.
 - Touch buttons appear only after a real touch and hide on mouse or keyboard input.
 | 18 | 3D model icons everywhere + floating text, no boxes, UI richness pass | agent R10 |
+
+## v8i (2026-12-12): 2D pixel UI done properly (researched), jelly health bar
+User: "The UI looks bad. Have a 2D UI, make it creative and cool. Why do the blobfish hearts look like that? Make it a
+health bar instead, jelly-like. The game UI looks weird and ugly. Research how pixel art games make their UI pro, unique
+and detailed."
+Diagnosis (lead): the UI looks "weird" mostly because it MIXES resolutions (mixels):
+- screen-density painted panels
+- extruded 3D text
+- 3D HUD objects
+- pixel sprites at different scales
+...all on one screen, with no single pixel grid or palette. Pro pixel-art UIs follow a few rules (research):
+- ONE virtual UI resolution: a 480x270 UI canvas (640x360 on tall screens), drawn at native pixels and scaled to the
+  screen as one unit by a whole-number factor with nearest filtering. Every panel, glyph and line lives on that grid.
+  No element is scaled on its own.
+- Hand-designed small 9-slice frames (corners and edges authored as pixel sprites, about a 6 to 8 px border) instead of
+  procedural rectangles; a small shared palette (about 24 to 32 colours from the game's ramps); 1 px dark outlines;
+  light from one direction.
+- Alagard only at its native 16 px on that grid. Text floats with a 1 px outline and a 1 px drop shadow; no boxes
+  around words.
+- Restraint: few HUD elements, strong hierarchy, the world stays visible.
+- Juice on the grid: tweens snap to whole pixels, squash on press, flashes, a shake, and a delayed damage trail.
+Rules for this pass:
+- All UI chrome and text: 2D pixel art on the single UI canvas (replaces the 3D text, 3D pips, 3D boss bars, 3D
+  chibi masks, and the screen-density panels).
+- 3D content stays as a "window into the world": item models in bag/loadout/codex (the user said never low-res icons)
+  and the live blobfish in the HUD, rendered crisp and framed by pixel-art chrome.
+- Health: a JELLY health bar. It is one gelatinous tube with a wobbly meniscus that sloshes and jiggles on hit, a
+  delayed pale damage trail, and a squash-wobble on heal. It is divided into soft lobes, one per HP chunk (mask HP
+  gameplay stays: hits cost whole chunks, readable for the Hollow-Knight-style bosses). Low HP pulses.
+- Energy: a pixel electric coil bar with animated sprite lightning. The heal clam is a small pixel sprite with pearls.
+- Boss bars: 2D pixel art, custom-themed per boss (frame motif per boss), with intro, chip trail, phase-notch cracks,
+  stagger flash and death shatter, all as sprite animation.
+- Creative but coherent: a nautical/driftwood/brass/rope theme in pixel art, unique hand-placed details, animated sprite
+  touches (rope sway, glints, bubbles) at a calm level.
+| 19 | Unified 2D pixel UI canvas + jelly HP + every screen | agent P10 |
