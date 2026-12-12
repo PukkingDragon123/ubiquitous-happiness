@@ -85,6 +85,7 @@ import { Pickup, type PickKind } from '../dungeon/pickups';
 import { PufferBomb } from '../dungeon/bomb';
 import { packAdd, packCells, packTotals, packLoose, packFits } from '../dungeon/pack';
 import { RunSummaryCard, type RunSummary } from '../ui/runSummary';
+import { DeathMoment } from '../ui/deathMoment';
 import { codexSeen, codexBeaten, codexKnown, codexEntries } from '../ui/codex';
 import { buildFish } from '../fish';
 import { rollClearReward, rollGear, rollShop, rollMaterial, rollChest, rollKillDrops, rollBig, bigChance, type Reward } from '../dungeon/rewards';
@@ -263,6 +264,8 @@ export class DungeonScreen implements Screen {
   private lookAhead = 0;
   private seq: { t: number; fn: () => void }[] = [];
   private deadT = -1;
+  /** v8h R10: the soulslike death moment (real-time clock: the world runs slowed under it) */
+  private death: { dm: DeathMoment; t0: number } | null = null;
   private ended = false;
   private god = false;
   private dev: URLSearchParams | null = null;
@@ -326,7 +329,7 @@ export class DungeonScreen implements Screen {
 
   enter(data?: unknown) {
     const d = (data ?? {}) as DungeonEnter;
-    this.ended = false; this.paused = false; this.seq = []; this.deadT = -1; this.killer = null; this.mail = null; this.phase = 'play'; this.summary = null;
+    this.ended = false; this.paused = false; this.seq = []; this.deadT = -1; this.death = null; this.killer = null; this.mail = null; this.phase = 'play'; this.summary = null;
     this.arrive = null;
     this.game.timeScale = 1;
     POST.uDesat.value = 0; POST.uPulse.value = 0; POST.uFade.value = 0;
@@ -1635,12 +1638,15 @@ export class DungeonScreen implements Screen {
     this.phase = 'dead';
     this.deadT = 0;
     this.paused = false; this.mail = null;
-    audio.music(null, 2);
+    audio.music(null, 1.2);
     const b = board(this.world), by = b.lastHurt.by;
     const boss = this.fight?.boss;
     if (by && b.time - b.lastHurt.t < 6) this.killer = { name: by.callsign, title: by.nemesisId ? META.nemeses.find((n) => n.id === by.nemesisId)?.title : undefined, nemesis: !!by.nemesisId };
     else if (boss) this.killer = { name: boss.bar?.().name ?? 'The boss', title: boss.bar?.().title };
     else this.killer = { name: 'The deep', title: AREA_NAME(this.floors[this.floorIdx]) };
+    // v8h R10: everything slows and drains; LOST AT SEA rises out of a dark band (src/ui/deathMoment.ts)
+    this.death = { dm: new DeathMoment(this.killer ? `taken by ${this.killer.name}` : undefined), t0: performance.now() };
+    this.game.timeScale = 0.3;
   }
 
   private result(won: boolean, items: string[]): DungeonResult {
@@ -1991,16 +1997,24 @@ export class DungeonScreen implements Screen {
     // ---- HUD (+ the dialogue bubbles on the same layer)
     this.dlg.update(dt, this.mail ? null : inp);
     this.updateSignTag(dt, prompt);
-    const act = this.hud.draw(dt, this.hudState(prompt), inp, (ui) => { this.dlg.draw(); this.drawSignTag(ui); });
+    const act = this.hud.draw(dt, this.hudState(prompt), inp, (ui) => { this.dlg.draw(); this.drawSignTag(ui); if (this.death) this.death.dm.draw(ui, (performance.now() - this.death.t0) / 1000); });
     if (act?.startsWith('mail:')) this.mailAction(act);
     this.bar.visible = false; // replaced by the HUD's hand of skill cards (HudData.skills)
     this.bar.update(dt, p.skillHud());
     // ---- death
     if (this.deadT >= 0) {
       this.deadT += dt;
-      // (v6: a short beat in the world; the run summary card opens on its own sinking scene)
-      POST.uDesat.value = Math.min(1, this.deadT / 1.3);
-      if (this.deadT > 1.5) { this.deadT = -1; if (this.fight?.boss && (this.bossSnap || this.gallery)) this.openRetry(); else this.endLost(); }
+      // v8h R10: the death moment: the world slowed (timeScale) and drained, the body sinking, the words held; a
+      // press once they are up cuts it short. Then the run summary (its own sinking scene) or the boss retry.
+      const rt = this.death ? (performance.now() - this.death.t0) / 1000 : this.deadT;
+      POST.uDesat.value = Math.min(1, rt / 1.6);
+      this.game.timeScale = Math.max(0.12, 0.3 - rt * 0.05);
+      if (p && this.world.terrain.sdf(p.x, p.y - 0.7) > 0.2) { p.y -= dt * 1.6; p.vx *= 0.9; }
+      const skip = !!this.death?.dm.skippable(rt) && (inp.keyHit('Enter') || inp.keyHit('Space') || inp.keyHit('Escape') || inp.keyHit('Mouse0'));
+      if (!this.death || this.death.dm.done(rt) || skip) {
+        this.deadT = -1; this.death = null; this.game.timeScale = 1;
+        if (this.fight?.boss && (this.bossSnap || this.gallery)) this.openRetry(); else this.endLost();
+      }
     }
   }
 

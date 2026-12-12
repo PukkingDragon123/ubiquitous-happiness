@@ -18,6 +18,8 @@
 //
 //   const t = new TouchLayer(input); each frame: t.update(dt, spec, w, h, pixelRatio); overlays.push(t.layer) when t.visible
 import { woodRound, ropeRing, paintOf, W as WD } from './pixel/wood';
+import { itemTurntable, propTurntable, glyphTurntable, drawTurntable } from './obj/icon3d';
+import { kitIcon, lightOf } from './pixel/float';
 import { PixelUI } from './pixel/ui';
 import { Px, hx, R, lerpC, type C } from './pixel/decor';
 import type { Input, TouchHook } from '../core/input';
@@ -234,6 +236,37 @@ function phoneArt(land: boolean): HTMLCanvasElement {
   return cv;
 }
 
+
+// ------------------------------------------------------------------ v8h R10: bubble keys and their icons
+/** a glassy bubble key at (x, y), radius r: a faint tinted body, a light rim, a highlight arc; pressed = fuller */
+function bubbleKey(c: CanvasRenderingContext2D, x: number, y: number, r: number, tint: string, a: number, down: boolean) {
+  c.save();
+  c.globalAlpha = a;
+  const g = c.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+  g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(0.7, hexA(tint, down ? 0.34 : 0.16)); g.addColorStop(1, hexA(tint, down ? 0.5 : 0.3));
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+  c.lineWidth = Math.max(1, r * 0.07); c.strokeStyle = 'rgba(6,10,20,0.45)'; c.beginPath(); c.arc(x, y + 0.8, r, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = down ? hexA(tint, 0.95) : 'rgba(225,245,250,0.6)'; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineCap = 'round'; c.lineWidth = Math.max(1, r * 0.09);
+  c.beginPath(); c.arc(x, y, r * 0.72, -2.5, -1.75); c.stroke();
+  c.restore();
+}
+function hexA(h: string, a: number) { const v = h.replace('#', ''); return `rgba(${parseInt(v.slice(0, 2), 16)},${parseInt(v.slice(2, 4), 16)},${parseInt(v.slice(4, 6), 16)},${a})`; }
+/** the action on a bubble key: a live 3D model (attack, flask, bomb, bag, skill...) or a vector icon (dash, pause...) */
+function touchIcon(c: CanvasRenderingContext2D, id: string, x: number, y: number, r: number, t: number, a: number, tint: string) {
+  const s = r * 1.25;
+  const tt = id === 'attack' ? itemTurntable('cutlass') : id === 'flask' ? propTurntable('flask', 96) : id === 'bomb' ? propTurntable('bomb', 96)
+    : id === 'bag' ? itemTurntable('tackleBox') : id === 'skill' ? glyphTurntable('mana') : id === 'ability' ? itemTurntable('pufferSpines') : null;
+  if (tt) { drawTurntable(c, tt, x - s / 2, y - s / 2, s, s, { t, turn: 0.4, alpha: a }); return; }
+  if (id === 'pause') {
+    c.save(); c.globalAlpha = a; c.lineCap = 'round';
+    for (const dx of [-r * 0.2, r * 0.2]) { c.strokeStyle = '#140a12'; c.lineWidth = r * 0.26; c.beginPath(); c.moveTo(x + dx, y - r * 0.3); c.lineTo(x + dx, y + r * 0.3); c.stroke(); c.strokeStyle = '#fff4d8'; c.lineWidth = r * 0.15; c.stroke(); }
+    c.restore(); return;
+  }
+  const name = id === 'dash' ? 'right' : id === 'cycle' || id === 'rotate' ? 'rotate' : 'plus';
+  kitIcon(c, name, x - r * 0.55, y - r * 0.55, r * 1.1, id === 'dash' ? '#bfe6ff' : lightOf(tint), t, a);
+}
+
 // ------------------------------------------------------------------ the layer
 export class TouchLayer implements TouchHook {
   ui = new PixelUI();
@@ -403,16 +436,14 @@ export class TouchLayer implements TouchHook {
       const R0 = Math.round(STICK_R * k), KR = Math.round(KNOB_R * k);
       const active = this.stickId >= 0;
       const ox = active ? this.origin.x : 96 * k, oy = active ? this.origin.y : ui.h - 94 * k;
-      const ring = ringArt(R0);
-      ui.img(ring, Math.round(ox - R0 - 0.5), Math.round(oy - R0 - 0.5), { alpha: active ? 0.95 : 0.4 });
+      bubbleKey(ui.ctx, ox, oy, R0, '#9ad8e8', active ? 0.75 : 0.35, false);
       let kx = ox, ky = oy;
       if (active) {
         const dx = this.knob.x - ox, dy = this.knob.y - oy, d = Math.hypot(dx, dy), m = Math.min(d, R0 - KR * 0.4);
         if (d > 0) { kx = ox + (dx / d) * m; ky = oy + (dy / d) * m; }
       }
-      const kn = keyArt(KR, active, '#e8b850');
-      ui.img(kn, Math.round(kx - KR - 0.5), Math.round(ky - KR - 0.5), { alpha: active ? 1 : 0.45 });
-      if (!active) ui.text('MOVE', Math.round(ox), Math.round(oy + R0 + 3), { font: 'small', color: '#d8f0ea', shadow: '#06141a', align: 'center', alpha: 0.5 });
+      bubbleKey(ui.ctx, kx, ky, KR, '#e8b850', active ? 1 : 0.5, active);
+      if (!active) ui.text('MOVE', Math.round(ox), Math.round(oy + R0 + 3), { font: 'small', color: '#d8f0ea', align: 'center', alpha: 0.5 });
     }
     // ---- the buttons
     const heldIds = new Set([...this.held.values()].map((b) => b.id));
@@ -423,25 +454,22 @@ export class TouchLayer implements TouchHook {
       const a = f * (b.o.dim ? 0.38 : 0.9);
       const pop = 1 + Math.sin(Math.min(1, 1 - p) * Math.PI) * 0.06 * (p > 0 ? 1 : 0);
       const r = Math.round(b.r * pop);
-      const art = keyArt(r, down, b.o.color ?? (b.id === 'attack' ? '#e0564a' : b.id === 'dash' ? '#3d8fd6' : b.id === 'ability' ? '#5fae3f' : undefined));
+      const tint = b.o.color ?? (b.id === 'attack' ? '#e0564a' : b.id === 'dash' ? '#3d8fd6' : b.id === 'ability' ? '#5fae3f' : '#c8a868');
       const sink = down ? 1 : 0;
-      // a soft drop shadow, then the key
-      ui.img(keyArt(r, false, '#000000'), Math.round(b.x - r - 0.5) + 1, Math.round(b.y - r - 0.5) + 2, { alpha: a * 0.25 });
-      ui.img(art, Math.round(b.x - r - 0.5), Math.round(b.y - r - 0.5) + sink, { alpha: a });
-      // the glyph (2x on the big keys) or the word
+      // v8h R10: no wooden key: a glassy BUBBLE (a faint tinted fill, a light rim, a highlight), the action as a live
+      // 3D model or a crisp vector icon, the word floating under it
+      bubbleKey(ui.ctx, b.x, b.y + sink, r, tint, a, down);
       const word = b.id === 'interact' ? (b.o.label ?? 'USE') : b.o.label;
       if (word && b.id === 'interact') {
         const font = r >= 22 ? 'body' : 'small';
-        ui.text(word.slice(0, 5), b.x, Math.round(b.y - ui.cap(font) / 2) - 1 + sink, { font, color: '#fff4d8', outline: '#0b1622', align: 'center', alpha: Math.min(1, a * 1.2) });
+        ui.text(word.slice(0, 5), b.x, Math.round(b.y - ui.cap(font) / 2) - 1 + sink, { font, color: '#fff4d8', align: 'center', alpha: Math.min(1, a * 1.2) });
       } else {
-        const s = r >= 16 ? 2 : 1;
-        const g = glyph(b.id, b.id === 'cycle' && r < 16 ? 1 : s);
-        ui.img(g, Math.round(b.x - g.width / 2), Math.round(b.y - g.height / 2) + sink, { alpha: Math.min(1, a * 1.15) });
-        if (word) ui.text(word, b.x, Math.round(b.y + r + 2), { font: 'small', color: '#fff4d8', outline: '#0b1622', align: 'center', alpha: a });
+        touchIcon(ui.ctx, b.id, b.x, b.y + sink, r, this.t, Math.min(1, a * 1.15), tint);
+        if (word) ui.text(word, b.x, Math.round(b.y + r + 2), { font: 'small', color: '#fff4d8', align: 'center', alpha: a });
       }
       if (b.o.count !== undefined) {
         const cx = Math.round(b.x + r * 0.62), cy = Math.round(b.y + r * 0.38);
-        ui.text(String(b.o.count), cx, cy, { font: 'small', color: b.o.count > 0 ? '#fff4d8' : '#ff9a84', outline: '#0b1622', align: 'center', alpha: Math.min(1, a * 1.2) });
+        ui.text(String(b.o.count), cx, cy, { font: 'small', color: b.o.count > 0 ? '#fff4d8' : '#ff9a84', align: 'center', alpha: Math.min(1, a * 1.2) });
       }
     }
     for (const id of [...this.fade.keys()]) if (!this.laid.some((b) => b.id === id)) this.fade.delete(id);
@@ -451,8 +479,8 @@ export class TouchLayer implements TouchHook {
       const dx = dd.x - dd.x0, dy = dd.y - dd.y0, d = Math.hypot(dx, dy), n = Math.max(1, Math.floor(d / Math.max(3, 4 * k)));
       for (let i = 1; i < n; i++) { const t = i / n; ui.fill(Math.round(dd.x0 + dx * t) - 1, Math.round(dd.y0 + dy * t) - 1, 2, 2, i % 2 ? '#f3d98e' : '#1c1442', 0.85); }
       const KR = Math.round(12 * k);
-      ui.img(keyArt(KR, true, '#e8b850'), Math.round(dd.x - KR - 0.5), Math.round(dd.y - KR - 0.5), { alpha: 0.95 });
-      ui.text('AIM', Math.round(dd.x), Math.round(dd.y - KR - ui.cap('small') - 3), { font: 'small', color: '#fff4d8', outline: '#0b1622', align: 'center' });
+      bubbleKey(ui.ctx, dd.x, dd.y, KR, '#e8b850', 0.95, true);
+      ui.text('AIM', Math.round(dd.x), Math.round(dd.y - KR - ui.cap('small') - 3), { font: 'small', color: '#fff4d8', align: 'center' });
     }
   }
 

@@ -11,6 +11,8 @@ import { UiStage } from '../ui/obj/stage';
 import { SkillCard3D } from '../ui/obj/cards';
 import { CodexBook, codexSeen } from '../ui/codex';
 import { RunSummaryCard } from '../ui/runSummary';
+import { DeathMoment } from '../ui/deathMoment';
+import { POST } from '../gfx/post';
 import { itemModel } from '../backpack/models';
 
 function backdrop(): THREE.Texture {
@@ -58,6 +60,8 @@ export default function make(game: Game): Screen {
   if (demo === 'codex') { for (const id of ['barracuda', 'pufferfish', 'moray', 'lionfish', 'sardine', 'fisherman', 'diver']) codexSeen(id, 40); book.open(); }
   let summary: RunSummaryCard | null = demo === 'summary' ? new RunSummaryCard({ result: (q.get('result') as 'extracted' | 'surfaced' | 'lost' | null) ?? 'extracted', depth: 182, distance: 940, time: 412, floors: 3, kills: { fish: 31, giants: 2 }, loot: q.get('loot') === '0' ? [] : ['amethyst', 'giantClam', 'pearl', 'harpoonGun', 'rustyHook', 'copperOre', 'kelp', 'shipWheel'], pearls: 37, record: true, cause: q.get('result') === 'lost' ? 'Taken by The Harpoon King' : q.get('result') === 'surfaced' ? undefined : 'Sent home with the manatee' }) : null;
   if (summary) summary.t = Number(q.get('st') || 0);
+  const death = demo === 'lost' ? new DeathMoment('taken by The Harpoon King') : null;
+  let deathT = Number(q.get('lt') || 0);
   const combat: PlayerCombatHud = { stamina: 100, staminaMax: 100, staminaDelay: 0, flasks: 2, flasksMax: 3, drinking: 0, guard: 'idle', parryWindow: 0, lastParry: null, lastParryAge: 9, charge: 0, move: null, iframes: false };
   const s: HudData = { hp: 5, maxHp: 5, sign: { name: 'Sunlit Reef', pips: [{ kind: 'arena', done: true }, { kind: 'challenge', done: false }, { kind: 'arena', done: false }], boss: { done: false }, ropeIn: 2 }, soul: q.get('soul') === '1' ? 2 : 0, area: 'Sunlit Reef', stage: { floor: 1, floors: 3 }, far: 0, combat, mana: 40, maxMana: 60, pearls: 7, keys: 1, bombs: 2, pack: { used: 14, total: 25 }, strip: q.get('strip') === '1' ? STRIP : null, boss: null,
     skills: { sel: 1, mana: 40, maxMana: 60, slots: [{ id: 'manaBolt', name: 'Mana Volley', cd: 0, cdMax: 4, mana: 10, color: '#6a9aff' }, { id: 'frostNova', name: 'Frost Nova', cd: 2, cdMax: 6, mana: 20, color: '#8ae8ff' }, null, { id: 'chainZap', name: 'Chain', cd: 0, cdMax: 5, mana: 80, color: '#ffe04a' }] } };
@@ -107,6 +111,8 @@ export default function make(game: Game): Screen {
       }
       if (book.isOpen) book.draw(sheetUi, dt);
       if (summary && summary.draw(sheetUi, dt) === 'continue') summary = null;
+      // &demo=lost&lt=4: the death moment (src/ui/deathMoment.ts) at lt real seconds after the fall (then running)
+      if (death) { POST.uDesat.value = Math.min(1, deathT / 1.6); death.draw(sheetUi, deathT); deathT += dt; }
       if (showCards) {
         cardStage.attach(sheetUi);
         big.forEach((c, i) => {

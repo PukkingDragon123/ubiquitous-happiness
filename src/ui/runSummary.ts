@@ -61,7 +61,7 @@ interface Look {
 }
 const LOOKS: Record<Variant, Look> = {
   lost: {
-    word: 'LOST AT SEA', line: 'Your pack sank with you. What you mailed home is safe.',
+    word: 'WASHED BACK HOME', line: 'Your pack sank with you. What you mailed home is safe.',
     wood: '#7a6e5c', title: '#f0ebe0', titleCut: '#a8a294', value: '#efe8d8', label: '#c4bba4',
     sea: ['#1d4a5a', '#183e50', '#143446', '#102a3c', '#0c2232', '#091a28', '#06131e', '#040d16'], shaft: '#9fe0ff', bed: '#3a3a3a', bedDark: '#1a1a20',
   },
@@ -148,187 +148,97 @@ export class RunSummaryCard {
       planes.draw(solid(lost ? '#a8c0c8' : '#ffffff'), Math.round(xx), Math.round(yy), { w: 1 + (i % 3 === 0 ? 1 : 0), h: 1, alpha: (lost ? 0.5 : 0.7) * fadeIn });
     }
 
-    // ------------------------------------------------ the board's place
+    // ------------------------------------------------ v8h R10: SIMPLE. No board, no wells, no shelves: a few lines of
+    // floating text fade in one by one beside the blobfish (the result, where you got to, how long, what you beat),
+    // the loot that came home as live turning 3D models, then the options as floating words.
     const W = Math.min(ui.w - 110, 500), H = Math.min(ui.h - 28, 300);
     const bx0 = Math.round((ui.w - W) / 2 + 26), byRest = Math.round((ui.h - H) / 2) + 2;
-    // lost: it heaves up out of the silt; the others drop in on gold cords and swing to rest
-    const appear = lost ? 1.5 : 0.7;
-    const k = Math.max(0, Math.min(1, (t - appear) / (lost ? 0.85 : 0.4)));
-    const settle = lost ? 1 - (1 - k) ** 3 + Math.sin(Math.min(1, k) * Math.PI) * 0.04 : 1 - (1 - k) ** 2;
-    const swing = lost ? 0 : Math.sin(t * 1.3) * Math.max(0, 1 - (t - appear) * 0.4) * 2 + Math.sin(t * 0.9) * 0.5;
-    const bx = Math.round(bx0 + swing);
-    const by = lost ? Math.round(byRest + (1 - settle) * (H + 40)) : Math.round(byRest - (1 - settle) * (byRest + H + 10));
-    if (k >= 1 && this.landed === 0) {
-      this.landed = 1;
-      audio.play('thud_heavy1', { vol: 0.55, dry: true });
-      audio.play(lost ? 'k_bong' : this.v === 'surfaced' ? 'jin_record' : 'jin_good', { vol: 0.4, dry: true });
-      if (lost) for (let i = 0; i < 14; i++) this.puffs.push({ x: bx + 10 + (i / 13) * (W - 20), y: byRest + H - 4, t: -i * 0.02, r: 6 + (i % 4) * 3 });
-      // a win: a burst of gold-leaf flecks and sea sparkles off the board as it lands
-      else for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2; this.chips.push({ x: bx + W / 2 + Math.cos(a) * 60, y: byRest + 40 + Math.sin(a) * 14, vx: Math.cos(a) * (90 + (i % 5) * 30), vy: -120 - (i % 7) * 25, t: -0.0, c: i % 3 === 0 ? '#ffffff' : this.v === 'surfaced' ? '#f2c66d' : i % 3 === 1 ? '#e0564a' : '#8ac8ff' }); }
-    }
-    const ba = k > 0 ? 1 : 0;
-
-    // ------------------------------------------------ the blobfish
     this.drawBlob(ui, dt, stage, planes, kk, bx0, byRest, W, H);
-
-    // ------------------------------------------------ the board
-    if (ba > 0) {
-      if (!lost) for (const rx of [bx + 44, bx + W - 50]) ropeDown(ui, rx, by + 3);
-      planes.draw(nameboard(W, H, this.v), bx, by, { shadow: 5 });
-    }
-    // the silt the board heaves up (a death): sand puffs rolling out along its foot
     for (const p of this.puffs) {
       p.t += dt; if (p.t < 0) continue;
       const a = Math.max(0, 1 - p.t / 1.2), r = p.r * (0.6 + p.t * 0.9);
       silt(ui, p.x, p.y - p.t * 6, r, a * 0.8);
     }
     this.puffs = this.puffs.filter((p) => p.t < 1.2);
-    if (ba <= 0) { this.hideModels(); return null; }
-    const T0 = appear + (lost ? 0.85 : 0.4);
-
-    // ------------------------------------------------ the title, carved letter by letter
-    const word = L.word, cap = 24;
-    const tw = bigMeasure(ui, word, { cap, outline: null, shadow: null });
-    const tyy = by + 20;
-    const letters = [...word];
-    let lx = bx + W / 2 - tw / 2;
-    letters.forEach((ch, i) => {
-      const lt = t - T0 - 0.1 - i * 0.06;
-      const w2 = bigMeasure(ui, ch === ' ' ? 'I' : ch, { cap, outline: null, shadow: null });
-      if (lt > 0 && ch !== ' ') {
-        if (i + 1 > this.carvedN) { this.carvedN = i + 1; this.chipBurst(lx + w2 / 2, tyy + cap / 2, '#e8c468'); if (i % 2 === 0) audio.play('k_tick1', { vol: 0.16, dry: true, rate: 0.6 + i * 0.03 }); }
-        const pop = Math.max(0, 1 - lt * 8);
-        carve(ui, ch, lx, tyy - pop * 3, cap, L, Math.min(1, lt * 10));
-      }
-      lx += ch === ' ' ? w2 * 0.7 : w2;
-    });
-    // the wood chips the carving throws off
-    for (const c of this.chips) {
-      c.t += dt; c.vy += dt * 160; c.vx *= 1 - dt * 1.5; c.x += c.vx * dt + Math.sin(c.t * 9 + c.vx) * 0.3; c.y += c.vy * dt;
-      const life = lost ? 0.6 : 1.4, a = Math.max(0, 1 - c.t / life), tw = Math.floor(c.t * 12 + c.vx) % 2 === 0;
-      ui.fill(Math.round(c.x), Math.round(c.y), tw ? 2 : 1, tw ? 1 : 2, c.c, a); ui.fill(Math.round(c.x) + (tw ? 0 : 1), Math.round(c.y) + 1, 1, 1, ramp(c.c)[1], a);
+    const T0 = lost ? 1.3 : 0.7, STEP = 0.42;
+    const cx = Math.round(bx0 + W / 2 + 10);
+    const head = lost ? '#e4d8cc' : this.v === 'surfaced' ? '#ffd77a' : '#9cf0e0';
+    // one line's fade: alpha and the little rise it comes in on; a soft tick as it lands
+    const lineK = (i: number) => {
+      const k = Math.max(0, Math.min(1, (t - T0 - i * STEP) * 2.6));
+      if (k > 0 && !this.ticked['l' + i]) { this.ticked['l' + i] = 1; audio.play(i === 0 ? (lost ? 'k_bong' : 'jin_good') : 'k_tick2', { vol: i === 0 ? 0.3 : 0.18, dry: true, rate: i === 0 ? (lost ? 0.7 : 1) : 0.8 + i * 0.06 }); }
+      return k;
+    };
+    const ease = (k: number) => 1 - (1 - k) ** 3;
+    let y = byRest + 16, li = 0;
+    // the result, big and floating
+    {
+      const k = lineK(li++);
+      if (k > 0) ui.wave(L.word, cx, y + (1 - ease(k)) * 8, { font: 'title', color: head, align: 'center', scale: 1.7, alpha: k, glow: lost ? undefined : head, glowA: 0.25 }, 1.2);
+      y += Math.round(ui.lh('title') * 1.7) + 2;
+      const k2 = lineK(li++);
+      if (k2 > 0) ui.text(s.cause ?? L.line, cx, y + (1 - ease(k2)) * 6, { font: 'body', color: '#cfc4b0', align: 'center', alpha: k2 });
+      y += ui.lh('body') + 12;
     }
-    this.chips = this.chips.filter((c) => c.t < (lost ? 0.6 : 1.4));
-    // sea-glass gems / gold studs either side of the title once it is cut
-    const titleEnd = T0 + 0.1 + letters.length * 0.06, titleDone = t - titleEnd;
-    if (titleDone > 0) for (const gx of [bx + W / 2 - tw / 2 - 18, lx + 10]) ui.img(stud(7, !lost), gx - 4, tyy + cap / 2 - 5, { alpha: Math.min(1, titleDone * 4) });
-    // the cause / the line under it, carved small
-    const la = Math.min(1, Math.max(0, (titleDone - 0.05) * 4));
-    carvedLine(ui, s.cause ?? L.line, bx + W / 2, by + 52, la, L);
-
-    // ------------------------------------------------ the stats, inlaid in carved recesses, counting up in turn
-    const tiles: Tile[] = [{ key: 'depth', label: 'DEEPEST', value: Math.round(s.depth), fmt: (v) => `-${v} M`, glyph: itemTurntable('leadSinker'), sub: s.floors ? `${s.floors} STAGE${s.floors > 1 ? 'S' : ''}` : undefined, badge: s.record ? 'NEW RECORD' : undefined }];
-    if (s.distance !== undefined) tiles.push({ key: 'far', label: 'FROM HOME', value: Math.round(s.distance), fmt: (v) => `${v} M`, glyph: itemTurntable('compass') });
-    if (s.time !== undefined) tiles.push({ key: 'time', label: 'TIME', value: Math.round(s.time), fmt: (v) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`, glyph: itemTurntable('clockworkHeart') });
-    if (s.kills) tiles.push({ key: 'kills', label: 'FISH BEATEN', value: s.kills.fish, fmt: (v) => String(v), glyph: itemTurntable('luckyLure'), sub: s.kills.giants ? `+ ${s.kills.giants} GIANT${s.kills.giants > 1 ? 'S' : ''}` : undefined });
-    if (s.pearls !== undefined) tiles.push({ key: 'pearls', label: 'PEARLS', value: s.pearls, fmt: (v) => String(v), glyph: propTurntable('pearlCoin', 72) });
-    const lx0 = bx + 30, rx0 = bx + W - 30, ty = by + 68, th = 60, gap = 5;
-    const colW = Math.floor((rx0 - lx0 + gap) / tiles.length);
-    tiles.forEach((tl, i) => {
-      const t0 = titleEnd + 0.25 + i * 0.2, kk2 = Math.min(1, Math.max(0, (t - t0) / 0.7));
-      const ta = Math.min(1, Math.max(0, (t - t0) * 6));
-      const cx = lx0 + i * colW, cw = colW - gap;
-      // v8h R10: no recess boxes: the stat FLOATS (a live 3D glyph over the label, the value in big numerals); a thin
-      // carved groove separates the columns
-      if (i > 0 && t > t0 - 0.12) ui.fill(cx - Math.round(gap / 2) - 1, ty + 8, 1, th - 16, '#000000', 0.25 * Math.min(1, (t - t0 + 0.12) * 8));
-      if (ta <= 0) return;
-      const v = Math.round(tl.value * (1 - (1 - kk2) ** 3));
-      if (v !== this.ticked[tl.key] && kk2 < 1 && Math.floor(t * 30) !== Math.floor((t - dt) * 30)) audio.play('k_tick1', { vol: 0.12, dry: true, rate: 0.8 + kk2 * 0.7 });
-      if (kk2 >= 1 && this.ticked[tl.key] !== tl.value) audio.play('k_tick2', { vol: 0.3, dry: true });
-      this.ticked[tl.key] = v;
-      // the label with its little live 3D glyph
-      const tw0 = ui.measure(tl.label, 'small'), lyy = ty + 6, gsz = 16;
-      const lw = gsz + 3 + tw0;
-      const gx0 = Math.round(cx + cw / 2 - lw / 2);
-      drawTurntable(ui.ctx, tl.glyph, gx0, lyy + ui.liftOff + Math.round(ui.cap('small') / 2 - gsz / 2), gsz, gsz, { t: t + i * 0.7, turn: 0.5, alpha: ta, popAge: t - t0 });
-      ui.text(tl.label, gx0 + gsz + 3, lyy, { font: 'small', color: '#e8d6b0', alpha: ta });
-      const land = kk2 >= 1 ? Math.max(0, 1 - (t - t0 - 0.7) * 5) : 0;
-      const vs = tl.fmt(v), vcap = bigMeasure(ui, tl.fmt(tl.value), { cap: 18 }) > cw - 8 ? 14 : 18;
-      bigText(ui, vs, cx + cw / 2, ty + 23 + (18 - vcap) / 2 - Math.round(land * 2), { cap: vcap, color: land > 0 ? '#ffffff' : L.value, color2: lost ? '#c8bca0' : undefined, outline: '#140a04', shadow: '#000000', align: 'center', alpha: ta });
-      if (tl.badge && kk2 >= 1) {
-        // the record: floating red-gold words that stamp in with a bounce and shimmer
-        const pulse = Math.max(0, 1 - (t - t0 - 0.7) * 2), byy = ty + 45 - Math.round(pulse * 3);
-        ui.wave(tl.badge, cx + cw / 2, byy, { font: 'small', color: '#ffb48a', align: 'center', glow: '#ff6a4a', glowA: 0.35 + 0.25 * Math.sin(t * 4), scale: 1 + pulse * 0.4 }, 1);
-      } else if (tl.sub) ui.text(tl.sub, cx + cw / 2, ty + 45, { font: 'small', color: '#cfc0a0', align: 'center', alpha: ta });
-    });
-
-    // ------------------------------------------------ MADE IT HOME: a window of dark water set into the board
-    const T2 = titleEnd + 0.35 + tiles.length * 0.2 + 0.3;
-    const wy = ty + th + 17, wh = Math.max(50, by + H - 50 - wy);
-    const sa = Math.min(1, Math.max(0, (t - T2) * 4));
-    planes.draw(plate(rx0 - lx0, wh, 'well', { face: '#123a44' }), lx0, wy, { alpha: sa });
-    // oak display shelves across the window (two when it is tall enough: a little cabinet), each lit along its
-    // front edge, with a dark gap under it where the next shelf's shadow falls
+    // the stat lines: a little live 3D glyph, the words, the number counting up as the line lands
+    const clock = (v: number) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
+    const stat: { g: Turntable; text: (k: number) => string; extra?: string }[] = [];
+    stat.push({ g: itemTurntable('leadSinker'), text: (k) => `${s.floors ? `Floor ${s.floors},  ` : ''}${Math.round(s.depth * k)} m down`, extra: s.record ? 'new record!' : undefined });
+    if (s.time !== undefined) stat.push({ g: itemTurntable('clockworkHeart'), text: (k) => `${clock((s.time ?? 0) * k)} under the waves` });
+    if (s.kills) stat.push({ g: itemTurntable('luckyLure'), text: (k) => `${Math.round(s.kills!.fish * k)} fish beaten${s.kills!.giants ? `,  ${s.kills!.giants} giant${s.kills!.giants > 1 ? 's' : ''}` : ''}` });
+    if (s.pearls !== undefined) stat.push({ g: propTurntable('pearlCoin', 72), text: (k) => `${Math.round(s.pearls! * k)} pearls` });
+    for (const st of stat) {
+      const k = lineK(li++);
+      if (k > 0) {
+        const cnt = Math.min(1, Math.max(0, (t - T0 - (li - 1) * STEP) / 0.6)), str = st.text(1 - (1 - cnt) ** 3);
+        const tw = ui.measure(st.text(1), 'body') + (st.extra ? ui.measure(st.extra, 'small') + 8 : 0), gs = 16;
+        const x0 = Math.round(cx - (tw + gs + 6) / 2), yy = y + (1 - ease(k)) * 6;
+        drawTurntable(ui.ctx, st.g, x0, yy - 3 + ui.liftOff, gs, gs, { t: t + li, turn: 0.5, alpha: k, popAge: t - T0 - (li - 1) * STEP });
+        ui.text(str, x0 + gs + 6, yy, { font: 'body', color: '#f4ead2', alpha: k });
+        if (st.extra && cnt >= 1) ui.text(st.extra, x0 + gs + 6 + ui.measure(st.text(1), 'body') + 8, yy + 2, { font: 'small', color: '#ffb48a', alpha: k, glow: '#ff6a4a', glowA: 0.3 + 0.2 * Math.sin(t * 4) });
+      }
+      y += ui.lh('body') + 5;
+    }
+    // what came home: the loot as live 3D models, popping in one by one (hover: its name)
+    y += 8;
     const loot = this.loot;
-    const shelves = loot.length > 1 && wh >= 100 ? 2 : 1, rowH = Math.floor(wh / shelves);
-    const shelfY = (r: number) => (r === shelves - 1 ? wy + wh : wy + (r + 1) * rowH) - 9;
-    for (let r = 0; r < shelves; r++) {
-      const sy = shelfY(r);
-      planes.draw(solid('#7f4a36'), lx0 + 2, sy, { w: rx0 - lx0 - 4, h: 7, alpha: sa });
-      planes.draw(solid('#e1b674'), lx0 + 2, sy, { w: rx0 - lx0 - 4, h: 1, alpha: sa });
-      planes.draw(solid('#4a2729'), lx0 + 2, sy + 5, { w: rx0 - lx0 - 4, h: 1, alpha: sa });
-      if (r < shelves - 1) planes.draw(solid('#0b1a22'), lx0 + 2, sy + 7, { w: rx0 - lx0 - 4, h: 2, alpha: sa * 0.6 });
-      // iron brackets under each end
-      for (const bxk of [lx0 + 10, rx0 - 14]) { planes.draw(solid('#2b1d22'), bxk, sy + 7, { w: 4, h: 2, alpha: sa }); planes.draw(solid('#2b1d22'), bxk + 1, sy + 9, { w: 2, h: 1, alpha: sa }); }
+    {
+      const k = lineK(li++);
+      const label = loot.length ? `${loot.length} thing${loot.length > 1 ? 's' : ''} made it home` : 'Nothing made it home this time.';
+      if (k > 0) ui.text(label, cx, y + (1 - ease(k)) * 6, { font: 'body', color: loot.length ? '#ffd77a' : '#cfc4b0', align: 'center', alpha: k });
+      y += ui.lh('body') + 4;
+      if (!loot.length && k > 0) { ui.text('Mail loot with the manatee: it stays safe even if you sink.', cx, y, { font: 'small', color: '#a8b8b4', align: 'center', alpha: k }); y += ui.lh('small'); }
     }
-    const lbl = loot.length ? `MADE IT HOME - ${loot.length} THING${loot.length > 1 ? 'S' : ''}` : 'MADE IT HOME';
-    // v8h R10: the heading floats over the window's top edge (no brass plaque)
-    ui.wave(lbl, lx0 + 12, wy - 11, { font: 'body', color: '#ffd77a', alpha: sa }, 0.8);
-    const floorY = wy + wh - 8;
+    const TL = T0 + li * STEP;
     if (loot.length) {
-      const slot = 56, per = Math.max(1, Math.floor((rx0 - lx0 - 10) / slot)), cap = per * shelves;
+      const sz = 34, gap = 6, per = Math.max(1, Math.floor((W - 20) / (sz + gap))), cap = per * 2;
       const shown = loot.slice(0, loot.length > cap ? cap - 1 : cap);
-      while (this.models.length < shown.length) { const m = itemModel(shown[this.models.length]); stage.ui.add(m); this.models.push(m); }
-      // fill the shelves evenly, top first
-      const perRow = Math.ceil((shown.length + (loot.length > shown.length ? 1 : 0)) / shelves);
-      const size = Math.min(slot - 12, rowH - 18);
-      shown.forEach((id, i) => {
-        const m = this.models[i];
-        const r = Math.floor(i / perRow), c = i % perRow, nRow = Math.min(perRow, shown.length - r * perRow + (loot.length > shown.length && r === shelves - 1 ? 1 : 0));
-        const fy = shelfY(r) + 1;
-        const x0 = (lx0 + rx0) / 2 - (nRow * slot) / 2 + slot / 2;
-        const k3 = Math.min(1, Math.max(0, (t - T2 - 0.15 - i * 0.07) * 4));
-        m.visible = k3 > 0;
-        if (!m.visible) return;
-        const d = getItem(id);
-        const cw = Math.max(...d.shape.map((cc) => cc[0])) + 1, ch = Math.max(...d.shape.map((cc) => cc[1])) + 1;
-        const sink = (1 - k3) ** 2 * (rowH * 0.6), bob = Math.sin(t * 1.4 + i * 0.9) * 2;
-        m.scale.setScalar((size / Math.max(cw, ch) / kk) * (0.75 + 0.25 * k3));
-        m.rotation.set(0.15, -0.5 + Math.sin(t * 0.7 + i) * 0.5, Math.sin(t * 1.1 + i) * 0.08);
-        stage.put(m, (x0 + c * slot) / kk, (fy - size / 2 - 3 - sink + bob) / kk, 60);
-        if (k3 > 0.9) seaGlass(ui, x0 + c * slot - 3, fy - 1, RARITY_COLOR[d.rarity], true);
-        if (k3 > 0 && k3 < 0.25 && !this.ticked['m' + i]) { this.ticked['m' + i] = 1; audio.play('k_drop2', { vol: 0.2, dry: true, rate: 0.9 + i * 0.03 }); }
-      });
-      for (let i = shown.length; i < this.models.length; i++) this.models[i].visible = false;
-      if (loot.length > shown.length) {
-        const r = shelves - 1, nRow = shown.length - r * perRow + 1;
-        const x0 = (lx0 + rx0) / 2 - (nRow * slot) / 2 + slot / 2;
-        bigText(ui, `+${loot.length - shown.length}`, x0 + (nRow - 1) * slot, shelfY(r) - 25, { cap: 12, color: PAL.cream, alpha: sa, align: 'center' });
+      const rowsN = Math.ceil((shown.length + (loot.length > shown.length ? 1 : 0)) / per);
+      for (let r = 0; r < rowsN; r++) {
+        const n = Math.min(per, shown.length - r * per + (r === rowsN - 1 && loot.length > shown.length ? 1 : 0));
+        const x0 = cx - (n * (sz + gap) - gap) / 2;
+        for (let c = 0; c < n; c++) {
+          const i = r * per + c, xx = x0 + c * (sz + gap), yy = y + r * (sz + gap);
+          const age = t - TL - i * 0.08;
+          if (age <= 0) continue;
+          if (!this.ticked['m' + i]) { this.ticked['m' + i] = 1; audio.play('k_drop2', { vol: 0.16, dry: true, rate: 0.9 + i * 0.03 }); }
+          if (i >= shown.length) { ui.text(`+${loot.length - shown.length}`, xx + sz / 2, yy + sz / 2 - 5, { font: 'title', color: '#f0e4c8', align: 'center', alpha: Math.min(1, age * 4) }); continue; }
+          const id = shown[i], hov = ui.hover(xx, yy, sz, sz);
+          drawTurntable(ui.ctx, itemTurntable(id), xx, yy + ui.liftOff + Math.sin(t * 1.4 + i * 0.9) * 1.5, sz, sz, { t: t + i * 0.4, alpha: Math.min(1, age * 4), popAge: age, hover: hov ? 1 : 0 });
+          if (hov) ui.tooltip([{ text: getItem(id).name, font: 'title', color: RARITY_COLOR[getItem(id).rarity] }], { kind: 'dark', maxW: 180 });
+        }
       }
-    } else {
-      // the empty state: an empty clam shell on the sand and one friendly line
-      if (!this.emptyProp) { this.emptyProp = clampEmpty(); stage.ui.add(this.emptyProp); }
-      this.emptyProp.visible = sa > 0;
-      this.emptyProp.scale.setScalar(40 / kk);
-      this.emptyProp.rotation.set(0.1, 0.4 + Math.sin(t * 0.8) * 0.15, 0);
-      stage.put(this.emptyProp, (lx0 + 40) / kk, (floorY - 12 + Math.sin(t * 1.2)) / kk, 60);
-      ui.text('Nothing made it home this time.', lx0 + 74, floorY - 32, { font: 'body', color: PAL.cream, alpha: sa });
-      ui.text('Mail loot with the manatee: it stays safe even if you sink.', lx0 + 74, floorY - 32 + ui.lh('body'), { font: 'small', color: PAL.dim, alpha: sa });
+      y += rowsN * (sz + gap);
     }
-    // ------------------------------------------------ CONTINUE
-    const T3 = T2 + 0.35;
+    // ------------------------------------------------ the options: floating words
+    const T3 = TL + Math.min(loot.length, 12) * 0.08 + 0.3;
     const ready = t > T3 + 0.1;
-    const bw = 200, bh = 28, bxx = Math.round(bx + W / 2 - bw / 2), byy = by + H - bh - 14;
-    const bba = Math.min(1, Math.max(0, (t - T3) * 5));
+    const bw = 180, bh = 26, bxx = Math.round(cx - bw / 2), byy = Math.min(ui.h - bh - 10, Math.round(y + 10));
     let go = false;
-    if (bba > 0) {
-      go = ui.button('runsum:continue', 'CONTINUE', bxx, byy, bw, bh, { style: 'green', key: 'Enter', disabled: !ready, font: 'title' });
-    }
-    // impatient? a press during the reveal jumps straight to the finished card (the next press continues)
+    if (t > T3) go = ui.button('runsum:continue', 'CONTINUE', bxx, byy, bw, bh, { style: 'green', key: 'Enter', disabled: !ready, font: 'title' });
+    // impatient? a press during the reveal jumps straight to the finished summary (the next press continues)
     if (!ready && t > 0.6 && (ui.input?.keyHit('Enter') || ui.input?.keyHit('Space') || ui.input?.keyHit('Escape') || ui.pressed)) this.t = Math.max(this.t, T3 + 0.12);
     if (ready && (go || ui.input?.keyHit('Space') || ui.input?.keyHit('Escape') || (ui.pressed && !ui.hover(bxx, byy, bw, bh)))) {
-      for (const m of this.models) m.removeFromParent();
-      this.emptyProp?.removeFromParent();
       this.blob?.root.removeFromParent(); this.hat?.removeFromParent();
       this.ownStage?.detach();
       return 'continue';
@@ -336,12 +246,6 @@ export class RunSummaryCard {
     return null;
   }
 
-  private hideModels() { for (const m of this.models) m.visible = false; if (this.emptyProp) this.emptyProp.visible = false; }
-
-  private chipBurst(x: number, y: number, wood: string) {
-    const W = ramp(wood);
-    for (let i = 0; i < 6; i++) this.chips.push({ x: x + (i - 2.5) * 2, y, vx: (i - 2.5) * 22, vy: -40 - (i % 3) * 18, t: 0, c: W[4 + (i % 2)] });
-  }
 
   /** the blobfish of the scene: sinking dead (its hat drifting off) or rising / bobbing happily */
   private drawBlob(ui: PixelUI, dt: number, stage: UiStage, planes: PlanePool, kk: number, bx0: number, byRest: number, W: number, H: number) {
@@ -465,40 +369,4 @@ function shaftCanvas(col: string, w: number, h: number): HTMLCanvasElement {
 function silt(ui: PixelUI, x: number, y: number, r: number, a: number) {
   const R = Math.max(2, Math.round(r));
   for (let dy = -R; dy <= R; dy++) { const wd = Math.round(Math.sqrt(R * R - dy * dy)); ui.fill(Math.round(x - wd), Math.round(y + dy), wd * 2, 1, dy < -R / 3 ? '#d8c8a0' : '#b8a47a', a * (dy < 0 ? 0.6 : 0.8)); }
-}
-/** a slim gold cord from the top of the screen down to y */
-function ropeDown(ui: PixelUI, rx: number, y: number) {
-  ui.fill(rx + 1, -2, 2, y + 2, '#1e0e04', 0.85); ui.fill(rx + 1, -2, 1, y + 2, '#d8b060');
-  ui.fill(rx, y - 2, 4, 3, '#1e0e04'); ui.fill(rx + 1, y - 2, 2, 2, '#f0d48a');
-}
-
-/** a title letter in gold leaf (ivory-silver for a loss) */
-function carve(ui: PixelUI, ch: string, x: number, y: number, cap: number, L: Look, a: number) {
-  bigText(ui, ch, x, y, { cap, color: L.title, color2: L.titleCut, outline: '#140804', shadow: '#000000', align: 'left', alpha: a });
-}
-/** a line of small text under the title, centred */
-function carvedLine(ui: PixelUI, str: string, x: number, y: number, alpha: number, L: Look) {
-  void L;
-  ui.text(str, x, y, { font: 'body', color: '#e8dcc0', shadow: '#0a0402', align: 'center', alpha });
-}
-/** a rounded piece of sea glass (a pebble of the colour, frosted rim, a glint) */
-function seaGlass(ui: PixelUI, x: number, y: number, col: string, small = false) {
-  const R = ramp(col);
-  x = Math.round(x); y = Math.round(y);
-  if (small) { ui.fill(x + 1, y, 4, 4, PAL.ink2); ui.fill(x, y + 1, 6, 2, PAL.ink2); ui.fill(x + 1, y + 1, 4, 2, R[3]); ui.fill(x + 1, y + 1, 2, 1, R[5]); return; }
-  const rows = ['...kkkkk...', '.kkfffffkk.', 'kffllllllfk', 'kfllwlllllk', 'kflllllllmk', 'kfmmmmmmmmk', '.kmmddddmk.', '..kkkkkkk..'];
-  const pal: Record<string, string> = { k: PAL.ink2, f: R[4], l: R[3], m: R[2], d: R[1], w: '#ffffff' };
-  rows.forEach((r, yy) => { for (let i = 0; i < r.length; i++) { const c = pal[r[i]]; if (c) ui.fill(x + i, y + yy + 1, 1, 1, c); } });
-}
-function clampEmpty() { const g = clamProp('empty'); return g; }
-
-/** a stat's recess: a cubby cut into the board, in the board's boards */
-function recess(w: number, h: number, v: Variant): HTMLCanvasElement {
-  return woodCached(`rsRecess|${w}|${h}|${v}`, () => woodWell(w, h, LINING[v] === 'sea' ? 'sea' : 'walnut'));
-}
-
-const LINING: Record<Variant, Inset> = { lost: 'sea', surfaced: 'sea', mail: 'walnut', quit: 'walnut' };
-/** the summary's board: oak beams with iron straps round stained boards (sea-stained for a voyage at sea) */
-function nameboard(w: number, h: number, v: Variant): HTMLCanvasElement {
-  return woodCached(`rsBoard|${w}|${h}|${v}`, () => woodFrame(w, h, { inset: LINING[v], pad: [10, 10, 10, 10], seed: v.length * 17 + 3, lash: v === 'surfaced' }));
 }
