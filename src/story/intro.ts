@@ -1950,7 +1950,6 @@ export class IntroScreen implements Screen {
     const hintOn = PixelUI.touch ? k > 0 : this.real < 10 || k > 0 || this.control === 'script';
     if (!hintOn) return;
     const alpha = k > 0 ? 1 : 0.55;
-    ui.fill(cx - r - 2, cy - r - 2, r * 2 + 5, r * 2 + 5, '#000000', 0.35 * alpha);
     // the ring: every pixel at radius r, lit clockwise from 12 o'clock as the hold fills
     for (let yy = -r - 1; yy <= r + 1; yy++) for (let xx = -r - 1; xx <= r + 1; xx++) {
       const d = Math.hypot(xx + 0.5, yy + 0.5);
@@ -1958,7 +1957,6 @@ export class IntroScreen implements Screen {
       let a = Math.atan2(xx + 0.5, -(yy + 0.5)); if (a < 0) a += TAU;
       ui.fill(cx + xx, cy + yy, 1, 1, a / TAU <= k ? '#ffd860' : '#3a4252', alpha);
     }
-    if (!PixelUI.touch) ui.text('ESC', cx, cy - 3, { font: 'small', color: k > 0 ? '#ffffff' : '#c8c8c8', align: 'center', alpha });
-    ui.text(k > 0 ? 'SKIPPING...' : 'HOLD TO SKIP', cx - r - 5, cy - 3, { font: 'small', color: '#e8e0d0', outline: '#06080e', align: 'right', alpha });
+    ui.text(k > 0 ? 'SKIPPING...' : PixelUI.touch ? 'HOLD TO SKIP' : 'HOLD ESC TO SKIP', cx - r - 6, cy - 8, { font: 'small', color: '#e8e0d0', outline: '#06080e', align: 'right', alpha });
   }
 }

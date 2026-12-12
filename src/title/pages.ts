@@ -202,8 +202,9 @@ export class PausePanel {
     void theta; void hangSign; void signArt; void ropeSeg;
     const subY = by + HH + 2;
     const chainY = Math.max(subY + (o.sub ? subH + 4 : 0) + 12, y + HH + (o.sub ? subH + 4 : 0) + 14);
-    const pw = Math.min(ui.w - 16, Math.max(HW, 220)), px0 = Math.round((ui.w - pw) / 2);
-    const ph = chainY + n * MENU_ROW + (o.note ? 16 : 6) - by;
+    const noteW = o.note ? Math.ceil(ui.measure(o.note, 'small')) + 28 : 0;
+    const pw = Math.min(ui.w - 16, Math.max(HW, 220, subW + 16, noteW)), px0 = Math.round((ui.w - pw) / 2);
+    const ph = chainY + n * MENU_ROW + (o.note ? 24 : 6) - by;
     ui.panel('wood', px0, by + 6, pw, ph, title, { alpha: a, enter: 'none' });
     const items: MenuItem<string>[] = o.items.map((it) => ({ id: it.id, label: it.label, desc: it.desc ?? '', danger: it.danger }));
     const r = this.menu.draw(ui, Math.round(ui.w / 2), chainY, { items, t: this.t, appear: Math.max(0, this.t - 0.16), live: this.t > 0.15, align: 'center', idPrefix: 'pause:', hangFrom: by + HH - 4 });

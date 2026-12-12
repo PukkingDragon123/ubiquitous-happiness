@@ -16,6 +16,7 @@ export const PAL: Record<string, string> = {
   l: '#0f2a33', m: '#1b4a52', n: '#2c7570', o: '#58a893', p: '#a6dcc2', // sea glass
   q: '#6b4b2b', r: '#a27c45', s: '#d4b373', // rope
   v: '#6b2030', w: '#b8443c', x: '#f08c66', // coral
+  J: '#e03a44', // heart red (between brick 'w' and warm 'x')
   y: '#7a2448', z: '#d4507a', A: '#ff94ae', B: '#ffd6de', // jelly
   C: '#2a4c9a', D: '#6ab8ff', E: '#ffffff', // volt, white
   F: '#2e1f4a', G: '#6a3f96', H: '#b47ee0', // ink violet (the Ink Queen, mana)
@@ -287,58 +288,45 @@ NINE.drift.fill = BOARDS;
 NINE.plank = { ...NINE.drift, fill: { ...BOARDS, rows: BOARDS.rows.map((r) => r.replace(/0/g, 'b').replace(/1/g, 'd').replace(/2/g, 'c')) } };
 NINE.driftSea.fill = { ...BOARDS, rows: BOARDS.rows.map((r) => r.replace(/1/g, 'l').replace(/2/g, 'm')) };
 
-// ------------------------------------------------------------------ the HUD: jelly health tube
+// ------------------------------------------------------------------ the HUD: hearts
 /**
- * one LOBE of the jelly tube (12 px period, 13 tall): the pinch shared with the previous lobe at x = 0. '_' is the
- * jelly-fillable interior; 'p' / 'm' the lit and shaded glass wall.
+ * one HEART per mask (13 x 12), lit from the top left: a hue-shifted red ramp (wine 'v' -> brick 'w' -> heart red
+ * 'J' -> warm 'x' -> blush 'B') with a white glint, a 1 px ink outline. HEART_BIG (15 x 13) is the beat frame.
  */
-export const JELLY_LOBE = S(
-  '..000000000.',
-  '.0ppppppppp0',
-  '0p_________p',
-  'p___________',
-  '____________',
-  '____________',
-  '____________',
-  '____________',
-  '____________',
-  'm___________',
-  '0m_________m',
-  '.0mmmmmmmmm0',
-  '..000000000.',
+export const HEART = S(
+  '..000...000..',
+  '.0xxJ0.0xJJ0.',
+  '0xEBJJ0xJJJw0',
+  '0xBJJJJJJJJw0',
+  '0xJJJJJJJJJw0',
+  '0JJJJJJJJJww0',
+  '.0JJJJJJJwv0.',
+  '..0JJJJJwv0..',
+  '...0JJJwv0...',
+  '....0Jwv0....',
+  '.....0v0.....',
+  '......0......',
 );
-/** the tube's left end: a brass collar with a bolt (its open side joins the first lobe's pinch) */
-export const JELLY_CAPL = S(
-  '..00000.',
-  '.0kkkj0.',
-  '0kjjjjh0',
-  '0kjkihh0',
-  '0kjigh00',
-  '0kjhhh0_',
-  '0kjhhh0_',
-  '0kjhhh0_',
-  '0kjkih00',
-  '0kjigh0m',
-  '0jhhhg00',
-  '.0hhg0..',
-  '..0000..',
+export const HEART_BIG = S(
+  '..0000...0000..',
+  '.0xxxJ0.0xxJJ0.',
+  '0xEBJJJ0xJJJJw0',
+  '0xBJJJJJJJJJJw0',
+  '0xJJJJJJJJJJJw0',
+  '0JJJJJJJJJJJww0',
+  '.0JJJJJJJJJww0.',
+  '..0JJJJJJJwv0..',
+  '...0JJJJJwv0...',
+  '....0JJJwv0....',
+  '.....0Jwv0.....',
+  '......0v0......',
+  '.......0.......',
 );
-/** the tube's closed right end (glass dome) */
-export const JELLY_CAPR = S(
-  '0....',
-  'p0...',
-  '_p0..',
-  '__p0.',
-  '___p0',
-  '___p0',
-  '___p0',
-  '___m0',
-  '___m0',
-  '__m0.',
-  '_m0..',
-  'm0...',
-  '0....',
-);
+/** the crack across a breaking heart (ink over the HEART frame; the two halves split along it) */
+export const HEART_CRACK: [number, number][] = [[6, 2], [5, 3], [6, 4], [7, 5], [6, 6], [6, 7], [5, 8], [6, 9]];
+/** remaps: an empty heart container (dark violet glass), the white hit flash, the low-HP blush */
+export const HEART_EMPTY: Record<string, string> = { x: 'G', E: 'G', B: 'F', J: 'F', w: 'F', v: 'F' };
+export const HEART_WHITE: Record<string, string> = { x: 'E', E: 'E', B: 'E', J: 'E', w: 'B', v: 'B' };
 
 // ------------------------------------------------------------------ the HUD: energy coil
 /** the coil tube's repeating section (6 px): '_' is the glass interior where the charge and lightning show; the
@@ -445,7 +433,7 @@ export function cellAt(d: SpriteDef, x: number, y: number): string | null {
 /** check every sprite is rectangular and uses palette keys (dev aid) */
 export function validate(): string[] {
   const bad: string[] = [];
-  const all: [string, SpriteDef][] = [...Object.entries(NINE), ...Object.entries(SPR), ['JELLY_LOBE', JELLY_LOBE], ['JELLY_CAPL', JELLY_CAPL], ['JELLY_CAPR', JELLY_CAPR], ['COIL_TILE', COIL_TILE], ['COIL_CAPL', COIL_CAPL], ['COIL_CAPR', COIL_CAPR], ['CLAM_SHUT', CLAM_SHUT], ['CLAM_OPEN', CLAM_OPEN], ['MEDAL', MEDAL], ...BOLT.map((b, i) => ['BOLT' + i, b] as [string, SpriteDef])];
+  const all: [string, SpriteDef][] = [...Object.entries(NINE), ...Object.entries(SPR), ['HEART', HEART], ['HEART_BIG', HEART_BIG], ['COIL_TILE', COIL_TILE], ['COIL_CAPL', COIL_CAPL], ['COIL_CAPR', COIL_CAPR], ['CLAM_SHUT', CLAM_SHUT], ['CLAM_OPEN', CLAM_OPEN], ['MEDAL', MEDAL], ...BOLT.map((b, i) => ['BOLT' + i, b] as [string, SpriteDef])];
   for (const [n, d] of all) {
     d.rows.forEach((r, i) => { if (r.length !== d.w) bad.push(`${n} row ${i}: ${r.length} != ${d.w}`); for (const ch of r) if (ch !== '.' && ch !== '_' && !(ch in PAL)) bad.push(`${n} row ${i}: bad key ${ch}`); });
     const nd = d as NineDef;

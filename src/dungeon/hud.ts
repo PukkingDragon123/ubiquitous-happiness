@@ -27,7 +27,6 @@ import { closeArt } from '../ui/pixel/skins';
 import { PAL, plate, bigText, bar, GLYPH, solid, caustics, seaGrapeIcon } from '../ui/px/inrun';
 import { hpText, hpify } from '../combat/types';
 import { ramp } from '../ui/obj/pixtex';
-import { hudArt } from '../ui/hudArt';
 import { itemTurntable, propTurntable, drawTurntable } from '../ui/obj/icon3d';
 import { softBackdrop, kitIcon, swoosh, lightOf } from '../ui/pixel/float';
 import type { ItemInst } from '../game/run';
@@ -200,8 +199,6 @@ export class DungeonHud {
       ui.text('BUY', bx + kw + 6, by + 2, { font: 'title', color: '#a6f28e', alpha: a, glow: '#6ad04a', glowA: 0.2 + 0.15 * Math.sin(this.promptT * 4) });
     } else ui.text('NOT ENOUGH', x + w - 13, by + 5, { font: 'body', color: '#ff9a84', align: 'right', alpha: a });
   }
-  private pearlCv: HTMLCanvasElement | null = null;
-  private pearlIcon() { if (!this.pearlCv) { const g = hudArt('pearl'); const c = document.createElement('canvas'); c.width = g.width * 2; c.height = g.height * 2; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; x.drawImage(g, 0, 0, c.width, c.height); this.pearlCv = c; } return this.pearlCv; }
 
   // ---------------------------------------------------------------- the post office
   private mailPanel(m: MailState): string | null {

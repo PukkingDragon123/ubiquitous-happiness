@@ -4,11 +4,10 @@
 //
 //   top left      THE CLUSTER: our big blobfish (src/ui/obj/portrait.ts) floats free and reacts (flinches on a
 //                 hit, goes pale on the last mask, pants when out of energy, wiggles on a heal). Beside it:
-//     JELLY      one gelatinous glass tube, a soft LOBE per mask (src/combat/types.ts masksFor). Its surface is a
-//                spring sim (columns coupled to their neighbours) that sloshes on a hit, its right end a wobbling
-//                meniscus that springs to the new level. A hit: a white flash, a 2 px shake, the jelly drops and a
-//                pale damage TRAIL drains after it. A heal: the jelly flows in and the lobe squash-wobbles. On the
-//                last mask the tube pulses coral.
+//     HEARTS     classic pixel hearts, one per mask (src/combat/types.ts masksFor), ten to a row. They beat
+//                gently in a slow ripple; a lost heart flashes white, cracks, splits a pixel apart with a 2 px
+//                shake and goes dark (an empty violet container); a healed heart pops back (beat frame, white
+//                blush, a glint). On the last mask that heart beats fast, a double thump.
 //     ENERGY     a glass coil in a brass winding: the charge with sprite LIGHTNING crawling through it, a pale
 //                chip of what was just spent, gold in bullet time / riposte, coral when the guard breaks, sparks
 //                when full, a fizzle when empty
@@ -40,8 +39,8 @@ import { medalArt } from './obj/medallion';
 import { PixelBossBar, type BossBarView } from './px/bossbar';
 import { itemModel } from '../backpack/models';
 import { audio } from '../audio/audio';
-import { spr, nine, ropeRun, PixBuf, COL } from './px/kit';
-import { JELLY_LOBE, JELLY_CAPL, JELLY_CAPR, COIL_TILE, COIL_CAPL, COIL_CAPR, BOLT, CLAM_SHUT, CLAM_OPEN, MEDAL } from './px/sprites';
+import { spr, nine, ropeRun, PixBuf, COL, PAL } from './px/kit';
+import { HEART, HEART_BIG, HEART_CRACK, HEART_EMPTY, HEART_WHITE, COIL_TILE, COIL_CAPL, COIL_CAPR, BOLT, CLAM_SHUT, CLAM_OPEN, MEDAL } from './px/sprites';
 
 export type PoiType = 'treasure' | 'shop' | 'post' | 'challenge' | 'secret' | 'boss' | 'arena' | 'start';
 
@@ -151,7 +150,7 @@ interface Fx { kind: 'puff' | 'chip' | 'glint' | 'spark' | 'bubble'; x: number; 
 const M = 6;
 /** the blobfish: centre and model scale */
 const PCX = 46, PCY = 42, PSCALE = 44;
-/** the jelly tube's top left; the coil and the clam stack under it */
+/** the hearts' top left; the coil and the clam stack under it */
 const TX = 92, TY = 9;
 /** medallion size and spacing */
 const MD = 22, MS = 27;
@@ -160,7 +159,10 @@ const COILN = 12;
 /** the satchel's glyphs */
 const SAT_SPR: Record<SatchelKey, string> = { pearls: 'gPearl', keys: 'gKey', bombs: 'gBomb', pack: 'gBag' };
 
-const tubeRows = (n: number) => JELLY_CAPL.rows.map((r, y) => r + JELLY_LOBE.rows[y].repeat(n) + JELLY_CAPR.rows[y]);
+/** hearts per row and their pitch (UI px) */
+const HPR = 10, HP_PITCH = 14;
+/** the crack's column on each row of the HEART frame */
+const CRACK_X: Record<number, number> = Object.fromEntries(HEART_CRACK.map(([x, y]) => [y, x]));
 const coilRows = COIL_CAPL.rows.map((r, y) => r + COIL_TILE.rows[y].repeat(COILN) + COIL_CAPR.rows[y]);
 
 export class Hud {
@@ -173,14 +175,12 @@ export class Hud {
   private t = 0;
   private prev: HudData | null = null;
   private portrait = new Portrait();
-  /** real time (the coil, the jelly and the sparks live through bullet time) */
+  /** real time (the coil, the hearts and the sparks live through bullet time) */
   private realLast = performance.now(); private realT = 0; private realDt = 0;
-  // the jelly tube
-  private jb = new PixBuf(64, 15);
-  private jN = -1; private jTpl: string[] = [];
-  private E = -1; private vE = 0; private T = -1; private tHold = 0;
-  private wh: number[] = []; private wv: number[] = []; private wob = 0;
-  private hitT = -9; private healAt: number[] = [];
+  // the hearts
+  private hitT = -9; private healAt: number[] = []; private lostAt: number[] = [];
+  private hb: PixBuf[] = [];
+  private hX = TX; private hY = TY;
   // the coil
   private cb = new PixBuf(coilRows[0].length, 8);
   private enChip = 1; private enChipHold = 0; private wasFull = true; private wasEmpty = false;
@@ -193,7 +193,7 @@ export class Hud {
   private vals: Record<SatchelKey, number> = { pearls: -1, keys: -1, bombs: -1, pack: -1 };
   private pops: { k: SatchelKey; n: number; t: number }[] = [];
   private changedAt: Record<SatchelKey, number> = { pearls: -99, keys: -99, bombs: -99, pack: -99 };
-  private satA = 0;
+  private satA = 0; private colBottom = TY + 40;
   // the sign
   private signName = ''; private signT = 0;
   // the boss
@@ -296,25 +296,23 @@ export class Hud {
   private animate(dt: number, s: HudData) {
     const p = this.prev;
     const mNow = Math.max(0, Math.round(s.hp)), maxM = Math.max(0, Math.round(s.maxHp));
-    while (this.healAt.length < Math.max(maxM, 16)) this.healAt.push(-99);
+    while (this.healAt.length < Math.max(maxM, 20)) { this.healAt.push(-99); this.lostAt.push(-99); }
     if (p && s.maxHp > 0 && p.maxHp > 0) {
       const mWas = Math.max(0, Math.round(p.hp));
       if (mNow < mWas) {
-        // a hit: flash, shake, slosh; the trail keeps what it took for a moment
+        // a hit: each lost heart flashes, cracks and goes dark (the last one first), the row shakes
         this.hitT = this.t;
-        this.T = Math.max(this.T, this.E); this.tHold = 0.5;
-        this.wob = 1.6;
-        for (let x = 0; x < this.wv.length; x++) this.wv[x] += Math.sin(x * 0.45 + this.t * 3) * 9 + (Math.random() - 0.5) * 6;
-        this.vE -= 40;
+        for (let i = mNow; i < mWas && i < this.lostAt.length; i++) {
+          this.lostAt[i] = this.t + (mWas - 1 - i) * 0.06; this.healAt[i] = -99;
+          const hx = this.hX + (i % HPR) * HP_PITCH + 7, hy = this.hY + Math.floor(i / HPR) * HP_PITCH + 6;
+          for (let q = 0; q < 4; q++) this.fx.push({ kind: 'spark', x: hx + (q - 1.5) * 2, y: hy, vx: (q - 1.5) * 22, vy: -40 - Math.random() * 30, t: -(mWas - 1 - i) * 0.06 - 0.1, life: 0.55, col: q % 2 ? COL.coral1 : PAL.J });
+        }
         this.portrait.hurt(mWas - mNow);
         audio.play('snap1', { vol: 0.3, rate: 1.3, dry: true });
         audio.play('squish1', { vol: 0.2, rate: 1.4, dry: true });
       } else if (mNow > mWas) {
-        // a heal: the jelly flows in, each lobe it reaches squash-wobbles
-        for (let i = mWas; i < mNow; i++) this.healAt[i] = this.t + (i - mWas) * 0.1;
-        this.T = -1; this.tHold = 0;
-        this.wob = Math.max(this.wob, 1);
-        for (let x = 0; x < this.wv.length; x++) this.wv[x] += Math.sin(x * 0.3) * 4;
+        // a heal: each heart it fills pops back, one after another
+        for (let i = mWas; i < mNow; i++) { this.healAt[i] = this.t + (i - mWas) * 0.1; this.lostAt[i] = -99; }
         this.portrait.heal();
         audio.play('squish1', { vol: 0.2, rate: 1.1, dry: true });
       }
@@ -356,86 +354,56 @@ export class Hud {
     this.stage.put(this.portrait.root, PCX + shake, PCY + 4, 20);
     if (s.dry) this.dryBeads(P, s.dry);
     let right = PCX + 36, y = TY;
-    if (hasHp) { right = Math.max(right, TX + this.jelly(P, TX, y, masks, maxM)); y += 16; }
+    if (hasHp) { const hh = this.hearts(P, TX, y, masks, maxM); right = Math.max(right, TX + hh.w); y += hh.h + 2; }
     if (hasEn) { right = Math.max(right, TX + 4 + this.coil(P, TX + 4, y, c!, !!s.fight)); y += 10; }
     if (c && (c.flasksMax ?? 0) > 0) { right = Math.max(right, this.clam(P, TX + 2, y + 1, c)); y += 15; }
+    this.colBottom = y;
     return { right: right + 4, bottom: Math.max(PCY + 34, y) };
   }
 
-  /** the JELLY tube; returns its width */
-  private jelly(P: PixelUI, x0: number, y0: number, masks: number, maxM: number): number {
-    const n = Math.max(1, Math.min(14, maxM));
-    if (n !== this.jN) {
-      this.jN = n; this.jTpl = tubeRows(n);
-      const W = this.jTpl[0].length;
-      this.wh = new Array(W).fill(0); this.wv = new Array(W).fill(0);
-    }
-    const tpl = this.jTpl, W = tpl[0].length;
-    const Et = masks <= 0 ? 5 : masks >= n ? W + 2 : 8 + 12 * masks;
-    if (this.E < 0) { this.E = Et; this.T = Et; }
-    // the meniscus springs to the level (a little overshoot), the trail holds then drains
-    const h = 1 / 240;
-    for (let acc = 0; acc < this.realDt; acc += h) {
-      const a = (Et - this.E) * 160 - this.vE * 12;
-      this.vE += a * h; this.E += this.vE * h;
-      // the surface: each column springs home and pulls its neighbours
-      const wh = this.wh, wv = this.wv;
-      for (let x = 0; x < W; x++) {
-        const l = wh[Math.max(0, x - 1)], r = wh[Math.min(W - 1, x + 1)];
-        wv[x] += (-30 * wh[x] + 500 * (l + r - 2 * wh[x]) - 2.6 * wv[x]) * h;
-      }
-      for (let x = 0; x < W; x++) wh[x] += wv[x] * h;
-    }
-    if (this.tHold > 0) this.tHold -= this.realDt; else this.T = Math.max(this.E, this.T - this.realDt * 60);
-    if (this.T < this.E) this.T = this.E;
-    this.wob = Math.max(0, this.wob - this.realDt * 1.3);
-    const ht = this.t - this.hitT, flash = ht >= 0 && ht < 0.09;
-    const shk = ht >= 0 && ht < 0.22 ? (Math.floor(ht * 36) % 2 ? 2 : -2) : 0;
-    const low = masks === 1 && maxM > 1, pulse = low && Math.sin(this.realT * 7) > 0.15;
-    const wall: Record<string, string> | null = flash ? { p: 'E', m: 'B' } : pulse ? { p: 'x', m: 'w' } : null;
-    const bulgeOf = (li: number) => { const tau = this.t - this.healAt[li]; return tau < 0 ? 0 : tau < 0.07 ? 1 : tau < 0.14 ? -1 : tau < 0.21 ? 1 : 0; };
-    const E = this.E, T = this.T, wob = this.wob, rt = this.realT;
-    const b = this.jb; b.resize(W, 15); b.clear();
-    for (let X = 0; X < W; X++) {
-      const li = X < 8 ? -1 : Math.min(n - 1, Math.floor((X - 8) / 12));
-      const bu = li >= 0 && X > 8 + li * 12 ? bulgeOf(li) : 0;
-      const lx = X < 8 ? -1 : (X - 8) % 12;
-      const surf = 3 + Math.max(-1, Math.min(2, Math.round(this.wh[X] + 0.5 * Math.sin(rt * 2.1 + X * 0.33))));
-      for (let Y = -1; Y <= 13; Y++) {
-        const sy = bu === 0 ? Y : bu > 0 ? (Y < 6 ? Y + 1 : Y > 6 ? Y - 1 : 6) : (Y < 6 ? Y - 1 : Y > 6 ? Y + 1 : 6);
-        if (sy < 0 || sy > 12) continue;
-        const ch = tpl[sy][X];
-        if (ch === '.') continue;
-        if (ch !== '_') { b.set(X, Y + 1, wall?.[ch] ?? ch); continue; }
-        // the interior
-        const bul = Math.round(2 * (1 - ((sy - 6) / 5.5) ** 2) + wob * Math.sin(rt * 15 + sy * 0.9) * 1.4);
-        let k: string;
-        if (X < E + bul) {
-          if (sy < surf) k = 'l';
-          else if (flash) k = 'E';
-          else if (sy === surf) k = 'B';
-          else {
-            // a soft lobe: lit high in its middle, darker towards its pinches and its floor
-            const edge = lx === 0 || lx === 11 ? 1 : lx === 1 || lx === 10 ? (sy >= 8 ? 1 : 0) : 0;
-            const lv = (sy <= 5 ? 2 : sy <= 8 ? 1 : 0) - edge;
-            k = lv >= 2 ? 'A' : lv === 1 ? 'z' : 'y';
-            if (pulse) k = k === 'A' ? 'B' : k === 'z' ? 'A' : 'z';
-            if (lx >= 2 && lx <= 4 && sy === surf + 1) k = 'B';
-            if (lx === 2 && sy === surf + 2) k = 'B';
-            if (X >= E + bul - 1 && k !== 'B') k = 'A';
-            // a bubble rising in each full lobe
-            if (li >= 0 && lx === 3 + ((li * 5) % 6) && sy === 10 - (Math.floor(rt * 2.5 + li * 1.7) % 6)) k = 'B';
+  /** the HEARTS, one per mask, ten to a row; returns the block's size */
+  private hearts(P: PixelUI, x0: number, y0: number, masks: number, maxM: number): { w: number; h: number } {
+    const n = Math.max(1, Math.min(20, maxM)), t = this.t, rt = this.realT;
+    this.hX = x0; this.hY = y0;
+    const ht = t - this.hitT, shk = ht >= 0 && ht < 0.22 ? (Math.floor(ht * 36) % 2 ? 2 : -2) : 0;
+    const low = masks === 1 && maxM > 1;
+    for (let i = 0; i < n; i++) {
+      const x = x0 + (i % HPR) * HP_PITCH + (i < masks + 1 ? shk : 0), y = y0 + Math.floor(i / HPR) * HP_PITCH;
+      const lt = t - this.lostAt[i], hl = t - this.healAt[i];
+      const full = i < masks && hl >= 0;
+      if (i >= masks && lt >= 0 && lt < 0.42) {
+        // breaking: a white flash, then the crack, the halves a pixel apart, darkening
+        if (lt < 0.07) { P.img(spr(HEART, { remap: HEART_WHITE, key: 'heartW' }), x + 1, y + 1); continue; }
+        const sp = lt < 0.13 ? 0 : 1, dark = lt > 0.26;
+        const b = this.hb[i] ?? (this.hb[i] = new PixBuf(HEART.w + 2, HEART.h + 1));
+        b.clear();
+        HEART.rows.forEach((row, Y) => {
+          const cx = CRACK_X[Y] ?? 99;
+          for (let X = 0; X < row.length; X++) {
+            let ch = row[X];
+            if (ch === '.') continue;
+            if (X === cx) ch = '0';
+            else if (dark) ch = HEART_EMPTY[ch] ?? ch;
+            const left = X <= cx || cx === 99 && X < 6;
+            b.set(X + 1 + (left ? -sp : sp), Y + (left ? 0 : sp), ch);
           }
-        } else if (X < T + bul) k = (X + sy) % 2 ? 'B' : 'u';
-        else {
-          k = sy >= 9 ? 'm' : 'l';
-          if ((lx === 3 || lx === 4) && sy === 3) k = 'n';
-        }
-        b.set(X, Y + 1, k);
+        });
+        P.img(b.done(), x, y + 1);
+        continue;
       }
+      if (!full) { P.img(spr(HEART, { remap: HEART_EMPTY, key: 'heartE' }), x + 1, y + 1); continue; }
+      // a heal pops it back: the beat frame, blushing white, then a glint
+      if (hl < 0.06) { P.img(spr(HEART_BIG, { remap: HEART_WHITE, key: 'heartBW' }), x, y); continue; }
+      if (hl < 0.16) { P.img(spr(HEART_BIG), x, y); if (hl < 0.08) this.fx.push({ kind: 'glint', x: x + 3, y: y + 2, vx: 0, vy: -8, t: 0, life: 0.35, col: COL.white }); continue; }
+      // the beat: a slow ripple along the row; the last heart on the last mask thumps fast, twice
+      let big: boolean;
+      if (low && i === masks - 1) { const m = rt % 0.62; big = m < 0.08 || (m > 0.16 && m < 0.22); }
+      else { const m = (rt - i * 0.07) % 2.2; big = m >= 0 && m < 0.09; }
+      if (big) P.img(spr(HEART_BIG), x, y);
+      else P.img(spr(HEART), x + 1, y + 1);
     }
-    P.img(b.done(), x0 + shk, y0 - 1);
-    return W;
+    const rows = Math.ceil(n / HPR);
+    return { w: Math.min(n, HPR) * HP_PITCH, h: rows * HP_PITCH - 1 };
   }
 
   /** the ENERGY coil; returns its width */
@@ -518,8 +486,10 @@ export class Hud {
     const keys = (Object.keys(this.changedAt) as SatchelKey[]).filter((k) => this.t - this.changedAt[k] < 3.2);
     this.satA = keys.length ? Math.min(1, this.satA + dt * 6) : Math.max(0, this.satA - dt * 4);
     if (!keys.length) return;
-    let x = M + 4;
-    const y = top + 2;
+    // under the column of instruments, right of our blobfish (never over him)
+    void top;
+    let x = TX;
+    const y = this.colBottom + 1;
     for (const k of keys) {
       const age = this.t - this.changedAt[k];
       const inK = clamp01(age * 6), outK = clamp01((age - 2.8) / 0.4);
@@ -530,12 +500,14 @@ export class Hud {
       const v = String(Math.max(0, this.vals[k]));
       P.text(v, x + dx + g.width + 3, y, { color: age < 0.3 ? COL.white : COL.cream, alpha: a });
       const w = g.width + 5 + P.measure(v);
-      // the +N pop rises off it
+      // the +N pop slides out beside it (on its own line: it never climbs into the clam above)
+      let pw = 0;
       for (const q of this.pops) if (q.k === k) {
-        const ry = Math.round(q.t * 14);
-        P.text((q.n > 0 ? '+' : '') + q.n, x + dx + w - 2, y - 4 - ry, { color: q.n > 0 ? COL.brass4 : COL.coral2, alpha: clamp01(1.2 - q.t) });
+        const lbl = (q.n > 0 ? '+' : '') + q.n, sx = Math.round(q.t * 8);
+        P.text(lbl, x + dx + w + 3 + sx, y, { color: q.n > 0 ? COL.brass4 : COL.coral2, alpha: clamp01(1.2 - q.t) });
+        pw = Math.max(pw, P.measure(lbl) + 14);
       }
-      x += w + 10;
+      x += w + 10 + pw;
     }
   }
 
@@ -733,9 +705,10 @@ export class Hud {
 
   // ---------------------------------------------------------------- pixel flourishes
   private fxDraw(P: PixelUI, dt: number) {
-    for (const f of this.fx) { f.t += dt; f.vy += 90 * dt; f.x += f.vx * dt; f.y += f.vy * dt; }
+    for (const f of this.fx) { f.t += dt; if (f.t < 0) continue; f.vy += 90 * dt; f.x += f.vx * dt; f.y += f.vy * dt; }
     this.fx = this.fx.filter((f) => f.t < f.life);
     for (const f of this.fx) {
+      if (f.t < 0) continue;
       const k = f.t / f.life, x = Math.round(f.x), y = Math.round(f.y);
       if (f.kind === 'spark') P.fill(x, y, 1, 1, f.col ?? COL.white, 1 - k * 0.5);
       else if (f.kind === 'glint') P.img(spr(k < 0.5 ? 'glint' : 'glint1'), x - 2, y - 2);
