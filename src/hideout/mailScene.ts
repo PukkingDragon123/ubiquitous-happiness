@@ -20,6 +20,7 @@ import { drawTurntable, propTurntable, star4 } from '../ui/obj/icon3d';
 import { easeInOut, easeOutBack, easeOutCubic, clamp01 } from '../core/math';
 import { KIND_LABEL } from './itemCard';
 import { mailValue, receiveMail, disposeMail, pearls, isMaterial } from './mail';
+import { mailRoom, mailGlow } from './mailRoom';
 
 type Kind = 'receive' | 'dispose';
 type Phase = 'arrive' | 'sealed' | 'break' | 'unfold' | 'read' | 'sort' | 'empty';
@@ -234,23 +235,6 @@ function glowOf(col: string) {
   }
   return cv;
 }
-let vignette: HTMLCanvasElement | null = null;
-function vignetteOf() {
-  if (!vignette) {
-    const W = 320, H = 180, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const c = cv.getContext('2d')!;
-    const g = c.createRadialGradient(W / 2, H * 0.55, 10, W / 2, H * 0.55, W * 0.62);
-    g.addColorStop(0, 'rgba(22,34,42,0.74)'); g.addColorStop(0.55, 'rgba(8,14,22,0.9)'); g.addColorStop(1, 'rgba(2,4,8,0.97)');
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
-    // a warm lamp pool where the envelope is held
-    const w2 = c.createRadialGradient(W / 2, H * 0.56, 4, W / 2, H * 0.56, W * 0.3);
-    w2.addColorStop(0, 'rgba(255,214,150,0.16)'); w2.addColorStop(1, 'rgba(255,214,150,0)');
-    c.fillStyle = w2; c.fillRect(0, 0, W, H);
-    vignette = cv;
-  }
-  return vignette;
-}
-
 // ------------------------------------------------------------------ the scene
 export class MailScene {
   /** a parcel was received / disposed of (pearls gained); the screen rings the bell */
@@ -600,9 +584,12 @@ export class MailScene {
       f.rotation.set(-0.25, side * 0.15, side * 0.5 + Math.sin(this.t * 1.3 + i) * 0.03);
     });
     this.snap0 = false;
-    // ---- the planes behind it all: the dark lamp-lit vignette, each parcel's rarity glow
+    // ---- the planes behind it all: the lamp-lit room, each parcel's rarity glow
     this.planes.begin();
-    this.planes.draw(vignetteOf(), 0, 0, { w: W, h: H, alpha: this.bg * ui.fadeAlpha, back: true });
+    // v8g C10: a composed pixel-art room (porthole, shelf, hanging lamp, desk), opaque, and the lamp's slow flicker
+    this.planes.draw(mailRoom(W, H), 0, 0, { w: W, h: H, alpha: this.bg * ui.fadeAlpha, back: true });
+    const flick = 0.16 + Math.sin(this.t * 2.3) * 0.04 + Math.sin(this.t * 7.1 + 1) * 0.025 + (Math.sin(this.t * 0.7) > 0.96 ? -0.08 : 0);
+    this.planes.draw(mailGlow(W, H), 0, 0, { w: W, h: H, alpha: flick * this.bg * ui.fadeAlpha, back: true });
     // ---- parcels, pearls, crumbs
     this.drawParcels(ui, dt, W, H);
     this.drawBits(dt);

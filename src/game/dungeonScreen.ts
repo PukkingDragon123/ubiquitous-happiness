@@ -86,6 +86,9 @@ import { PufferBomb } from '../dungeon/bomb';
 import { packAdd, packCells, packTotals, packLoose, packFits } from '../dungeon/pack';
 import { RunSummaryCard, type RunSummary } from '../ui/runSummary';
 import { DeathMoment } from '../ui/deathMoment';
+import { CineDirector } from '../cine/director';
+import type { Input } from '../core/input';
+import { areaIntroPlan, bossIntroPlan, areaSeen, markAreaSeen, AREA_LINES, type AreaIntroInfo } from '../cine/intros';
 import { codexSeen, codexBeaten, codexKnown, codexEntries } from '../ui/codex';
 import { buildFish } from '../fish';
 import { rollClearReward, rollGear, rollShop, rollMaterial, rollChest, rollKillDrops, rollBig, bigChance, type Reward } from '../dungeon/rewards';
@@ -182,6 +185,12 @@ function pickByBudget(rng: Rng, kinds: EnemyKind[], budget: number): EnemyKind[]
 }
 const AREA_NAME = (id: string) => (isHadal(id) ? biomeDef(id).name : AREA_LIST.find((a) => a.id === id)?.name ?? biomeDef(id).name);
 const FAR = 1e9;
+/** v8g C10: the controls a cinematic hands the blobfish (nothing pressed) */
+const MUTED = {
+  down: new Set<string>(), pressed: new Set<string>(), released: new Set<string>(), mouse: { x: 0, y: 0, nx: 0, ny: 0, wheel: 0, moved: false, inside: true },
+  touchMode: false, stick: null, aimStick: null, lastKeyboard: 0, lastMouse: 0, touch: null,
+  held: () => false, hit: () => false, up: () => false, key: () => false, keyHit: () => false, anyHit: () => false, axis: () => ({ x: 0, y: 0 }),
+};
 
 export class DungeonScreen implements Screen {
   /** dev / tests: the level generator and the route graph (console: dungeon.constructor.dev.genLevel({...})) */
@@ -266,6 +275,8 @@ export class DungeonScreen implements Screen {
   private deadT = -1;
   /** v8h R10: the soulslike death moment (real-time clock: the world runs slowed under it) */
   private death: { dm: DeathMoment; t0: number } | null = null;
+  /** v8g C10: the area / boss intro cinematics (console: dungeon.cine) */
+  cine = new CineDirector();
   private ended = false;
   private god = false;
   private dev: URLSearchParams | null = null;
@@ -330,7 +341,7 @@ export class DungeonScreen implements Screen {
   enter(data?: unknown) {
     const d = (data ?? {}) as DungeonEnter;
     this.ended = false; this.paused = false; this.seq = []; this.deadT = -1; this.death?.dm.dispose(); this.death = null; this.killer = null; this.mail = null; this.phase = 'play'; this.summary = null;
-    this.arrive = null;
+    this.arrive = null; this.cine.stop();
     this.game.timeScale = 1;
     POST.uDesat.value = 0; POST.uPulse.value = 0; POST.uFade.value = 0;
     let q = new URLSearchParams(location.search);
@@ -356,6 +367,7 @@ export class DungeonScreen implements Screen {
   }
 
   exit() {
+    this.cine.stop();
     this.ambience?.stop(); this.ambience = null;
     this.teardownLevel();
     this.world?.clear();
@@ -626,16 +638,49 @@ export class DungeonScreen implements Screen {
     // the area card (the HUD's big title, stamped in letter by letter): the place, then the stage of the voyage, how far
     // from home and the zone (the gauge keeps the live depth)
     const dTop = Math.round(depthOf(plan, plan.base));
-    if (!(i === 0 && !save && this.arrive?.title)) this.after(0.6, () => {
-      const deeper = i >= this.planned;
-      const farM = Math.round(plan.far0 / 10) * 10;
-      const stage = deeper ? 'THE DEEP' : `STAGE ${i + 1} OF ${this.planned}`;
-      const R = routeOf(plan.route);
-      const sub = i === 0 && farM === 0 ? `${stage} - OUTSIDE YOUR FRONT DOOR` : plan.route !== 'main' ? `${stage} - ${R.note} - ${farM} M FROM HOME` : `${stage} - ${farM} M FROM HOME - ${ZONE_NAME[zoneOf(dTop)]}`;
-      this.hud.l.areaCard(AREA_NAME(area).toUpperCase(), sub, deeper ? '#ff9a84' : '#f3e7c9');
-      this.game.addShake(0.15);
-    });
-    audio.play('jin_biome', { vol: 0.5 });
+    const deeper = i >= this.planned;
+    const farM = Math.round(plan.far0 / 10) * 10;
+    const stage = deeper ? 'THE DEEP' : `STAGE ${i + 1} OF ${this.planned}`;
+    const R = routeOf(plan.route);
+    const sub = i === 0 && farM === 0 ? `${stage} - OUTSIDE YOUR FRONT DOOR` : plan.route !== 'main' ? `${stage} - ${R.note} - ${farM} M FROM HOME` : `${stage} - ${farM} M FROM HOME - ${ZONE_NAME[zoneOf(dTop)]}`;
+    // v8g C10: entering a new area plays its intro cinematic (src/cine): the full flyover the first time, a short
+    // banner on a repeat visit. Not in the boss gallery, not on a resume, not after the swim-out's own title card,
+    // not on a dev jump (?cine=full | short forces it; ?cine=0 turns it off)
+    this.cine.stop();
+    const force = this.dev?.get('cine') ?? new URLSearchParams(location.search).get('cine');
+    const devAt = this.tally.floors === 0 && !!this.dev?.get('at');
+    const want = force === '0' ? false : force === 'full' || force === 'short' ? true : !this.gallery && !save && !devAt && !(i === 0 && this.arrive);
+    if (want) {
+      const short = force === 'short' || (force !== 'full' && areaSeen(area));
+      markAreaSeen(area);
+      this.cine.play(areaIntroPlan(this.areaIntroInfo(area, short, stage, `${(AREA_LIST.find((a) => a.id === area)?.desc ?? AREA_LINES[area] ?? '').replace(/\.$/, '')}${farM ? `  -  ${farM} M FROM HOME` : ''}`)));
+    } else {
+      if (!(i === 0 && !save && this.arrive?.title) && !this.gallery && this.dev?.get('at') !== 'boss') this.after(0.6, () => {
+        this.hud.l.areaCard(AREA_NAME(area).toUpperCase(), sub, deeper ? '#ff9a84' : '#f3e7c9');
+        this.game.addShake(0.15);
+      });
+      audio.play('jin_biome', { vol: 0.5 });
+    }
+  }
+
+  /** v8g C10: the level's points for the area intro: the arrival, a landmark ahead, the boss's lair (or the way on) */
+  private areaIntroInfo(area: string, short: boolean, sub: string, caption: string): AreaIntroInfo {
+    const plan = this.plan, T = this.level!.terrain;
+    const sx = this.player.x;
+    const floorY = (x: number) => T.floorUnder(clamp(x, 1, plan.W - 1), plan.top);
+    const start = { x: sx, y: Math.max(floorY(sx) + 3, Math.min(this.player.y, plan.top - 2)) };
+    const bossA = plan.arenas.find((q) => q.kind === 'boss');
+    const order = ['shop', 'post', 'treasure', 'secret', 'challenge'];
+    const pois = plan.pois.filter((q) => q.x > sx + 14 && (!bossA || q.x < bossA.x0 - 8) && order.includes(q.kind)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.x - b.x);
+    let lm: { x: number; y: number } | null = pois[0] ? { x: pois[0].x, y: floorY(pois[0].x) + 2.5 } : null;
+    if (!lm && plan.vistas.length) { const vx = plan.vistas.find((v) => v > sx + 12) ?? plan.vistas[0]; lm = { x: vx, y: floorY(vx) + 3 }; }
+    if (!lm && plan.forks.length) { const f = plan.forks.find((q) => q.x > sx + 12); if (f) lm = { x: f.x, y: floorY(f.x) + 3 }; }
+    const ex = plan.exits[0];
+    const lair = bossA ? { x: (bossA.x0 + bossA.x1) / 2, y: bossA.floor + 3 } : ex ? { x: (ex.x0 + ex.x1) / 2, y: ex.top + 3 } : null;
+    return {
+      area, base: baseOf(area), name: AREA_NAME(area), sub, caption, short, start, landmark: lm, lair, lairIsBoss: !!bossA,
+      onCut: () => { this.game.post.cut?.(); },
+    };
   }
 
   /**
@@ -884,6 +929,8 @@ export class DungeonScreen implements Screen {
         this.bossNote = `${tag}${this.attemptN > 1 ? `ATTEMPT ${this.attemptN}` : ''}`.replace(/ - $/, '');
         audio.play('boss_growl', { vol: 0.7 }); audio.play('roar1', { vol: 0.4 });
         this.game.addShake(0.4);
+        // v8g C10: the boss intro cinematic (the camera onto the boss through its roar, its name banner, then the bar)
+        this.bossIntro(b);
       });
       return;
     }
@@ -906,6 +953,42 @@ export class DungeonScreen implements Screen {
       f.pending.push({ t: 0.8 + i * 0.15, kind: e.kind, x: pos.x, y: pos.y, elite: e.elite });
       this.after(0.3 + i * 0.15, () => { if (this.fight === f) this.world.fx.emit('silt', pos.x, pos.y, { n: 10, spread: 0.6, speed: 0.6, life: 1.4, size: 0.5, size1: 1.3, color: new THREE.Color(lvl.a.pal.silt), alpha: 0.55, drag: 2 }); });
     });
+  }
+
+  /** v8g C10: the camera swings onto the boss (its own intro pose plays, held while the cinematic runs), its cloth
+   *  name banner drops and unrolls, then is yanked down as the 3D boss bar builds in. Short on a retry and in the rush. */
+  private bossIntro(b: BossEntity) {
+    const force = new URLSearchParams(location.search).get('cine');
+    if (force === '0') return;
+    const def = bossDef(b.bossId);
+    const obj = (b as BossEntity & { obj?: THREE.Object3D }).obj;
+    let cx = b.x, cy = b.y, rad = Math.max(1.2, b.r ?? 1.5);
+    if (obj) {
+      // the body's own meshes near it (helpers, lines and far-flung parts don't count; a forty-metre siphonophore
+      // is framed by its float end)
+      obj.updateMatrixWorld(true);
+      const box = new THREE.Box3(), mb = new THREE.Box3(), mc = new THREE.Vector3();
+      obj.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !m.visible || !m.geometry) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        mb.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+        mb.getCenter(mc);
+        if (Math.abs(mc.x - b.x) < 9 && Math.abs(mc.y - b.y) < 9) box.union(mb);
+      });
+      if (!box.isEmpty()) {
+        const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+        cx = c.x; cy = c.y; rad = Math.max(rad, Math.min(6, Math.max(sz.x, sz.y) * 0.5));
+      }
+    }
+    const a = this.fight?.arena;
+    if (a) { cx = clamp(cx, a.x0 + 2, a.x1 - 2); cy = clamp(cy, a.floor + 1, a.top - 1); }
+    const short = force === 'short' || (force !== 'full' && (this.attemptN > 1 || (!!this.gallery?.rush && this.gallery.i > 0)));
+    this.cine.play(bossIntroPlan({
+      name: def?.name ?? b.bar().name, title: def?.title ?? b.bar().title, danger: def?.danger ?? 3, short, water: !this.plan.beach,
+      center: { x: cx, y: cy }, radius: rad, side: this.player.x < cx ? -1 : 1,
+      onCut: () => this.game.post.cut?.(),
+    }));
   }
 
   private spawnPoint(rng: Rng, kind: EnemyKind, a: { x0: number; x1: number; floor: number; top: number }, px: number): { x: number; y: number } {
@@ -1904,7 +1987,7 @@ export class DungeonScreen implements Screen {
     if (this.retryPanel && !this.ended) { this.updateRetry(dt); return; }
     if (!w || !lvl || this.ended) return;
     // ---- pause
-    if (inp.hit('pause') && !this.mail && this.phase !== 'dead' && this.phase !== 'descend') { this.paused = !this.paused; audio.play(this.paused ? 'k_open1' : 'k_close1', { vol: 0.5, dry: true }); }
+    if (inp.hit('pause') && !this.mail && this.phase !== 'dead' && this.phase !== 'descend' && !this.cine.active) { this.paused = !this.paused; audio.play(this.paused ? 'k_open1' : 'k_close1', { vol: 0.5, dry: true }); }
     this.game.cursor = this.paused || this.mail ? 'none' : 'aim';
     if (this.paused) {
       const c = this.hud.draw(dt, this.hudState(null), inp);
@@ -1925,7 +2008,15 @@ export class DungeonScreen implements Screen {
     const L = this.level;
     // ---- the blobfish (frozen while the mail picker is up)
     if (this.god) p.hp = p.maxHp;
-    if (!this.mail) p.update(dt, w);
+    // v8g C10: a cinematic holds the controls (any press skips it) and nothing can hurt the blobfish meanwhile
+    this.cine.update(dt, inp);
+    const held = this.cine.active && this.cine.weight > 0.05;
+    w.god = this.god || this.cine.active;
+    if (held) this.holdBoss();
+    if (!this.mail) {
+      if (held) { const g = this.game as unknown as { input: Input }; g.input = MUTED as unknown as Input; try { p.update(dt, w); } finally { g.input = inp; } }
+      else p.update(dt, w);
+    }
     const spd = Math.hypot(p.vx, p.vy);
     this.wakeT -= dt;
     if (p.alive && spd > 1.4 && this.wakeT <= 0) { this.wakeT = 0.07; w.fx.wake(p.x - (p.vx / spd) * p.r, p.y - (p.vy / spd) * p.r, { x: p.vx, y: p.vy }, spd / 5); }
@@ -1937,7 +2028,7 @@ export class DungeonScreen implements Screen {
       if (!e.alive) { e.dispose?.(w); e.obj?.removeFromParent(); w.entities.splice(i, 1); }
     }
     // ---- the level
-    L.update(dt, this.camLook.x);
+    L.update(dt, this.cine.focusX(this.camLook.x));
     this.beach?.update(dt, this.camLook.x);
     // a boss that relights the level after it updated its lamps (v8: the whale shark's stomach)
     (this.fight?.boss as (BossEntity & { afterLevel?(): void }) | null | undefined)?.afterLevel?.();
@@ -1979,7 +2070,7 @@ export class DungeonScreen implements Screen {
     // ---- camera, water, fx
     this.updateArrival(dt);
     this.updateCamera(dt);
-    w.water.update(this.game.renderer, dt, this.camLook.x);
+    w.water.update(this.game.renderer, dt, this.cine.focusX(this.camLook.x));
     w.fx.update(dt);
     w.text.update(dt);
     this.t3d.update(dt, this.camera);
@@ -1997,7 +2088,7 @@ export class DungeonScreen implements Screen {
     // ---- HUD (+ the dialogue bubbles on the same layer)
     this.dlg.update(dt, this.mail ? null : inp);
     this.updateSignTag(dt, prompt);
-    const act = this.hud.draw(dt, this.hudState(prompt), inp, (ui) => { this.dlg.draw(); this.drawSignTag(ui); if (this.death) this.death.dm.draw(ui, (performance.now() - this.death.t0) / 1000); });
+    const act = this.hud.draw(dt, this.hudState(this.cine.hudHidden ? null : prompt), inp, (ui) => { this.dlg.draw(); this.drawSignTag(ui); this.cine.drawUi(ui); if (this.death) this.death.dm.draw(ui, (performance.now() - this.death.t0) / 1000, this.player ? this.anchor(this.player.x, this.player.y) : null); });
     if (act?.startsWith('mail:')) this.mailAction(act);
     this.bar.visible = false; // replaced by the HUD's hand of skill cards (HudData.skills)
     this.bar.update(dt, p.skillHud());
@@ -2164,10 +2255,20 @@ export class DungeonScreen implements Screen {
     const sh = this.game.shakeOffset();
     // (the beach: up over the sand looking down on it, so the land reads as a top you bounce along)
     const up = this.plan.beach && !this.fight?.boss ? 3.4 : this.plan.beach ? 4.4 : 0.8;
-    this.camera.position.set(this.camLook.x + sh.x, this.camLook.y + up + sh.y, this.camDist);
-    this.camera.lookAt(this.camLook.x + sh.x * 0.5, this.camLook.y + sh.y * 0.5, 0);
+    const cp = this.v.set(this.camLook.x + sh.x, this.camLook.y + up + sh.y, this.camDist), cl = this.camL.set(this.camLook.x + sh.x * 0.5, this.camLook.y + sh.y * 0.5, 0);
+    // v8g C10: a cinematic's camera, blended over the game camera
+    this.cine.pose(cp, cl);
+    this.camera.position.copy(cp);
+    this.camera.lookAt(cl);
     this.camera.updateMatrixWorld();
-    this.light.follow(this.camLook.x, this.camLook.y);
+    this.light.follow(this.cine.focusX(this.camLook.x), this.cine.focusY(this.camLook.y));
+  }
+
+  private camL = new THREE.Vector3();
+  /** while an intro plays the boss holds its intro pose (it doesn't start fighting under the banner) */
+  private holdBoss() {
+    const b = this.fight?.boss as (BossEntity & { state?: string; st?: number }) | null | undefined;
+    if (b && b.state === 'intro' && typeof b.st === 'number') b.st = Math.min(b.st, 2.45);
   }
 
   private anchor(x: number, y: number, z = 0): HudAnchor {
@@ -2197,7 +2298,7 @@ export class DungeonScreen implements Screen {
     const p = this.player;
     const combat = (p as unknown as { combat?: { hud?: () => PlayerCombatHud } }).combat?.hud?.() ?? null;
     const cells = packCells(this.run);
-    const boss = this.fight?.boss && !this.fight.bossDone ? this.fight.boss.bar() : null;
+    const boss = this.fight?.boss && !this.fight.bossDone && this.cine.barReady ? this.fight.boss.bar() : null;
     // metres from home: shown next to the depth gauge (data.far). v6: no strip map; the nav plate gets the place
     // (data.place: the area, the stage and the route; set loosely so it works whether HudData declares it or not)
     const journey = { far: Math.round(this.farNow()) };
@@ -2207,7 +2308,7 @@ export class DungeonScreen implements Screen {
         hp: p.hp, maxHp: p.maxHp, combat, mana: p.mana, maxMana: p.maxMana,
         pearls: this.run.coins, keys: this.keys, bombs: this.bombs,
         pack: { used: cells.used, total: cells.total, full: cells.free <= 0 },
-        boss, hidden: this.phase === 'done' || this.desc?.stage === 'surface',
+        boss, hidden: this.phase === 'done' || this.desc?.stage === 'surface' || this.cine.hudHidden || !!this.death,
         // the skills are a hand of 3D cards in L's HUD (the old 2D SkillBar overlay stays hidden)
         skills: p.skillHud(),
         fight: !!this.fight,

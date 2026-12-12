@@ -3,7 +3,7 @@
 // the boss's framing; everything here is in world units and seconds.
 import * as THREE from 'three';
 import type { CinePlan, CineShot } from './director';
-import type { BannerStyleId } from './paint';
+import type { BannerStyleId } from './banner';
 import type { VfxMode } from './vfx';
 import { audio } from '../audio/audio';
 
@@ -29,6 +29,13 @@ function seenSet(): Set<string> { try { return new Set(JSON.parse(localStorage.g
 export function areaSeen(id: string) { return seenSet().has(id); }
 export function markAreaSeen(id: string) { try { const s = seenSet(); s.add(id); localStorage.setItem(KEY, JSON.stringify([...s])); } catch { /* private window: always the full cut */ } }
 
+/** a line for the caption where the area list has none (the beach's three, the hadal remixes) */
+export const AREA_LINES: Record<string, string> = {
+  'beach:shallows': 'Warm tide pools, crabs and nosy gulls', 'beach:shore': 'Driftwood, tangled nets and the long walk inland',
+  'beach:dunes': 'Sandcastles, a man with a metal detector', 'hadal:vents': 'Black smokers. The water itself is boiling',
+  'hadal:trench': 'Down past where the light gave up', 'hadal:bones': 'Whale falls, picked white', 'hadal:crystal': 'Glass caves that hum when you swim by',
+};
+
 export interface AreaIntroInfo {
   area: string; base: string; name: string; sub: string; caption: string; short: boolean;
   /** the arrival, the landmark ahead, the boss's lair (or the way on) */
@@ -44,7 +51,7 @@ export function areaIntroPlan(o: AreaIntroInfo): CinePlan {
     return {
       kind: 'area', short: true, dur: 1.75, inAt: 0.35, returnAt: 1.2,
       shots: [{ t0: 0, t1: 1.75, rel: true, p0: V(0, 0.8, -2.2), p1: V(0, 0.4, -3), l0: V(0, 0.4, 0), l1: V(0, 0.3, 0) }],
-      banner: { style: look.style, name: o.name, sub: o.sub, water, quick: true, at: 0, leaveAt: 1.0, leave: 'up', scale: 0.82, seed: o.name.length },
+      banner: { style: look.style, name: o.name, sub: o.sub, water, quick: true, at: 0, leaveAt: 1.0, leave: 'up', seed: o.name.length },
       vfx: look.vfx, tint: look.tint, letterbox: 0.6, onCut: o.onCut,
       cues: [{ t: 0, fn: () => audio.play('jin_biome', { vol: 0.4 }) }],
     };
@@ -61,7 +68,7 @@ export function areaIntroPlan(o: AreaIntroInfo): CinePlan {
   }
   // the lair: far, dark, a slow push in
   const B = o.lair ?? { x: S.x + 30, y: S.y };
-  shots.push({ t0: 3.45, t1: 4.55, p0: V(B.x - 6, B.y + 3.4, 33), p1: V(B.x - 3.5, B.y + 2.4, 25.5), l0: V(B.x, B.y + 1.6, 0), l1: V(B.x + 0.5, B.y + 1.2, 0), dark: o.lairIsBoss ? 0.32 : 0.12 });
+  shots.push({ t0: 3.45, t1: 4.55, p0: V(B.x - 6, B.y + 3.4, 33), p1: V(B.x - 3.5, B.y + 2.4, 25.5), l0: V(B.x, B.y + 1.6, 0), l1: V(B.x + 0.5, B.y + 1.2, 0), dark: o.lairIsBoss ? 0.42 : 0.15 });
   // back to the blobfish: a cut in from up and back, settling into the game camera
   shots.push({ t0: 4.55, t1: 5.6, rel: true, p0: V(-1.8, 2.6, 8), p1: V(0, 0.4, 1.2), l0: V(1.2, 0.4, 0), l1: V(0, 0, 0) });
   return {
@@ -85,11 +92,11 @@ export interface BossIntroInfo {
 
 export function bossIntroPlan(o: BossIntroInfo): CinePlan {
   const C = o.center, r = Math.max(0.8, o.radius);
-  const dist = Math.max(9.5, Math.min(26, r * 4.4));
+  const dist = Math.max(11, Math.min(28, r * 5.3));
   // frame the boss in the lower half (the banner hangs in the upper)
   const ly = C.y + dist * 0.1;
   const s = o.side;
-  const banner = { style: 'boss' as const, name: o.name, sub: o.title, water: o.water, skulls: o.danger, scale: 0.84, seed: o.name.length * 3 };
+  const banner = { style: 'boss' as const, name: o.name, sub: o.title, water: o.water, skulls: o.danger, seed: o.name.length * 3 };
   if (o.short) {
     return {
       kind: 'boss', short: true, dur: 1.6, inAt: 0.3, returnAt: 1.15,

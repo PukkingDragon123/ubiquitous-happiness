@@ -2,21 +2,22 @@
 // blobfish's controls are held and it can't be hurt):
 //   AREA INTRO (entering a new biome / area, ~5.4 s; a repeat visit ~1.6 s)
 //     letterbox in -> an establishing crane over the arrival -> a cut to a landmark (a low dolly) -> a cut to the boss's
-//     lair, darkened, a rumble -> back to the blobfish, easing into the game camera. Over it a CLOTH BANNER drops in on
-//     its ropes and unrolls the area's name (src/cine/banner.ts), ripples, and flies off; painted motes, bubbles, light
-//     shafts (gulls on the beach) drift through the frame; a music sting; a caption floats in the lower bar.
+//     lair, darkened, a rumble -> back to the blobfish, easing into the game camera. Over it, in 2D pixel art on the UI's
+//     pixel grid, a CLOTH BANNER drops in on its ropes and unrolls the area's name (src/cine/banner.ts: a 2D verlet
+//     sheet rasterised with a hand-picked palette), ripples, and flies off; pixel motes, bubbles, god rays (gulls on the
+//     beach: src/cine/vfx.ts) drift through the frame; a music sting; a caption floats in the lower bar.
 //   BOSS INTRO (~3.6 s; a retry / the rush ~1.5 s)
 //     the camera swings onto the boss through its roar / signature pose (its own intro animation, held while the
 //     cinematic runs), the boss's name banner (title and epithet, danger skulls) drops and unrolls, then is yanked down
 //     out of frame as the boss's 3D bar builds in (the hand-off: barReady).
 //   Any key, click or tap skips: the banner leaves at once and the camera eases home in ~0.45 s.
 //
-//   const cd = new CineDirector(); overlay.add(cd.rig)
+//   const cd = new CineDirector();
 //   cd.play(plan); each frame: cd.update(dt, input); cd.pose(pos, look) after the game camera is worked out (blends it);
-//   cd.sync(camera) once the camera is placed (the banner and the VFX ride with it); cd.drawUi(ui) on the HUD layer.
+//   cd.drawUi(ui) on the HUD's PixelUI (the banner, the VFX, the caption, the skip hint).
 import * as THREE from 'three';
-import { ClothBanner, type BannerOpts, type LeaveKind } from './banner';
-import { CineVfx, type VfxMode } from './vfx';
+import { PixelBanner, type BannerOpts, type LeaveKind } from './banner';
+import { PixelVfx, type VfxMode } from './vfx';
 import { POST } from '../gfx/post';
 import type { Input } from '../core/input';
 import { PixelUI } from '../ui/pixel/ui';
@@ -38,7 +39,7 @@ export interface CinePlan {
   /** from here the camera eases back to the game camera, done at dur */
   returnAt: number;
   shots: CineShot[];
-  banner: BannerOpts & { at: number; leaveAt: number; leave: LeaveKind; scale?: number };
+  banner: BannerOpts & { at: number; leaveAt: number; leave: LeaveKind };
   vfx: VfxMode | null; tint?: string;
   /** letterbox strength 0..1 */
   letterbox: number;
@@ -52,20 +53,17 @@ const ss = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min
 const easeIO = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
 
 export class CineDirector {
-  /** camera space: copies the camera's transform every frame (add it to an overlay drawn with that camera) */
-  rig = new THREE.Group();
   plan: CinePlan | null = null;
   t = 0;
-  private banner: ClothBanner | null = null;
-  private vfx: CineVfx | null = null;
+  private banner: PixelBanner | null = null;
+  private vfx: PixelVfx | null = null;
+  private dt = 1 / 60;
   private shotI = -1;
   private skipT = -1;
   private wSkip = 1; private lbSkip = 1;
   private cued = new Set<number>();
   private fired = false;
   private pos = new THREE.Vector3(); private look = new THREE.Vector3();
-  private bannerHolder = new THREE.Group();
-  constructor() { this.rig.name = 'cineRig'; this.rig.add(this.bannerHolder); this.rig.visible = false; }
 
   get active() { return !!this.plan; }
   get kind() { return this.plan?.kind ?? null; }
@@ -88,8 +86,7 @@ export class CineDirector {
   play(plan: CinePlan) {
     this.stop();
     this.plan = plan; this.t = 0; this.shotI = -1; this.skipT = -1; this.cued.clear(); this.fired = false;
-    this.rig.visible = true;
-    if (plan.vfx) { this.vfx = new CineVfx(plan.vfx, plan.tint); this.rig.add(this.vfx.group); this.vfx.show(true); }
+    if (plan.vfx) { this.vfx = new PixelVfx(plan.vfx, plan.tint); this.vfx.show(true); }
   }
   /** cut it short (any key / click / tap) */
   skip() {
@@ -103,15 +100,14 @@ export class CineDirector {
     if (this.plan) POST.uLetterbox.value = 0;
     if (this.plan?.shots.some((s) => s.dark)) { POST.uFade.value = 0; POST.uFadeCol.value.set('#000000'); }
     this.plan = null;
-    this.banner?.dispose(); this.banner = null;
-    this.vfx?.dispose(); this.vfx = null;
-    this.rig.visible = false;
+    this.banner = null;
+    this.vfx = null;
   }
 
   update(dt: number, inp: Input | null) {
     const p = this.plan;
     if (!p) return;
-    this.t += dt;
+    this.t += dt; this.dt = dt;
     if (this.skipT >= 0) this.skipT += dt;
     // any key, click or tap (a beat in, so the press that opened the area doesn't skip it)
     if (inp && this.skipT < 0 && this.t > 0.2 && inp.anyHit()) this.skip();
@@ -121,13 +117,11 @@ export class CineDirector {
     const B = p.banner;
     if (!this.banner && !this.fired && this.t >= B.at && this.skipT < 0) {
       this.fired = true;
-      this.banner = new ClothBanner(B);
-      this.bannerHolder.add(this.banner.group);
+      this.banner = new PixelBanner(B);
     }
     if (this.banner) {
       if (this.t >= B.leaveAt && !this.banner.leavingNow) this.banner.leave(B.leave);
-      this.banner.update(dt);
-      if (this.banner.done) { this.banner.dispose(); this.banner = null; }
+      if (this.banner.done) this.banner = null;
     }
     if (this.t > p.returnAt - 0.3) this.vfx?.show(false);
     // letterbox: eases in, out over the return
@@ -136,7 +130,7 @@ export class CineDirector {
     // the lair's dark wash
     const sh = this.shotAt(this.t);
     const dk = sh?.dark && this.skipT < 0 ? sh.dark * ss(sh.t0, sh.t0 + 0.25, this.t) * (1 - ss(sh.t1 - 0.15, sh.t1, this.t)) : 0;
-    if (p.shots.some((s) => s.dark)) { POST.uFadeCol.value.set('#0c0410'); POST.uFade.value = dk; }
+    if (p.shots.some((s) => s.dark)) { POST.uFadeCol.value.set('#1a0614'); POST.uFade.value = dk; }
     // done
     const end = this.skipT >= 0 ? this.skipT > 0.5 && (!this.banner || this.skipT > 1.4) : this.t >= p.dur && !this.banner;
     if (end || this.t > p.dur + 2.5) this.stop();
@@ -164,28 +158,14 @@ export class CineDirector {
     return true;
   }
 
-  /** follow the camera; lay the banner out for this view (just under the top bar, a share of the width) */
-  sync(cam: THREE.PerspectiveCamera, viewH: number) {
-    if (!this.plan) return;
-    this.rig.position.copy(cam.position); this.rig.quaternion.copy(cam.quaternion);
-    const D = 9;
-    const hv = 2 * D * Math.tan((cam.fov * Math.PI) / 360), wv = hv * cam.aspect;
-    const bw = (this.plan.banner.width ?? 4.8) * (this.plan.banner.scale ?? 1);
-    const s = Math.min(this.plan.banner.scale ?? 1, (wv * 0.86) / (this.plan.banner.width ?? 4.8));
-    void bw;
-    const bar = Math.max(0, 1 - cam.aspect / 2.39) * 0.5 * hv;
-    this.bannerHolder.position.set(0, hv / 2 - bar - 0.32 * s, -D);
-    this.bannerHolder.scale.setScalar(s);
-    this.vfx?.update(1 / 60, viewH);
-    this.rig.updateMatrixWorld(true);
-  }
-  /** the VFX step with the real frame time (sync() runs them at a nominal rate otherwise) */
-  tick(dt: number, viewH: number) { this.vfx?.update(dt, viewH); }
-
-  /** the caption in the lower bar and the skip hint (floating, outlined Alagard: no box) */
+  /** the 2D layer: the VFX, the banner (its top centre just under the top bar), the caption in the lower bar and the
+   *  skip hint (floating, outlined Alagard: no box) */
   drawUi(ui: PixelUI) {
     const p = this.plan;
     if (!p) return;
+    const bar0 = Math.max(0, 1 - ui.w / ui.h / 2.39) * 0.5 * ui.h * POST.uLetterbox.value;
+    this.vfx?.draw(ui, this.dt, bar0);
+    if (this.banner) { this.banner.update(this.dt, Math.round(ui.w / 2), Math.round(Math.max(bar0, 4) + 14)); this.banner.draw(ui); }
     const a = (this.skipT >= 0 ? 1 - ss(0, 0.25, this.skipT) : 1) * ss(0.35, 0.8, this.t) * (1 - ss(p.returnAt - 0.3, p.returnAt + 0.1, this.t));
     if (a <= 0.01) return;
     const H = ui.h, W = ui.w;

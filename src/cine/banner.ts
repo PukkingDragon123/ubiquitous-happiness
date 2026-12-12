@@ -1,331 +1,406 @@
-// v8g C10 THE CLOTH BANNER: a hand-painted cloth (src/cine/paint.ts) on a real verlet sheet (src/cine/cloth.ts), its
-// top sleeve pinned along a gnarled driftwood pole that hangs on two ropes from above the frame. It drops in on the
-// ropes with a bounce, UNROLLS (the rows below a falling roll are wrapped round it until the roll passes them), then
-// ripples in the current (or the sea breeze) and swings. Then it leaves: 'fly' (the pins let go left to right and a
-// gust carries the cloth away, tumbling), 'up' (the ropes reel the whole thing up out of frame), or 'down' (it is
-// yanked down out of the bottom of the frame: the boss intro's hand-off to the boss bar).
-// Lit by a stepped cel shader in view space (a warm key, a cool shadow, a dark ink line at the light's terminator and
-// on the silhouettes of the folds), the pole and ropes with an inverted-hull ink line.
+// v8g C10 THE CLOTH BANNER, 2D pixel art (the v8h+ direction: the UI is 2D pixel art). A real 2D verlet cloth
+// (src/cine/cloth2d.ts) in UI pixels, its top sleeve pinned along a gnarled driftwood pole that hangs on two ropes from
+// the top of the frame, RASTERISED IN SOFTWARE onto the HUD's UI pixel grid (one canvas px = one UI px, blown up by the
+// UI's integer scale with nearest pixels): every cell of the sheet is two triangles that map the banner's painted face
+// (palette INDICES, painted pixel by pixel, Alagard at its native 16 px) and pick each pixel's colour from a small
+// hand-picked ramp per palette slot by a light level (the cloth's ripple and how it is pinched or stretched), ordered-
+// dithered between bands; a fold that turns over shows the back of the cloth; a 1 px ink line runs round everything.
+//   drop in on the ropes (a bounce) -> UNROLL (the rolled part is a little pixel scroll that falls, the sheet showing
+//   above it) -> ripple in the current / the breeze and swing -> leave: 'fly' (the pins let go left to right and a gust
+//   carries the cloth away), 'up' (reeled up out of frame) or 'down' (yanked down: the boss bar's hand-off)
 //
-//   const b = new ClothBanner({ style: 'reef', name, sub, width: 4.8 });  rig.add(b.group)  (camera space)
-//   each frame b.update(dt);  b.leave('fly');  b.done -> dispose()
-import * as THREE from 'three';
-import { Cloth } from './cloth';
-import { paintBanner, BANNER_STYLES, type BannerStyleId } from './paint';
+//   const b = new PixelBanner({ style: 'reef', name, sub });  each frame: b.update(dt); b.draw(ui, cx, topY)
+import type { PixelUI } from '../ui/pixel/ui';
+import { Cloth2D } from './cloth2d';
 import { audio } from '../audio/audio';
 
-const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
-
-const VS = /* glsl */ `
-varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vCol;
-attribute vec3 color;
-void main() {
-  vUv = uv;
-  vCol = color;
-  vN = normalize(normalMatrix * normal);
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vV = mv.xyz;
-  gl_Position = projectionMatrix * mv;
-}`;
-const FS = /* glsl */ `
-uniform sampler2D map; uniform float uMode; uniform vec3 uKey; uniform vec3 uInk; uniform vec3 uBack; uniform vec3 uTint;
-uniform float uOpacity; uniform float uTime;
-varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vCol;
-void main() {
-  vec3 N = normalize(vN);
-  bool front = gl_FrontFacing;
-  if (!front) N = -N;
-  vec3 V = normalize(-vV);
-  vec3 col;
-  if (uMode < 0.5) {
-    vec4 tx = texture2D(map, vUv);
-    if (tx.a < 0.5) discard;
-    col = tx.rgb;
-    // the back: the dye seen through the weave, the print a faint mirrored ghost
-    if (!front) col = mix(uBack, texture2D(map, vec2(1.0 - vUv.x, vUv.y)).rgb, 0.18);
-  } else if (uMode < 1.5) {
-    col = vCol;
-  } else {
-    // rope: twisted strands
-    float s = fract(vUv.y * 46.0 + vUv.x * 2.0);
-    col = mix(uTint, uTint * 0.62, smoothstep(0.35, 0.5, s) - smoothstep(0.85, 1.0, s));
-  }
-  vec3 L = normalize(uKey);
-  float ndl = dot(N, L);
-  // three cel bands: warm light, a mid tone, a cool shadow
-  float b = ndl > 0.42 ? 1.0 : ndl > -0.08 ? 0.82 : 0.63;
-  vec3 tint = b > 0.9 ? vec3(1.06, 1.0, 0.92) : b > 0.7 ? vec3(0.97, 0.96, 1.0) : vec3(0.82, 0.86, 1.06);
-  col *= b * tint;
-  // a thin ink line where the light turns
-  float term = 1.0 - smoothstep(0.0, 0.035, abs(ndl + 0.08));
-  col = mix(col, col * 0.55, term * 0.55);
-  // a stepped sheen on the cloth's crests
-  vec3 H = normalize(L + V);
-  float sp = pow(max(dot(N, H), 0.0), 28.0);
-  col += step(0.55, sp) * 0.07 * (uMode < 0.5 ? 1.0 : 0.6);
-  // ink on the silhouettes of the folds (where the cloth turns away)
-  float fr = 1.0 - abs(dot(N, V));
-  col = mix(col, uInk, smoothstep(0.84, 0.96, fr) * 0.8);
-  gl_FragColor = vec4(col, uOpacity);
-}`;
-
-function celMaterial(o: { map?: THREE.Texture; mode: 0 | 1 | 2; ink: string; back?: string; tint?: string }) {
-  return new THREE.ShaderMaterial({
-    vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide, transparent: false,
-    uniforms: {
-      map: { value: o.map ?? null }, uMode: { value: o.mode }, uKey: { value: new THREE.Vector3(-0.45, 0.75, 0.62) },
-      uInk: { value: rgb(o.ink) }, uBack: { value: rgb(o.back ?? '#000000') }, uTint: { value: rgb(o.tint ?? '#c8a070') },
-      uOpacity: { value: 1 }, uTime: { value: 0 },
-    },
-  });
+export type BannerStyleId = 'reef' | 'kelp' | 'graveyard' | 'arctic' | 'abyss' | 'beach' | 'boss' | 'hadal';
+type Emblem = 'shell' | 'frond' | 'anchor' | 'flake' | 'lure' | 'sun' | 'skull' | 'vent';
+type Edge = 'swallow' | 'points' | 'torn';
+interface PixStyle {
+  /** the dyed cloth: deep shadow, shadow, base, light (hand-picked, hue-shifted) */
+  cloth: [string, string, string, string];
+  /** the trim / emblems: shadow, base, light */
+  trim: [string, string, string];
+  ink: string; text: [string, string]; textInk: string; sub: string;
+  /** the back of the cloth (the roll, a fold turned over): shadow, base, light */
+  back: [string, string, string];
+  emblem: Emblem; edge: Edge;
 }
-/** an inverted hull: back faces pushed out along the normals, flat ink */
-function hull(mesh: THREE.Mesh, ink: string, w = 0.016): THREE.Mesh {
-  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(ink), side: THREE.BackSide });
-  m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${w.toFixed(4)};`); };
-  m.customProgramCacheKey = () => `cineHull${w}`;
-  const h = new THREE.Mesh(mesh.geometry, m);
-  h.renderOrder = -1;
-  return h;
-}
-function vtxColor(geo: THREE.BufferGeometry, fn: (x: number, y: number, z: number) => THREE.Color) {
-  const p = geo.getAttribute('position'), cols = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) { const c = fn(p.getX(i), p.getY(i), p.getZ(i)); cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
-  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-}
-const raw = (hex: string) => { const v = rgb(hex); return new THREE.Color(v.x, v.y, v.z); };
+const STYLES: Record<BannerStyleId, PixStyle> = {
+  reef: { cloth: ['#4a1626', '#7c2430', '#b23b34', '#dd6a48'], trim: ['#b0864e', '#f0d49a', '#fff4d0'], ink: '#1e0a12', text: ['#fff6dc', '#ffc75e'], textInk: '#2a0c10', sub: '#ffe6b8', back: ['#40141e', '#682030', '#8a3036'], emblem: 'shell', edge: 'swallow' },
+  kelp: { cloth: ['#10241e', '#1c3c28', '#2f5d34', '#55883e'], trim: ['#8a6a2a', '#dcb458', '#fbe8a0'], ink: '#08120c', text: ['#f6f2cc', '#e2c25e'], textInk: '#0a1608', sub: '#e4e0ae', back: ['#0e1e18', '#183224', '#244a2e'], emblem: 'frond', edge: 'points' },
+  graveyard: { cloth: ['#140c14', '#2a1a24', '#40282e', '#64403c'], trim: ['#7a6a52', '#cdb88c', '#f0e4c4'], ink: '#080408', text: ['#f0e4c2', '#cfa86a'], textInk: '#0a0406', sub: '#d8caa8', back: ['#120a10', '#22161c', '#322228'], emblem: 'anchor', edge: 'torn' },
+  arctic: { cloth: ['#122440', '#203e62', '#2f5e88', '#5a92b8'], trim: ['#8ab0cc', '#e6f4ff', '#ffffff'], ink: '#081428', text: ['#ffffff', '#b8e4ff'], textInk: '#0a1a30', sub: '#dcf0ff', back: ['#10203a', '#1a3456', '#28486c'], emblem: 'flake', edge: 'points' },
+  abyss: { cloth: ['#08061a', '#141030', '#221c48', '#3a3070'], trim: ['#2a8a98', '#5adfe6', '#c8ffff'], ink: '#020208', text: ['#eafcff', '#7ef0ff'], textInk: '#02020a', sub: '#a8eef4', back: ['#06051a', '#100c28', '#1a1438'], emblem: 'lure', edge: 'swallow' },
+  hadal: { cloth: ['#12060e', '#2a0e1e', '#481a30', '#72304a'], trim: ['#a8502c', '#ff9a5a', '#ffd8a8'], ink: '#060204', text: ['#fff0e0', '#ffb070'], textInk: '#0a0306', sub: '#ffd8b8', back: ['#10060c', '#200a18', '#301222'], emblem: 'vent', edge: 'torn' },
+  beach: { cloth: ['#7a3a12', '#b8661e', '#e09a30', '#f8c858'], trim: ['#1a5e6a', '#2e98a6', '#9ae8e8'], ink: '#2a1206', text: ['#fffaf0', '#fff0a8'], textInk: '#4a1e08', sub: '#fff2d0', back: ['#6a3210', '#94521a', '#b87028'], emblem: 'sun', edge: 'swallow' },
+  boss: { cloth: ['#1a040a', '#3a0a14', '#62141e', '#902a2c'], trim: ['#9a6a24', '#e2b250', '#fff0b0'], ink: '#0a0204', text: ['#fff2cc', '#f2b440'], textInk: '#140306', sub: '#f4ddb0', back: ['#16040a', '#2e0810', '#46101a'], emblem: 'skull', edge: 'torn' },
+};
 
-/** a gnarled driftwood pole along x (length L), knots and a forked twig, pale grain streaks */
-function driftwood(L: number, seed: number): THREE.Group {
-  const g = new THREE.Group();
-  const geo = new THREE.CylinderGeometry(0.075, 0.062, L, 9, 18, false);
-  geo.rotateZ(Math.PI / 2);
-  const p = geo.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const a = Math.atan2(z, y);
-    const bump = 1 + Math.sin(x * 7.1 + seed) * 0.12 + Math.sin(a * 3 + x * 2.3) * 0.08 + Math.exp(-((x - L * 0.18) ** 2) * 40) * 0.35 + Math.exp(-((x + L * 0.3) ** 2) * 60) * 0.25;
-    const bend = Math.sin((x / L) * Math.PI) * 0.05;
-    p.setXYZ(i, x, y * bump + bend, z * bump);
-  }
-  geo.computeVertexNormals();
-  vtxColor(geo, (x, y, z) => {
-    const a = Math.atan2(z, y);
-    const streak = Math.sin(a * 5 + x * 0.8) * 0.5 + 0.5;
-    const c = raw('#8a6a4c').lerp(raw('#c8ab86'), streak * 0.55);
-    if (Math.abs(x - L * 0.18) < 0.06 || Math.abs(x + L * 0.3) < 0.05) c.lerp(raw('#4a3424'), 0.6);
-    return c;
-  });
-  const mat = celMaterial({ mode: 1, ink: '#20140c' });
-  const pole = new THREE.Mesh(geo, mat);
-  g.add(hull(pole, '#1c120a', 0.014), pole);
-  // a forked twig off the right end
-  const tw = new THREE.CylinderGeometry(0.018, 0.04, 0.5, 6, 1);
-  tw.translate(0, 0.25, 0);
-  vtxColor(tw, () => raw('#9a7a58'));
-  const twig = new THREE.Mesh(tw, mat);
-  twig.position.set(L / 2 - 0.05, 0.02, 0); twig.rotation.z = -0.9;
-  twig.add(hull(twig, '#1c120a', 0.012));
-  g.add(twig);
-  return g;
-}
+// palette slots of the painted face (0 = no cloth)
+const S_CLOTH = 1, S_DYE = 2, S_TRIM = 3, S_INK = 4, S_TXT0 = 5, S_TXT1 = 6, S_TINK = 7, S_SUB = 8, S_SLEEVE = 9, S_EMB = 10, S_EMBHI = 11, S_DARK = 12;
 
-export type LeaveKind = 'fly' | 'up' | 'down';
+// little pixel emblems: o = trim, + = trim light, x = ink; an ink ring is added round them
+const EMBLEMS: Record<Emblem, string[]> = {
+  shell: ['...ooooo...', '..o+o+o+o..', '.o+o+o+o+o.', 'o+o+o+o+o+o', 'o+o+o+o+o+o', '.oo+o+o+oo.', '..oo+o+oo..', '...ooooo...', '....o.o....'],
+  frond: ['...o...', '..o+o..', '..o+o..', '.o+oo..', '.o+o...', '..o+o..', '..oo+o.', '...o+o.', '..o+o..', '.o+oo..', '.oo+...', '..o....'],
+  anchor: ['....ooo....', '....oxo....', '....ooo....', '..ooooooo..', '.....o.....', '.....o.....', '.....o.....', 'o....o....o', 'oo...o...oo', '.oo..o..oo.', '..ooooooo..', '....ooo....'],
+  flake: ['.....o.....', '..o..o..o..', '...o.o.o...', '....o+o....', '.o..o+o..o.', 'ooooo+ooooo', '.o..o+o..o.', '....o+o....', '...o.o.o...', '..o..o..o..', '.....o.....'],
+  lure: ['......ooo', '.....o...', '....o....', '....o....', '...o.....', '..ooo....', '.o+++o...', 'o++++oo..', 'o+++++o..', '.o+++o...', '..ooo....'],
+  sun: ['.o...o...o.', '..o..o..o..', '...ooooo...', 'oo.o+++o.oo', '...o+x+o...', '..oo+++oo..', '...ox+xo...', 'oo.oo+oo.oo', '...ooooo...', '..o..o..o..', '.o...o...o.'],
+  skull: ['..ooooo..', '.o+++++o.', 'o+++++++o', 'o+xx+xx+o', 'o+xx+xx+o', '.o+++++o.', '..o+x+o..', '..o+o+o..', '...ooo...'],
+  vent: ['...o.....', '..o+o....', '...o..o..', '.....o+o.', '..o...o..', '.ooooo...', '.o+++o...', 'o++++oo..', 'o+++++o..', 'ooooooo..'],
+};
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16 - 0.5);
+function hex32(h: string): number {
+  const n = parseInt(h.slice(1), 16);
+  return (255 << 24) | ((n & 255) << 16) | (((n >> 8) & 255) << 8) | ((n >> 16) & 255);
+}
+function rnd(seed: number) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+
+/** Alagard at its native 16 px, read back as a 1-bit mask (it lands on whole pixels at 16 px) */
+let textCv: HTMLCanvasElement | null = null;
+function textMask(s: string): { w: number; h: number; m: Uint8Array; cap: number } {
+  textCv ??= document.createElement('canvas');
+  const c = textCv.getContext('2d', { willReadFrequently: true })!;
+  c.font = "16px 'Alagard'";
+  const w = Math.max(1, Math.ceil(c.measureText(s).width)), h = 20;
+  textCv.width = w + 2; textCv.height = h;
+  c.font = "16px 'Alagard'"; c.textBaseline = 'alphabetic'; c.fillStyle = '#fff'; c.imageSmoothingEnabled = false;
+  c.clearRect(0, 0, w + 2, h); c.fillText(s, 1, 15);
+  const d = c.getImageData(0, 0, w + 2, h).data, m = new Uint8Array((w + 2) * h);
+  for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] > 110 ? 1 : 0;
+  return { w: w + 2, h, m, cap: 4 };
+}
 
 export interface BannerOpts {
   style: BannerStyleId; name: string; sub: string;
-  /** cloth width (camera-space metres) */
-  width?: number;
-  /** under water: buoyant, the slow current; else a breeze */
-  water?: boolean;
-  /** quick: drop and unroll fast (a short intro) */
-  quick?: boolean;
-  skulls?: number;
-  seed?: number;
+  water?: boolean; quick?: boolean; skulls?: number; seed?: number;
 }
+export type LeaveKind = 'fly' | 'up' | 'down';
 
-export class ClothBanner {
-  group = new THREE.Group();
+export class PixelBanner {
+  readonly W: number; readonly H: number;
   done = false;
-  private cloth: Cloth;
-  private geo: THREE.PlaneGeometry;
-  private mesh: THREE.Mesh;
-  private pole: THREE.Group;
-  private ropes: THREE.Mesh[] = [];
-  private tex: THREE.CanvasTexture;
+  private st: PixStyle;
+  private face: Uint8Array;
+  private ramps: number[][] = [];
+  private cloth: Cloth2D;
   private t = 0;
   private unroll = 0;
   private leaving: { kind: LeaveKind; t: number } | null = null;
-  private poleP = new THREE.Vector3(0, 3.5, 0);
-  private poleV = new THREE.Vector3();
-  private poleRot = 0; private poleRotV = 0;
-  private w: number; private h: number;
-  private water: boolean;
-  private quick: boolean;
+  private pole = { x: 0, y: -40, vx: 0, vy: 0, rot: 0, rv: 0 };
   private gust = 0;
-  private sounds = new Set<string>();
-  private wind = new THREE.Vector3();
+  private cues = new Set<string>();
+  private cv: HTMLCanvasElement | null = null;
+  private img: ImageData | null = null;
+  private buf: Uint32Array | null = null;
+  private placed = false;
+  private light: Float32Array;
   constructor(private o: BannerOpts) {
-    const W = this.w = o.width ?? 4.8;
-    const CW = 1024, CH = 480;
-    const H = this.h = W * (CH / CW);
-    this.water = o.water ?? true;
-    this.quick = !!o.quick;
-    const st = BANNER_STYLES[o.style];
-    const cv = paintBanner(CW, CH, o.style, o.name, o.sub, o.seed ?? 1, { skulls: o.skulls });
-    const tex = this.tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 4; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
-    // (if the font wasn't ready, paint again once it is)
-    if (typeof document !== 'undefined' && document.fonts && !document.fonts.check("16px 'Alagard'")) {
-      document.fonts.load("16px 'Alagard'").then(() => { const c2 = paintBanner(CW, CH, o.style, o.name, o.sub, o.seed ?? 1, { skulls: o.skulls }); cv.getContext('2d')!.clearRect(0, 0, CW, CH); cv.getContext('2d')!.drawImage(c2, 0, 0); tex.needsUpdate = true; }).catch(() => null);
+    const st = this.st = STYLES[o.style];
+    // ---- size from the words (Alagard 16: ~8 px a letter)
+    const name = textMask(o.name.toUpperCase()), sub = o.sub ? textMask(o.sub.toUpperCase()) : null;
+    const W = this.W = Math.max(150, Math.min(340, Math.max(name.w + 64, (sub?.w ?? 0) + 44)));
+    const H = this.H = (sub ? 64 : 50) + (o.skulls ? 12 : 0);
+    // ---- the ramps: [deep, shadow, base, light] per slot
+    const c = st.cloth, tr = st.trim;
+    const R: Record<number, string[]> = {
+      [S_CLOTH]: c, [S_DYE]: [c[1], c[2], c[3], c[3]], [S_SLEEVE]: [c[0], c[0], c[1], c[2]], [S_DARK]: [c[0], c[0], c[1], c[1]],
+      [S_TRIM]: [tr[0], tr[0], tr[1], tr[2]], [S_EMB]: [tr[0], tr[0], tr[1], tr[1]], [S_EMBHI]: [tr[0], tr[1], tr[2], tr[2]],
+      [S_INK]: [st.ink, st.ink, st.ink, st.ink], [S_TINK]: [st.textInk, st.textInk, st.textInk, st.textInk],
+      [S_TXT0]: [st.text[1], st.text[0], st.text[0], st.text[0]], [S_TXT1]: [st.text[1], st.text[1], st.text[1], st.text[0]],
+      [S_SUB]: [tr[1], st.sub, st.sub, st.sub],
+    };
+    for (let s = 0; s <= 12; s++) this.ramps[s] = (R[s] ?? c).map(hex32);
+    // ---- paint the face (palette indices)
+    const f = this.face = new Uint8Array(W * H);
+    const r = rnd((o.seed ?? 1) * 7919 + W);
+    const hem = new Float32Array(W);
+    for (let x = 0; x < W; x++) {
+      const u = x / (W - 1);
+      if (st.edge === 'swallow') hem[x] = H - 1 - 12 * (1 - Math.abs(2 * u - 1));
+      else if (st.edge === 'points') { const q = (u * 5) % 1; hem[x] = H - 1 - 8 * Math.abs(q * 2 - 1); }
+      else hem[x] = H - 2 - Math.floor(r() * 3) - (r() < 0.08 ? 4 + Math.floor(r() * 6) : 0);
     }
-    const nx = 26, ny = 13;
-    this.cloth = new Cloth(nx, ny, W, H);
-    this.geo = new THREE.PlaneGeometry(W, H, nx - 1, ny - 1);
-    this.mesh = new THREE.Mesh(this.geo, celMaterial({ map: tex, mode: 0, ink: st.ink, back: st.back }));
-    this.mesh.frustumCulled = false;
-    this.pole = driftwood(W + 0.7, (o.seed ?? 1) * 1.7);
-    // two ropes up out of the frame, lashed round the pole
-    const ropeMat = celMaterial({ mode: 2, ink: '#1a1008', tint: '#c9a46c' });
-    for (let i = 0; i < 2; i++) {
-      const rg = new THREE.CylinderGeometry(0.022, 0.022, 1, 6, 1);
-      rg.translate(0, 0.5, 0);
-      const r = new THREE.Mesh(rg, ropeMat);
-      const rh = hull(r, '#1a1008', 0.01);
-      r.add(rh);
-      this.ropes.push(r); this.group.add(r);
-      // the lashing: a few turns of rope round the pole
-      for (let k = 0; k < 3; k++) {
-        const tg = new THREE.TorusGeometry(0.095, 0.022, 5, 10);
-        const t = new THREE.Mesh(tg, ropeMat);
-        t.rotation.y = Math.PI / 2; t.position.set((i ? 1 : -1) * (W / 2 - 0.12) + (k - 1) * 0.05, 0, 0);
-        this.pole.add(t);
+    if (st.edge === 'torn') for (let x = 1; x < W - 1; x++) hem[x] = Math.min(hem[x], (hem[x - 1] + hem[x + 1]) / 2 + 2);
+    const set = (x: number, y: number, s: number) => { if (x >= 0 && y >= 0 && x < W && y < H && f[y * W + x]) f[y * W + x] = s; };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (y <= hem[x]) f[y * W + x] = S_CLOTH;
+    // uneven dye: soft blotches of the lighter dye, dithered at their edges
+    const blobs = Array.from({ length: 9 }, () => ({ x: r() * W, y: r() * H, rr: 14 + r() * 30 }));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let v = 0;
+      for (const b of blobs) v = Math.max(v, 1 - Math.hypot((x - b.x) / b.rr, (y - b.y) / (b.rr * 0.6)));
+      if (v + BAYER[(x & 3) + (y & 3) * 4] * 0.5 > 0.45) set(x, y, S_DYE);
+    }
+    if (o.style === 'beach') for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((x + 4) % 20 < 8) set(x, y, S_DYE);
+    // the trim band, following the hem
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (!f[y * W + x]) continue;
+      const d = Math.min(x, W - 1 - x, Math.floor(hem[x] - y));
+      if (y < 6) continue;
+      if (d === 2 || d === 5) f[y * W + x] = S_DARK;
+      else if (d === 3 || d === 4) f[y * W + x] = S_TRIM;
+    }
+    // the sleeve round the pole, its stitched hem
+    for (let y = 0; y < 6; y++) for (let x = 0; x < W; x++) set(x, y, y === 5 ? ((x >> 1) & 1 ? S_TRIM : S_SLEEVE) : S_SLEEVE);
+    // stains and wear
+    for (let i = 0; i < 8; i++) { const sx = Math.floor(r() * W), sy = 8 + Math.floor(r() * (H - 16)); for (let k = 0; k < 5; k++) set(sx + Math.floor(r() * 3), sy + Math.floor(r() * 2), S_DARK); }
+    // ---- the words: inked, a drop shadow, a two-tone fill (top / bottom of the caps)
+    const stamp = (tm: ReturnType<typeof textMask>, x0: number, y0: number, top: number, bot: number, ink: number) => {
+      const at = (x: number, y: number) => x >= 0 && y >= 0 && x < tm.w && y < tm.h && tm.m[y * tm.w + x] === 1;
+      for (let y = -1; y <= tm.h; y++) for (let x = -1; x <= tm.w; x++) {
+        if (at(x, y)) continue;
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) if (at(x + dx, y + dy)) { near = true; break; }
+        if (near || at(x - 1, y - 1) || at(x - 1, y - 2) || at(x, y - 2)) set(x0 + x, y0 + y, ink);
+      }
+      for (let y = 0; y < tm.h; y++) for (let x = 0; x < tm.w; x++) if (at(x, y)) set(x0 + x, y0 + y, y < 9 ? top : bot);
+    };
+    const nameY = sub ? 9 : 12;
+    stamp(name, Math.round(W / 2 - name.w / 2), nameY, S_TXT0, S_TXT1, S_TINK);
+    // emblems either side of the name
+    const em = EMBLEMS[st.emblem], eh = em.length, ew = em[0].length;
+    const emb = (x0: number, y0: number, flip: boolean) => {
+      const at = (x: number, y: number) => y >= 0 && y < eh && x >= 0 && x < ew && em[y][flip ? ew - 1 - x : x] !== '.';
+      for (let y = -1; y <= eh; y++) for (let x = -1; x <= ew; x++) {
+        if (at(x, y)) { const ch = em[y][flip ? ew - 1 - x : x]; set(x0 + x, y0 + y, ch === '+' ? S_EMBHI : ch === 'x' ? S_INK : S_EMB); continue; }
+        if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) set(x0 + x, y0 + y, S_INK);
+      }
+    };
+    const ey = nameY + 8 - Math.floor(eh / 2);
+    const ex = Math.max(10, Math.round(W / 2 - name.w / 2 - ew - 8));
+    emb(ex, ey, false); emb(W - ex - ew, ey, true);
+    if (sub) {
+      const sy = nameY + 20;
+      stamp(sub, Math.round(W / 2 - sub.w / 2), sy, S_SUB, S_SUB, S_TINK);
+      // flourishes: a line with a diamond end, either side, when there's room
+      const fy = sy + 9;
+      for (const side of [-1, 1]) {
+        const x0 = Math.round(W / 2 + side * (sub.w / 2 + 4)), x1 = Math.round(W / 2 + side * Math.min(W / 2 - 12, sub.w / 2 + 26));
+        if (side * (x1 - x0) < 6) continue;
+        for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) { set(x, fy, S_TRIM); set(x, fy + 1, S_INK); }
+        for (let k = -2; k <= 2; k++) { set(x1, fy + k, S_TRIM); set(x1 + k, fy, S_TRIM); }
+      }
+      const n = o.skulls ?? 0;
+      const sk = EMBLEMS.skull;
+      for (let i = 0; i < n; i++) {
+        const x0 = Math.round(W / 2 + (i - (n - 1) / 2) * 13 - 4), y0 = sy + 18;
+        for (let y = -1; y <= sk.length; y++) for (let x = -1; x <= sk[0].length; x++) {
+          const at = (xx: number, yy: number) => yy >= 0 && yy < sk.length && xx >= 0 && xx < sk[0].length && sk[yy][xx] !== '.';
+          if (at(x, y)) { const ch = sk[y][x]; set(x0 + x, y0 + y, ch === 'x' ? S_INK : ch === '+' ? S_EMBHI : S_EMB); }
+          else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) set(x0 + x, y0 + y, S_INK);
+        }
       }
     }
-    this.group.add(this.pole, this.mesh);
-    this.cloth.reset(0, this.poleP.y, 0);
-    this.layout(0);
+    // ---- the sheet
+    const nx = Math.max(10, Math.round(W / 11) + 1), ny = Math.max(6, Math.round(H / 9) + 1);
+    this.cloth = new Cloth2D(nx, ny, W, H);
+    this.light = new Float32Array(nx * ny);
   }
 
-  get height() { return this.h; }
   get leavingNow() { return !!this.leaving; }
   leave(kind: LeaveKind) {
     if (this.leaving) return;
     this.leaving = { kind, t: 0 };
     audio.play(kind === 'fly' ? 'magic_whoosh1' : 'swish_b', { vol: 0.35, rate: kind === 'down' ? 0.8 : 1, dry: true });
-    if (kind === 'fly') audio.play('cloth1', { vol: 0.45, rate: 1.2, dry: true });
-    else audio.play('rope_twang1', { vol: 0.25, rate: 1.2, dry: true });
+    audio.play(kind === 'fly' ? 'cloth1' : 'rope_twang1', { vol: kind === 'fly' ? 0.45 : 0.25, rate: 1.2, dry: true });
   }
-  private cue(id: string, fn: () => void) { if (!this.sounds.has(id)) { this.sounds.add(id); fn(); } }
+  private cue(id: string, fn: () => void) { if (!this.cues.has(id)) { this.cues.add(id); fn(); } }
 
-  /** pin the top row to the pole; wrap the not-yet-unrolled rows round the falling roll */
-  private layout(_dt: number) {
-    const c = this.cloth, nx = c.nx, ny = c.ny;
-    const dy = this.h / (ny - 1);
-    const cos = Math.cos(this.poleRot), sin = Math.sin(this.poleRot);
-    const P = this.poleP;
-    const leave = this.leaving;
-    const release = leave && leave.kind === 'fly' ? leave.t / 0.4 : -1;
-    for (let i = 0; i < nx; i++) {
-      const x = c.rest[i * 3];
-      const k = c.idx(i, 0);
-      // 'fly': the pins let go from the left
-      if (release >= 0 && i / (nx - 1) < release) { if (c.pinned(k)) c.free(k); continue; }
-      c.setPin(k, P.x + x * cos, P.y - 0.03 + x * sin, P.z);
-    }
-    // the roll: rows below r are wrapped round a little cylinder that falls as the cloth unrolls
-    const r = this.unroll * (ny - 1);
-    if (r < ny - 1) {
-      const rr = 0.07;
-      const rowY = (j: number) => P.y - 0.03 - j * dy;
-      for (let j = 1; j < ny; j++) {
-        for (let i = 0; i < nx; i++) {
-          const k = c.idx(i, j);
-          if (j <= r) { if (c.pinned(k)) c.free(k); continue; }
-          const s = (j - r) * dy, th = s / (rr * (1 - Math.min(0.5, s * 0.25)));
-          const x = c.rest[i * 3];
-          const cy = rowY(r) - rr;
-          c.setPin(k, P.x + x * cos, cy + rr * Math.cos(th) + x * sin, P.z + rr * Math.sin(th));
-        }
-      }
-    } else {
-      for (let k = c.nx; k < c.n; k++) if (c.pinned(k)) c.free(k);
-    }
-  }
-
-  update(dt: number) {
+  /** advance (the pole's spring, the unroll, the cloth) with the banner's top centre at (cx, topY) in UI px */
+  update(dt: number, cx: number, topY: number) {
     if (this.done) return;
     this.t += dt;
-    const q = this.quick ? 1.7 : 1;
-    const t = this.t * q;
-    // ---- the pole: dropped in on its ropes, a spring with an overshoot, then a slow swing in the current
-    const L = this.leaving;
-    const target = new THREE.Vector3(Math.sin(this.t * 0.9) * 0.05, Math.sin(this.t * 1.3) * 0.03, 0);
+    const q = this.o.quick ? 1.7 : 1, t = this.t * q;
+    const P = this.pole, L = this.leaving, c = this.cloth;
+    if (!this.placed) { this.placed = true; P.x = cx; P.y = -16; c.place(cx - this.W / 2, P.y + 1); }
+    // ---- the pole: a spring onto its place, then a slow swing; leaving, it's reeled or yanked away
     if (L) {
       L.t += dt;
-      if (L.kind === 'up') { this.poleV.y += dt * 38; this.poleV.multiplyScalar(Math.exp(-dt * 0.8)); }
-      else if (L.kind === 'down') { this.poleV.y -= dt * 42; this.poleV.x *= Math.exp(-dt * 2); }
-      else { this.poleV.y += dt * 14 * Math.min(1, L.t * 2); }
-      this.poleP.addScaledVector(this.poleV, dt);
-      if (L.kind === 'fly') this.gust = Math.min(1, L.t * 2.4);
-      const out = L.kind === 'fly' ? L.t > 1.5 : L.kind === 'up' ? this.poleP.y > 9 : this.poleP.y < -9 - this.h;
-      if (out || L.t > 2.2) { this.done = true; this.group.visible = false; return; }
+      if (L.kind === 'up') P.vy -= dt * 900;
+      else if (L.kind === 'down') P.vy += dt * 1900;
+      else { P.vy -= dt * 260 * Math.min(1, L.t * 2); this.gust = Math.min(1, L.t * 2.4); }
+      P.x += P.vx * dt; P.y += P.vy * dt;
+      const H = this.H;
+      const gone = L.kind === 'fly' ? L.t > 1.6 : L.kind === 'up' ? P.y < -H - 30 : P.y > topY + 420;
+      if (gone || L.t > 2.4) { this.done = true; return; }
     } else {
-      const kk = 70, damp = 9;
-      this.poleV.x += ((target.x - this.poleP.x) * kk - this.poleV.x * damp) * dt;
-      this.poleV.y += ((target.y - this.poleP.y) * kk - this.poleV.y * damp) * dt;
-      this.poleP.addScaledVector(this.poleV, dt);
+      const tx = cx + Math.sin(this.t * 0.9) * 1.5, ty = topY + Math.sin(this.t * 1.3) * 1;
+      P.vx += ((tx - P.x) * 60 - P.vx * 8) * dt; P.vy += ((ty - P.y) * 60 - P.vy * 8) * dt;
+      P.x += P.vx * dt; P.y += P.vy * dt;
       this.gust = Math.max(0, this.gust - dt * 0.6);
     }
-    // the pole rocks with its swing (and tips as it leaves)
-    const rotT = (L && L.kind === 'fly' ? 0.25 : 0) + this.poleV.x * -0.05 + Math.sin(this.t * 1.1) * 0.02;
-    this.poleRotV += ((rotT - this.poleRot) * 40 - this.poleRotV * 6) * dt;
-    this.poleRot += this.poleRotV * dt;
-    // ---- unroll once it has landed on its ropes
-    const u0 = 0.22;
+    const rotT = (L?.kind === 'fly' ? 0.2 : 0) + P.vx * 0.0012 + Math.sin(this.t * 1.1) * 0.012;
+    P.rv += ((rotT - P.rot) * 40 - P.rv * 6) * dt; P.rot += P.rv * dt;
+    // ---- unroll once it lands
+    const u0 = 0.2;
     if (t > u0) {
       this.cue('unroll', () => { audio.play('cloth1', { vol: 0.5, dry: true }); audio.play('rope_creak1', { vol: 0.22, rate: 1.1, dry: true }); });
-      const k = Math.min(1, (t - u0) / 0.62);
+      const k = Math.min(1, (t - u0) / 0.6);
       this.unroll = 1 - (1 - k) ** 2.2;
     }
-    if (t > u0 + 0.62) this.cue('snap', () => { this.gust = 0.55; audio.play('rope_twang2', { vol: 0.2, rate: 0.9, dry: true }); });
-    this.layout(dt);
-    // ---- step the cloth: buoyant in the slow current under water, a breeze on the beach
-    const water = this.water, gust = this.gust;
-    const leaveFly = L?.kind === 'fly';
-    this.cloth.step(dt, {
-      gravity: new THREE.Vector3(leaveFly ? 1.5 : 0, leaveFly ? 1.2 : water ? -2.6 : -5.5, 0),
-      drag: water ? 2.4 : 0.9,
-      lift: water ? 2.2 : 3.2,
-      wind: (x, y, _z, tt, out) => {
-        const base = water ? 0.9 : 2.2;
-        const wave = Math.sin(x * 1.6 - tt * (water ? 2.2 : 4.5) + y * 0.7) * 0.5 + Math.sin(x * 3.1 + tt * 1.7) * 0.25;
-        out.set(base * 0.55 + wave * 0.8 + gust * 7 * (leaveFly ? 1.4 : 0.6), wave * 0.25 + gust * (leaveFly ? 3 : 0.4), base * 0.9 + wave * 1.6 + gust * 2.5);
-        return out;
-      },
+    if (t > u0 + 0.6) this.cue('snap', () => { this.gust = 0.5; audio.play('rope_twang2', { vol: 0.2, rate: 0.9, dry: true }); });
+    // ---- pins: the sleeve on the pole (let go left to right on a 'fly'), the rolled rows on the falling roll
+    const { nx, ny } = c, W = this.W, dy = this.H / (ny - 1);
+    const cos = Math.cos(P.rot), sin = Math.sin(P.rot);
+    const release = L?.kind === 'fly' ? L.t / 0.4 : -1;
+    for (let i = 0; i < nx; i++) {
+      const k = c.idx(i, 0), lx = c.rx[k] - W / 2;
+      if (release >= 0 && i / (nx - 1) < release) { if (c.pinned(k)) c.free(k); continue; }
+      c.setPin(k, P.x + lx * cos, P.y + 1 + lx * sin);
+    }
+    const rr = this.unroll * (ny - 1);
+    this.rollRow = rr;
+    if (rr < ny - 1) {
+      const rollY = (P.y + 1) + rr * dy;
+      for (let j = 1; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const k = c.idx(i, j);
+        if (j <= rr) { if (c.pinned(k)) c.free(k); continue; }
+        const lx = c.rx[k] - W / 2;
+        c.setPin(k, P.x + lx * cos, rollY + lx * sin);
+      }
+    } else for (let k = nx; k < c.n; k++) if (c.pinned(k)) c.free(k);
+    // ---- step: buoyant in the slow current, livelier in the breeze; a ripple that grows toward the hem
+    const water = this.o.water ?? true, gust = this.gust, fly = L?.kind === 'fly';
+    c.step(dt, {
+      gravity: fly ? -140 : water ? 150 : 380,
+      drag: water ? 3 : 1.4,
+      wind: (_x, y, row, tt) => (water ? 26 : 70) * (0.5 + 0.5 * Math.sin(tt * 1.3 + y * 0.05)) * row + gust * (fly ? 900 : 260) * (0.3 + row),
+      ripple: (x, row, tt) => (water ? 420 : 820) * row * row * Math.sin(x * 0.06 - tt * (water ? 2.6 : 5.2)) + gust * 400 * row * Math.sin(x * 0.11 - tt * 9),
     });
-    this.cloth.write(this.geo);
-    // ---- the pole and the ropes
-    this.pole.position.copy(this.poleP);
-    this.pole.rotation.z = this.poleRot;
-    const top = 7.5;
-    this.ropes.forEach((r, i) => {
-      const side = i ? 1 : -1;
-      const ax = side * (this.w / 2 - 0.12), px = this.poleP.x + ax * Math.cos(this.poleRot), py = this.poleP.y + ax * Math.sin(this.poleRot);
-      const anchor = new THREE.Vector3(side * (this.w / 2 - 0.3), top + (L?.kind === 'up' ? this.poleP.y : 0), -0.2);
-      const d = anchor.clone().sub(new THREE.Vector3(px, py, this.poleP.z));
-      r.position.set(px, py, this.poleP.z);
-      r.scale.set(1, d.length(), 1);
-      r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-      // a 'fly' lets the ropes go slack with the pole: they just follow
-      r.visible = !(L?.kind === 'fly' && L.t > 0.5);
-    });
-    void this.wind;
+    // ---- the light at each particle: a travelling ripple (its slope faces the light or turns away), plus how
+    //      the sheet is pinched or stretched across (a pinched column is a fold turning away)
+    const tt = c.t;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = c.idx(i, j), row = j / (ny - 1);
+      const amp = (water ? 0.9 : 1.3) * (0.25 + 0.75 * row) + gust * 1.2;
+      const slope = Math.cos(c.rx[k] * 0.07 - tt * (water ? 2.4 : 4.8) + j * 0.5) * amp;
+      const a = c.idx(Math.max(0, i - 1), j), b = c.idx(Math.min(nx - 1, i + 1), j);
+      const span = Math.hypot(c.x[b] - c.x[a], c.y[b] - c.y[a]) / Math.max(1e-3, c.rx[b] - c.rx[a]);
+      this.light[k] = 2.0 + slope * 1.15 + (span - 1) * 4 * Math.sign(slope || 1) - row * 0.2;
+    }
   }
+  private rollRow = 0;
 
-  dispose() {
-    this.group.removeFromParent();
-    this.geo.dispose(); this.tex.dispose();
-    this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (m.geometry !== this.geo) m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
+  /** rasterise onto the UI's pixel grid */
+  draw(ui: PixelUI) {
+    if (this.done || !this.placed) return;
+    const UW = ui.w, UH = ui.h;
+    if (!this.cv || this.cv.width !== UW || this.cv.height !== UH) {
+      this.cv = document.createElement('canvas'); this.cv.width = UW; this.cv.height = UH;
+      this.img = new ImageData(UW, UH); this.buf = new Uint32Array(this.img.data.buffer);
+    }
+    const buf = this.buf!, c = this.cloth, st = this.st, face = this.face, W = this.W, H = this.H;
+    buf.fill(0);
+    let bx0 = UW, by0 = UH, bx1 = 0, by1 = 0;
+    const back = [hex32(st.back[0]), hex32(st.back[0]), hex32(st.back[1]), hex32(st.back[2])];
+    const tri = (a: number, b: number, d: number) => {
+      const ax = c.x[a], ay = c.y[a], bxx = c.x[b], byy = c.y[b], dx = c.x[d], dyy = c.y[d];
+      const area = (bxx - ax) * (dyy - ay) - (byy - ay) * (dx - ax);
+      if (Math.abs(area) < 0.05) return;
+      const flipped = area < 0;
+      const x0 = Math.max(0, Math.floor(Math.min(ax, bxx, dx))), x1 = Math.min(UW - 1, Math.ceil(Math.max(ax, bxx, dx)));
+      const y0 = Math.max(0, Math.floor(Math.min(ay, byy, dyy))), y1 = Math.min(UH - 1, Math.ceil(Math.max(ay, byy, dyy)));
+      if (x1 < x0 || y1 < y0) return;
+      const ua = c.rx[a], va = c.ry[a], ub = c.rx[b], vb = c.ry[b], ud = c.rx[d], vd = c.ry[d];
+      const la = this.light[a], lb = this.light[b], ld = this.light[d];
+      const inv = 1 / area;
+      for (let y = y0; y <= y1; y++) {
+        const py = y + 0.5;
+        for (let x = x0; x <= x1; x++) {
+          const px = x + 0.5;
+          const w1 = ((px - ax) * (dyy - ay) - (py - ay) * (dx - ax)) * inv;
+          const w2 = ((bxx - ax) * (py - ay) - (byy - ay) * (px - ax)) * inv;
+          const w0 = 1 - w1 - w2;
+          if (w0 < -0.001 || w1 < -0.001 || w2 < -0.001) continue;
+          const u = Math.min(W - 1, Math.max(0, Math.floor(w0 * ua + w1 * ub + w2 * ud)));
+          const v = Math.min(H - 1, Math.max(0, Math.floor(w0 * va + w1 * vb + w2 * vd)));
+          const s = face[v * W + u];
+          if (!s) continue;
+          const l = w0 * la + w1 * lb + w2 * ld + BAYER[(x & 3) + (y & 3) * 4] * 0.55;
+          const lv = l < 0.5 ? 0 : l < 1.5 ? 1 : l < 2.5 ? 2 : 3;
+          buf[y * UW + x] = flipped ? back[Math.min(3, lv)] : this.ramps[s][lv];
+          if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+        }
+      }
+    };
+    const { nx, ny } = c;
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = c.idx(i, j), b = a + 1, d = a + nx, e = d + 1;
+      tri(a, b, d); tri(b, e, d);
+    }
+    const put = (x: number, y: number, col: number) => {
+      x = Math.round(x); y = Math.round(y);
+      if (x < 0 || y < 0 || x >= UW || y >= UH) return;
+      buf[y * UW + x] = col;
+      if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+    };
+    // ---- the roll (while it unrolls): a little scroll of the cloth's back, a spiral end
+    if (this.rollRow < ny - 1) {
+      const j = Math.min(ny - 1, Math.ceil(this.rollRow));
+      const L0 = c.idx(0, j), R0 = c.idx(nx - 1, j);
+      const lx = c.x[L0], ly = c.y[L0], rx = c.x[R0], ry = c.y[R0];
+      const n = Math.ceil(Math.hypot(rx - lx, ry - ly));
+      for (let s = 0; s <= n; s++) {
+        const x = lx + ((rx - lx) * s) / n, y = ly + ((ry - ly) * s) / n;
+        for (let o = -2; o <= 2; o++) put(x, y + o, back[o < -1 ? 3 : o < 1 ? 2 : 1]);
+      }
+      for (const ex of [lx, rx]) { const ey = ex === lx ? ly : ry; put(ex, ey, hex32(st.trim[1])); }
+    }
+    // ---- the driftwood pole: 5 px thick, grain, knots, a forked twig
+    const P = this.pole, PL = W + 18, cos = Math.cos(P.rot), sin = Math.sin(P.rot);
+    const wood = ['#d8bc90', '#b08a60', '#8a6a48', '#6a4c34', '#4a3424'].map(hex32);
+    for (let s = -PL / 2; s <= PL / 2; s += 0.5) {
+      const cx = P.x + s * cos, cy = P.y + s * sin;
+      const knot = Math.abs(s - PL * 0.18) < 1.5 || Math.abs(s + PL * 0.3) < 1.2;
+      const fat = Math.abs(s - PL * 0.18) < 2.5 ? 1 : 0;
+      const end = PL / 2 - Math.abs(s) < 2 ? 1 : 0;
+      for (let o = -2 - fat + end; o <= 2 + fat - end; o++) {
+        const g = Math.floor((s * 0.7 + o * 3) % 5 + 5) % 5 === 0;
+        const ci = o <= -2 ? 0 : o === -1 ? 1 : o === 0 ? (g ? 3 : 2) : o === 1 ? 3 : 4;
+        put(cx - o * sin, cy + o * cos, wood[knot && o > -2 ? 4 : ci]);
+      }
+    }
+    // the twig off the right end
+    for (let k = 0; k < 7; k++) { const s = PL / 2 - 3 + k * 0.6; put(P.x + s * cos + k * 0.3, P.y + s * sin - 2 - k, wood[k < 2 ? 2 : 1]); }
+    // rope lashings
+    for (const side of [-1, 1]) {
+      const s = side * (W / 2 - 6);
+      for (let k = -1; k <= 1; k++) for (let o = -3; o <= 3; o++) put(P.x + (s + k * 2) * cos - o * sin, P.y + (s + k * 2) * sin + o * cos, hex32(o % 2 ? '#e2c48a' : '#a07c4a'));
+    }
+    // ---- a 1 px ink line round everything drawn
+    if (bx1 >= bx0) {
+      const ink = hex32(st.ink);
+      bx0 = Math.max(1, bx0 - 1); by0 = Math.max(1, by0 - 1); bx1 = Math.min(UW - 2, bx1 + 1); by1 = Math.min(UH - 2, by1 + 1);
+      const marks: number[] = [];
+      for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
+        const i = y * UW + x;
+        if (buf[i]) continue;
+        if (buf[i - 1] || buf[i + 1] || buf[i - UW] || buf[i + UW]) marks.push(i);
+      }
+      for (const i of marks) buf[i] = ink;
+      const cx2 = this.cv.getContext('2d')!;
+      cx2.clearRect(0, 0, UW, UH);
+      cx2.putImageData(this.img!, 0, 0, bx0, by0, bx1 - bx0 + 1, by1 - by0 + 1);
+    }
+    // ---- the ropes up out of the frame: two strands, twisted, inked on one side
+    const L = this.leaving;
+    if (!(L?.kind === 'fly' && L.t > 0.45)) {
+      for (const side of [-1, 1]) {
+        const s = side * (W / 2 - 6);
+        const ax = P.x + s * cos, ay = P.y + s * sin;
+        const tx = ax - side * 3;
+        for (let y = Math.floor(ay) - 3; y >= 0; y--) {
+          const k = (ay - y) / Math.max(1, ay);
+          const x = Math.round(ax + (tx - ax) * k);
+          ui.fill(x, y, 1, 1, (y >> 1) & 1 ? '#e2c48a' : '#a07c4a');
+          ui.fill(x - 1, y, 1, 1, this.st.ink);
+        }
+      }
+    }
+    ui.img(this.cv, 0, 0);
   }
 }

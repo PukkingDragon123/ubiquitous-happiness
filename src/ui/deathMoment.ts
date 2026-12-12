@@ -16,8 +16,25 @@ import { audio } from '../audio/audio';
 import { UiStage, PlanePool } from './obj/stage';
 import { solid } from './obj/plates';
 import { BlobModel } from '../player/blobModel';
-import { retro } from '../gfx/retro';
+import { retro, chainKey } from '../gfx/retro';
 
+// v8g C10: the miniature drains to grey in the shader (its pink comes from the skin texture and the SSS term, which a
+// colour lerp can't reach): every material ends in a luminance mix driven by one shared uniform
+const GREY = { value: 0 };
+function greyOut(mt: THREE.Material) {
+  const prev = mt.onBeforeCompile;
+  mt.onBeforeCompile = (sh, r) => {
+    prev?.call(mt, sh, r);
+    sh.uniforms.uDmGrey = GREY;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uDmGrey;')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        { float l = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(l * 0.92, l * 0.95, l * 1.04), uDmGrey); }`);
+  };
+  mt.customProgramCacheKey = chainKey(mt, prev, '|dmgrey');
+  mt.needsUpdate = true;
+}
 const STILL = { disp(_a: number, out: { x: number; y: number }) { out.x = 0; out.y = 0; return out; } };
 let bandCv: HTMLCanvasElement | null = null;
 /** the band's feathered vertical profile (stretched across the screen) */
@@ -42,6 +59,7 @@ export class DeathMoment {
   private failed = false;
   private last = -1;
   private vel = new THREE.Vector2();
+  private bandY = -1;
   constructor(private cause?: string) {}
   dispose() { this.blob?.root.removeFromParent(); this.planes?.clear(); this.st?.detach(); }
 
@@ -56,7 +74,7 @@ export class DeathMoment {
         const grey = new THREE.Color('#a29eaa');
         m.root.traverse((ob) => {
           const me = ob as THREE.Mesh; if (!me.isMesh) return;
-          const one = (mt: THREE.Material) => { const c = mt.clone() as THREE.MeshStandardMaterial; if (c.color) c.color.lerp(grey, 0.7); retro(c, { snap: 0 }); return c; };
+          const one = (mt: THREE.Material) => { const c = mt.clone() as THREE.MeshStandardMaterial; delete (c.userData as Record<string, unknown>).retro; if (c.color) c.color.lerp(grey, 0.7); retro(c, { snap: 0 }); greyOut(c); return c; };
           me.material = Array.isArray(me.material) ? me.material.map(one) : one(me.material);
         });
         m.root.userData.noPixel = true;
@@ -68,11 +86,14 @@ export class DeathMoment {
     const dt = this.last < 0 ? 0 : Math.max(0, Math.min(0.1, rt - this.last));
     this.last = rt;
     const k = Math.min(1, rt / HOLD_END);
+    // the colour leaves it over the first second and a half (it starts already pale)
+    GREY.value = 0.45 + 0.55 * Math.min(1, rt / 1.5);
     const x = ui.w / 2 + Math.sin(rt * 0.7) * 14 * (1 - k * 0.6), y = cy - bh * 1.5 + bh * 2.7 * (1 - (1 - k) ** 1.6);
     m.root.scale.setScalar(Math.max(26, ui.h * 0.085));
     m.root.rotation.set(0.2, -0.5 + Math.sin(rt * 0.5) * 0.3, Math.sin(rt * 0.8) * 0.25);
     m.bloat = 0.5 + k * 0.5;
     m.update(dt, { sb: STILL, swim: 0, time: rt, vel: this.vel });
+    m.root.visible = true;
     this.st.put(m.root, x, y, 60);
   }
   skippable(rt: number) { return rt > WORD_FULL - 0.4; }
@@ -80,7 +101,11 @@ export class DeathMoment {
 
   private cue(id: string, at: number, rt: number, fn: () => void) { if (rt >= at && !this.cues.has(id)) { this.cues.add(id); fn(); } }
 
-  draw(ui: PixelUI, rt: number) {
+  /**
+   * focus: where the real (sinking, already desaturated) body is on screen, when there is one. Then the band and the
+   * words make room for it (above it, or below it when it is high on screen) and the miniature stays out of it.
+   */
+  draw(ui: PixelUI, rt: number, focus?: { x: number; y: number; on: boolean } | null) {
     // ---- sound: the fall, the toll, the deep
     this.cue('fall', 0, rt, () => { audio.play('boom_uw1', { vol: 0.5, rate: 0.55, dry: true }); audio.play('heartbeat1', { vol: 0.35, rate: 0.6, dry: true }); });
     this.cue('toll', WORD_IN, rt, () => { audio.play('k_bong', { vol: 0.45, rate: 0.5, dry: true }); audio.play('uw_rumble1', { vol: 0.4, rate: 0.6, dry: true }); });
@@ -94,12 +119,22 @@ export class DeathMoment {
     this.st.attach(ui);
     const P = this.planes!;
     const ba = ss(BAND_IN, BAND_IN + 1.3, rt);
-    const cy = Math.round(H * 0.5), bh = Math.round(H * 0.24);
+    let cy = Math.round(H * 0.5), bh = Math.round(H * 0.24);
+    const real = !!focus?.on;
+    if (real) {
+      bh = Math.round(H * 0.19);
+      const room = Math.round(H * 0.07);
+      // keep the band where it last was unless the body moves a lot (no jitter as it sinks)
+      const want = focus!.y > H * 0.48 ? Math.max(bh + 6, focus!.y - bh - room) : Math.min(H - bh - 6, focus!.y + bh + room);
+      this.bandY = this.bandY < 0 ? want : this.bandY + (want - this.bandY) * 0.04;
+      cy = Math.round(this.bandY);
+    }
     P.begin();
     P.draw(solid('#050208'), 0, 0, { w: W, h: H, alpha: 0.35 * ss(0, 2.4, rt), back: true });
     P.draw(band(), 0, cy - bh, { w: W, h: bh * 2, alpha: ba });
     P.end();
-    this.sink(ui, rt, cy, bh);
+    if (!real) this.sink(ui, rt, cy, bh);
+    else if (this.blob) this.blob.root.visible = false;
 
     // ---- the words: deep red, wide-tracked, rising out of the band and settling, then holding (a slow breath)
     const wa = ss(WORD_IN, WORD_FULL, rt);
